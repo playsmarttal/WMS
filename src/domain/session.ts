@@ -1,0 +1,76 @@
+import { eq } from "drizzle-orm";
+import { cookies } from "next/headers";
+import { getDb } from "@/db";
+import { roles, userRoles, users } from "@/db/schema";
+
+export type SessionUser = {
+  id: string;
+  name: string;
+  email: string;
+  roles: string[];
+};
+
+const COOKIE = "wms_user_email";
+
+export async function listActiveUsers(): Promise<SessionUser[]> {
+  const db = getDb();
+  const all = await db.select().from(users).where(eq(users.active, true));
+  const result: SessionUser[] = [];
+  for (const u of all) {
+    const rs = await db
+      .select({ name: roles.name })
+      .from(userRoles)
+      .innerJoin(roles, eq(userRoles.roleId, roles.id))
+      .where(eq(userRoles.userId, u.id));
+    result.push({
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      roles: rs.map((r) => r.name),
+    });
+  }
+  return result;
+}
+
+export async function resolveUser(email?: string | null): Promise<SessionUser> {
+  const db = getDb();
+  const target = (email ?? "").trim() || "rotem@playsmart.local";
+  const [u] = await db
+    .select()
+    .from(users)
+    .where(eq(users.email, target))
+    .limit(1);
+  if (!u) throw new Error(`User not found: ${target}`);
+  const rs = await db
+    .select({ name: roles.name })
+    .from(userRoles)
+    .innerJoin(roles, eq(userRoles.roleId, roles.id))
+    .where(eq(userRoles.userId, u.id));
+  return {
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    roles: rs.map((r) => r.name),
+  };
+}
+
+/** Read PoC session from request header or cookie. */
+export async function userFromRequest(req: Request): Promise<SessionUser> {
+  const header = req.headers.get("x-wms-user-email");
+  if (header) return resolveUser(header);
+  try {
+    const jar = await cookies();
+    return resolveUser(jar.get(COOKIE)?.value);
+  } catch {
+    return resolveUser(null);
+  }
+}
+
+export function requireRole(user: SessionUser, allowed: string[]) {
+  if (user.roles.some((r) => allowed.includes(r))) return;
+  throw new Error(
+    `Role required: ${allowed.join("|")} (user has ${user.roles.join(",") || "none"})`,
+  );
+}
+
+export { COOKIE as SESSION_COOKIE };

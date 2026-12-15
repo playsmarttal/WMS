@@ -36,9 +36,13 @@ async function defaultStationId() {
   return station.id;
 }
 
-export async function startPack(basketBarcode: string) {
+async function actorId(userId?: string) {
+  return userId ?? (await defaultPackerId());
+}
+
+export async function startPack(basketBarcode: string, userId?: string) {
   const db = getDb();
-  const packerId = await defaultPackerId();
+  const packerId = await actorId(userId);
   const stationId = await defaultStationId();
 
   const [basket] = await db
@@ -184,10 +188,25 @@ export async function scanPackLine(input: {
   packTaskLineId: string;
   barcode: string;
   clientScanId: string;
+  userId?: string;
 }) {
   const db = getDb();
-  const packerId = await defaultPackerId();
+  const packerId = await actorId(input.userId);
   const stationId = await defaultStationId();
+
+  const [prior] = await db
+    .select()
+    .from(inventoryTransactions)
+    .where(eq(inventoryTransactions.clientScanId, input.clientScanId))
+    .limit(1);
+  if (prior) {
+    const [line] = await db
+      .select({ taskId: packTaskLines.packTaskId })
+      .from(packTaskLines)
+      .where(eq(packTaskLines.id, input.packTaskLineId))
+      .limit(1);
+    if (line) return getPackTask(line.taskId);
+  }
 
   const [row] = await db
     .select({
@@ -212,6 +231,13 @@ export async function scanPackLine(input: {
       .update(packTaskLines)
       .set({ status: "mismatch", updatedAt: new Date() })
       .where(eq(packTaskLines.id, input.packTaskLineId));
+    await recordAudit({
+      userId: packerId,
+      action: "pack_mismatch",
+      entityType: "pack_task_line",
+      entityId: input.packTaskLineId,
+      detail: scanned,
+    });
     throw new Error("Wrong product scan");
   }
 
@@ -246,9 +272,80 @@ export async function scanPackLine(input: {
   return getPackTask(row.task.id);
 }
 
-export async function completePack(packTaskId: string) {
+export async function markPackException(
+  packTaskId: string,
+  reason: string,
+  userId?: string,
+) {
   const db = getDb();
-  const packerId = await defaultPackerId();
+  const packerId = await actorId(userId);
+  const task = await getPackTask(packTaskId);
+  if (task.status !== "in_progress") {
+    throw new Error("Pack task is not in progress");
+  }
+
+  await db
+    .update(packTasks)
+    .set({
+      status: "exception",
+      cancelReason: reason,
+      updatedAt: new Date(),
+    })
+    .where(eq(packTasks.id, packTaskId));
+
+  await db
+    .update(orders)
+    .set({ status: "on_hold", updatedAt: new Date() })
+    .where(eq(orders.id, task.orderId));
+
+  await db.insert(orderStatusHistory).values({
+    orderId: task.orderId,
+    status: "on_hold",
+    userId: packerId,
+  });
+
+  await recordAudit({
+    userId: packerId,
+    action: "pack_exception",
+    entityType: "pack_task",
+    entityId: packTaskId,
+    detail: reason,
+  });
+
+  return getPackTask(packTaskId);
+}
+
+/** PAK-7: regenerate label URL for an existing labeled parcel. */
+export async function reprintLabel(packTaskId: string, userId?: string) {
+  const db = getDb();
+  const packerId = await actorId(userId);
+  const [parcel] = await db
+    .select()
+    .from(parcels)
+    .where(eq(parcels.packTaskId, packTaskId))
+    .limit(1);
+  if (!parcel?.tracking) throw new Error("No parcel to reprint");
+
+  const labelUrl = `/api/pack/label/${packTaskId}?tracking=${encodeURIComponent(parcel.tracking)}`;
+  await db
+    .update(parcels)
+    .set({ labelUrl, updatedAt: new Date() })
+    .where(eq(parcels.id, parcel.id));
+
+  await recordAudit({
+    userId: packerId,
+    action: "label_reprint",
+    entityType: "parcel",
+    entityId: parcel.id,
+    detail: parcel.tracking,
+  });
+
+  return getPackTask(packTaskId);
+}
+
+export async function completePack(packTaskId: string, userId?: string) {
+  const db = getDb();
+  const packerId = await actorId(userId);
   const task = await getPackTask(packTaskId);
 
   if (task.status !== "in_progress") {

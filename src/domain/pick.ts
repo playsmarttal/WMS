@@ -27,9 +27,17 @@ async function defaultPickerId() {
   return picker.id;
 }
 
-export async function startPick(orderId: string, basketBarcode: string) {
+async function actorId(userId?: string) {
+  return userId ?? (await defaultPickerId());
+}
+
+export async function startPick(
+  orderId: string,
+  basketBarcode: string,
+  userId?: string,
+) {
   const db = getDb();
-  const pickerId = await defaultPickerId();
+  const pickerId = await actorId(userId);
 
   const [order] = await db
     .select()
@@ -182,9 +190,25 @@ export async function scanPickLine(input: {
   pickTaskLineId: string;
   barcode: string;
   clientScanId: string;
+  userId?: string;
 }) {
   const db = getDb();
-  const pickerId = await defaultPickerId();
+  const pickerId = await actorId(input.userId);
+
+  // Idempotent replay (NFR-6): same clientScanId returns current task
+  const [prior] = await db
+    .select()
+    .from(inventoryTransactions)
+    .where(eq(inventoryTransactions.clientScanId, input.clientScanId))
+    .limit(1);
+  if (prior) {
+    const [line] = await db
+      .select({ taskId: pickTaskLines.pickTaskId })
+      .from(pickTaskLines)
+      .where(eq(pickTaskLines.id, input.pickTaskLineId))
+      .limit(1);
+    if (line) return getPickTask(line.taskId);
+  }
 
   const [line] = await db
     .select({
@@ -245,9 +269,9 @@ export async function scanPickLine(input: {
 }
 
 /** R10: line complete when qty met or marked short. */
-export async function markShort(pickTaskLineId: string) {
+export async function markShort(pickTaskLineId: string, userId?: string) {
   const db = getDb();
-  const pickerId = await defaultPickerId();
+  const pickerId = await actorId(userId);
 
   const [row] = await db
     .select({
@@ -316,9 +340,9 @@ export async function markShort(pickTaskLineId: string) {
   return getPickTask(row.task.id);
 }
 
-export async function completePick(pickTaskId: string) {
+export async function completePick(pickTaskId: string, userId?: string) {
   const db = getDb();
-  const pickerId = await defaultPickerId();
+  const pickerId = await actorId(userId);
   const task = await getPickTask(pickTaskId);
 
   if (task.status !== "in_progress") {
@@ -365,9 +389,13 @@ export async function completePick(pickTaskId: string) {
   return getPickTask(pickTaskId);
 }
 
-export async function cancelPick(pickTaskId: string, reason?: string) {
+export async function cancelPick(
+  pickTaskId: string,
+  reason?: string,
+  userId?: string,
+) {
   const db = getDb();
-  const pickerId = await defaultPickerId();
+  const pickerId = await actorId(userId);
   const task = await getPickTask(pickTaskId);
 
   if (task.status !== "in_progress" && task.status !== "open") {

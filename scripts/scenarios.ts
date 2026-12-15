@@ -1,0 +1,182 @@
+/**
+ * Executable PoC scenarios against live DATABASE_URL.
+ * Run: npm run test:scenarios
+ */
+import { config } from "dotenv";
+config({ path: ".env.local" });
+
+import { eq } from "drizzle-orm";
+import { getDb } from "../src/db";
+import { baskets, products, users } from "../src/db/schema";
+import { createSimulatedOrder } from "../src/domain/orders";
+import {
+  completePick,
+  markShort,
+  scanPickLine,
+  startPick,
+} from "../src/domain/pick";
+import {
+  completePack,
+  reprintLabel,
+  scanPackLine,
+  startPack,
+} from "../src/domain/pack";
+import { handoverByTracking } from "../src/domain/handover";
+import { listStockOnHand } from "../src/domain/stock";
+import { resolveUser } from "../src/domain/session";
+
+let passed = 0;
+let failed = 0;
+
+async function scenario(name: string, fn: () => Promise<void>) {
+  try {
+    await fn();
+    passed += 1;
+    console.log(`OK  ${name}`);
+  } catch (err) {
+    failed += 1;
+    console.error(`FAIL ${name}`);
+    console.error(err);
+  }
+}
+
+async function main() {
+  const db = getDb();
+  const picker = await resolveUser("rotem@playsmart.local");
+  const catalog = await db.select().from(products).limit(3);
+  if (catalog.length < 2) throw new Error("Need seeded products");
+  const [basket] = await db.select().from(baskets).limit(1);
+  if (!basket) throw new Error("Need seeded basket");
+
+  await scenario("allocate + same-day order", async () => {
+    const { order, allocation } = await createSimulatedOrder({
+      type: "same_day",
+      priceTier: "consumer",
+      recipientName: "Scenario",
+      recipientPhone: "0500000000",
+      shipStreet: "Test",
+      shipCity: "TLV",
+      lines: [{ productId: catalog[0].id, quantity: 1 }],
+      userId: picker.id,
+      allocate: true,
+    });
+    if (allocation?.status !== "waiting_for_picking") {
+      throw new Error(`expected waiting_for_picking got ${allocation?.status}`);
+    }
+    if (order.type !== "same_day") throw new Error("type");
+  });
+
+  await scenario("pick scan + idempotent clientScanId", async () => {
+    const { order } = await createSimulatedOrder({
+      type: "standard",
+      priceTier: "consumer",
+      recipientName: "Idem",
+      recipientPhone: "050",
+      shipStreet: "a",
+      shipCity: "b",
+      lines: [{ productId: catalog[1].id, quantity: 1 }],
+      userId: picker.id,
+    });
+    const task = await startPick(order.id, basket.barcode, picker.id);
+    const line = task.lines[0];
+    const scanId = `scenario-idem-${line.id}`;
+    const t1 = await scanPickLine({
+      pickTaskLineId: line.id,
+      barcode: line.barcode,
+      clientScanId: scanId,
+      userId: picker.id,
+    });
+    const t2 = await scanPickLine({
+      pickTaskLineId: line.id,
+      barcode: line.barcode,
+      clientScanId: scanId,
+      userId: picker.id,
+    });
+    if (t1.lines[0].pickedQty !== 1 || t2.lines[0].pickedQty !== 1) {
+      throw new Error("idempotency failed");
+    }
+    await completePick(task.id, picker.id);
+  });
+
+  await scenario("short pick → on_hold", async () => {
+    const { order } = await createSimulatedOrder({
+      type: "standard",
+      priceTier: "consumer",
+      recipientName: "Short",
+      recipientPhone: "050",
+      shipStreet: "a",
+      shipCity: "b",
+      lines: [{ productId: catalog[0].id, quantity: 1 }],
+      userId: picker.id,
+    });
+    const task = await startPick(order.id, basket.barcode, picker.id);
+    await markShort(task.lines[0].id, picker.id);
+    await completePick(task.id, picker.id);
+    const [row] = await db
+      .select()
+      .from((await import("../src/db/schema")).orders)
+      .where(eq((await import("../src/db/schema")).orders.id, order.id))
+      .limit(1);
+    if (row.status !== "on_hold") throw new Error(`got ${row.status}`);
+  });
+
+  await scenario("pack verify + label + reprint + handover", async () => {
+    const { order } = await createSimulatedOrder({
+      type: "standard",
+      priceTier: "store",
+      recipientName: "Pack",
+      recipientPhone: "050",
+      shipStreet: "a",
+      shipHouseNumber: "1",
+      shipCity: "Haifa",
+      lines: [{ productId: catalog[1].id, quantity: 1 }],
+      userId: picker.id,
+    });
+    const pick = await startPick(order.id, basket.barcode, picker.id);
+    await scanPickLine({
+      pickTaskLineId: pick.lines[0].id,
+      barcode: pick.lines[0].barcode,
+      clientScanId: `scenario-pack-pick-${pick.lines[0].id}`,
+      userId: picker.id,
+    });
+    await completePick(pick.id, picker.id);
+    const pack = await startPack(basket.barcode, picker.id);
+    await scanPackLine({
+      packTaskLineId: pack.lines[0].id,
+      barcode: pack.lines[0].barcode,
+      clientScanId: `scenario-pack-scan-${pack.lines[0].id}`,
+      userId: picker.id,
+    });
+    const done = await completePack(pack.id, picker.id);
+    if (!done.parcel?.tracking) throw new Error("no tracking");
+    const reprinted = await reprintLabel(pack.id, picker.id);
+    if (!reprinted.parcel?.labelUrl) throw new Error("no reprint");
+    await handoverByTracking(done.parcel.tracking, picker.id);
+  });
+
+  await scenario("ledger stock reconciles", async () => {
+    const stock = await listStockOnHand();
+    if (!stock.length) throw new Error("empty stock");
+    for (const row of stock) {
+      if (row.onHand < 0) throw new Error(`${row.sku} negative onHand`);
+      if (row.available > row.onHand) throw new Error(`${row.sku} available>onHand`);
+    }
+  });
+
+  await scenario("session users exist", async () => {
+    const [u] = await db
+      .select()
+      .from(users)
+      .where(eq(users.email, "rotem@playsmart.local"))
+      .limit(1);
+    if (!u) throw new Error("picker missing");
+  });
+
+  console.log(`\n${passed} passed, ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

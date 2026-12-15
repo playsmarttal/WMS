@@ -210,6 +210,33 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
         </button>
       )}
 
+      {task.status === "in_progress" && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            const reason = prompt("סיבת חריגה?");
+            if (!reason) return;
+            setBusy(true);
+            fetch("/api/pack/exception", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ packTaskId: taskId, reason }),
+            })
+              .then(async (res) => {
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error ?? "Exception failed");
+                setTask(data.task);
+              })
+              .catch((err: Error) => setError(err.message))
+              .finally(() => setBusy(false));
+          }}
+          className="mt-3 w-full rounded-xl border border-amber-300 px-4 py-3 text-amber-900 disabled:opacity-50"
+        >
+          חריגת אריזה
+        </button>
+      )}
+
       {task.status === "completed" && task.parcel && (
         <div className="mt-6 space-y-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">
           <div>{he.pack.shipped}</div>
