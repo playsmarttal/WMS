@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 type QueueOrder = {
@@ -13,11 +15,14 @@ type QueueOrder = {
 };
 
 export default function PickPage() {
+  const router = useRouter();
   const [orders, setOrders] = useState<QueueOrder[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [startingId, setStartingId] = useState<string | null>(null);
 
-  useEffect(() => {
+  function load() {
+    setLoading(true);
     fetch("/api/pick/queue")
       .then(async (res) => {
         const data = await res.json();
@@ -26,11 +31,40 @@ export default function PickPage() {
       })
       .catch((err: Error) => setError(err.message))
       .finally(() => setLoading(false));
+  }
+
+  useEffect(() => {
+    load();
   }, []);
+
+  async function startOrder(orderId: string) {
+    const basketBarcode = window.prompt("סרוק / הזן ברקוד סלסלה", "BASKET-01");
+    if (!basketBarcode) return;
+    setStartingId(orderId);
+    setError(null);
+    try {
+      const res = await fetch("/api/pick/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId, basketBarcode }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Start failed");
+      router.push(`/pick/${data.task.id}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Start failed");
+      setStartingId(null);
+    }
+  }
 
   return (
     <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-10">
-      <h1 className="text-2xl font-semibold">תור ליקוט</h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold">תור ליקוט</h1>
+        <Link href="/" className="text-sm text-zinc-500 hover:text-zinc-800">
+          בית
+        </Link>
+      </div>
       <p className="mt-2 text-zinc-600">
         הזמנות ממתינות לליקוט. אותו-יום מופיע בראש התור.
       </p>
@@ -58,18 +92,28 @@ export default function PickPage() {
                   <div className="mt-1 text-sm text-amber-700">{order.notes}</div>
                 )}
               </div>
-              {order.type === "same_day" && (
-                <span className="rounded-full bg-orange-100 px-3 py-1 text-xs font-medium text-orange-800">
-                  אותו יום
-                </span>
-              )}
+              <div className="flex flex-col items-end gap-2">
+                {order.type === "same_day" && (
+                  <span className="rounded-full bg-orange-100 px-3 py-1 text-xs font-medium text-orange-800">
+                    אותו יום
+                  </span>
+                )}
+                <button
+                  type="button"
+                  disabled={startingId === order.id}
+                  onClick={() => startOrder(order.id)}
+                  className="rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+                >
+                  התחל ליקוט
+                </button>
+              </div>
             </div>
           </li>
         ))}
       </ul>
 
       {!loading && !error && orders.length === 0 && (
-        <p className="mt-6 text-zinc-500">אין הזמנות ממתינות. הריצו npm run db:seed</p>
+        <p className="mt-6 text-zinc-500">אין הזמנות ממתינות.</p>
       )}
     </main>
   );

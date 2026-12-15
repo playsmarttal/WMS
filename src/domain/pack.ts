@@ -1,0 +1,281 @@
+import { and, eq } from "drizzle-orm";
+import { getDb } from "@/db";
+import {
+  baskets,
+  inventoryTransactions,
+  orderStatusHistory,
+  orders,
+  packTaskLines,
+  packTasks,
+  parcels,
+  pickTaskLines,
+  pickTasks,
+  products,
+  stations,
+  users,
+} from "@/db/schema";
+
+async function defaultPackerId() {
+  const db = getDb();
+  const [packer] = await db
+    .select()
+    .from(users)
+    .where(eq(users.email, "rotem@playsmart.local"))
+    .limit(1);
+  if (!packer) throw new Error("Packer user missing — run npm run db:seed");
+  return packer.id;
+}
+
+async function defaultStationId() {
+  const db = getDb();
+  const [station] = await db.select().from(stations).limit(1);
+  if (!station) throw new Error("Station missing — run npm run db:seed");
+  return station.id;
+}
+
+export async function startPack(basketBarcode: string) {
+  const db = getDb();
+  const packerId = await defaultPackerId();
+  const stationId = await defaultStationId();
+
+  const [basket] = await db
+    .select()
+    .from(baskets)
+    .where(eq(baskets.barcode, basketBarcode.trim()))
+    .limit(1);
+  if (!basket) throw new Error(`Basket not found: ${basketBarcode}`);
+
+  const [pick] = await db
+    .select({
+      task: pickTasks,
+      order: orders,
+    })
+    .from(pickTasks)
+    .innerJoin(orders, eq(pickTasks.orderId, orders.id))
+    .where(
+      and(
+        eq(pickTasks.basketId, basket.id),
+        eq(pickTasks.status, "completed"),
+        eq(orders.status, "waiting_for_packing"),
+      ),
+    )
+    .limit(1);
+
+  if (!pick) {
+    throw new Error("No completed pick waiting for packing on this basket");
+  }
+
+  const pickedLines = await db
+    .select({
+      line: pickTaskLines,
+      product: products,
+    })
+    .from(pickTaskLines)
+    .innerJoin(products, eq(pickTaskLines.productId, products.id))
+    .where(eq(pickTaskLines.pickTaskId, pick.task.id));
+
+  const [packTask] = await db
+    .insert(packTasks)
+    .values({
+      orderId: pick.order.id,
+      basketId: basket.id,
+      packerId,
+      stationId,
+      status: "in_progress",
+      startedAt: new Date(),
+    })
+    .returning();
+
+  for (const row of pickedLines) {
+    await db.insert(packTaskLines).values({
+      packTaskId: packTask.id,
+      orderLineId: row.line.orderLineId,
+      productId: row.product.id,
+      expectedQty: row.line.pickedQty,
+      scannedQty: 0,
+      status: "pending",
+    });
+  }
+
+  await db
+    .update(orders)
+    .set({ status: "in_packing", updatedAt: new Date() })
+    .where(eq(orders.id, pick.order.id));
+
+  await db.insert(orderStatusHistory).values({
+    orderId: pick.order.id,
+    status: "in_packing",
+    userId: packerId,
+  });
+
+  return getPackTask(packTask.id);
+}
+
+export async function getPackTask(packTaskId: string) {
+  const db = getDb();
+  const [task] = await db
+    .select({
+      id: packTasks.id,
+      status: packTasks.status,
+      orderId: packTasks.orderId,
+      startedAt: packTasks.startedAt,
+      completedAt: packTasks.completedAt,
+      externalId: orders.externalId,
+      notes: orders.notes,
+      recipientName: orders.recipientName,
+      recipientPhone: orders.recipientPhone,
+      shipStreet: orders.shipStreet,
+      shipHouseNumber: orders.shipHouseNumber,
+      shipFloor: orders.shipFloor,
+      shipApartment: orders.shipApartment,
+      shipCity: orders.shipCity,
+      basketBarcode: baskets.barcode,
+    })
+    .from(packTasks)
+    .innerJoin(orders, eq(packTasks.orderId, orders.id))
+    .leftJoin(baskets, eq(packTasks.basketId, baskets.id))
+    .where(eq(packTasks.id, packTaskId))
+    .limit(1);
+
+  if (!task) throw new Error("Pack task not found");
+
+  const lines = await db
+    .select({
+      id: packTaskLines.id,
+      expectedQty: packTaskLines.expectedQty,
+      scannedQty: packTaskLines.scannedQty,
+      status: packTaskLines.status,
+      sku: products.sku,
+      barcode: products.barcode,
+      description: products.description,
+    })
+    .from(packTaskLines)
+    .innerJoin(products, eq(packTaskLines.productId, products.id))
+    .where(eq(packTaskLines.packTaskId, packTaskId));
+
+  const [parcel] = await db
+    .select()
+    .from(parcels)
+    .where(eq(parcels.packTaskId, packTaskId))
+    .limit(1);
+
+  return { ...task, lines, parcel: parcel ?? null };
+}
+
+export async function scanPackLine(input: {
+  packTaskLineId: string;
+  barcode: string;
+  clientScanId: string;
+}) {
+  const db = getDb();
+  const packerId = await defaultPackerId();
+  const stationId = await defaultStationId();
+
+  const [row] = await db
+    .select({
+      line: packTaskLines,
+      product: products,
+      task: packTasks,
+    })
+    .from(packTaskLines)
+    .innerJoin(products, eq(packTaskLines.productId, products.id))
+    .innerJoin(packTasks, eq(packTaskLines.packTaskId, packTasks.id))
+    .where(eq(packTaskLines.id, input.packTaskLineId))
+    .limit(1);
+
+  if (!row) throw new Error("Pack line not found");
+  if (row.task.status !== "in_progress") {
+    throw new Error("Pack task is not in progress");
+  }
+
+  const scanned = input.barcode.trim();
+  if (scanned !== row.product.barcode && scanned !== row.product.sku) {
+    await db
+      .update(packTaskLines)
+      .set({ status: "mismatch", updatedAt: new Date() })
+      .where(eq(packTaskLines.id, input.packTaskLineId));
+    throw new Error("Wrong product scan");
+  }
+
+  if (row.line.scannedQty >= row.line.expectedQty) {
+    throw new Error("Line already fully verified");
+  }
+
+  const nextQty = row.line.scannedQty + 1;
+  const nextStatus = nextQty >= row.line.expectedQty ? "verified" : "pending";
+
+  await db
+    .update(packTaskLines)
+    .set({
+      scannedQty: nextQty,
+      status: nextStatus,
+      updatedAt: new Date(),
+    })
+    .where(eq(packTaskLines.id, input.packTaskLineId));
+
+  await db.insert(inventoryTransactions).values({
+    type: "pack",
+    productId: row.product.id,
+    quantity: 1,
+    userId: packerId,
+    stationId,
+    reason: "customer order",
+    sourceType: "pack_task_line",
+    sourceId: input.packTaskLineId,
+    clientScanId: input.clientScanId,
+  });
+
+  return getPackTask(row.task.id);
+}
+
+export async function completePack(packTaskId: string) {
+  const db = getDb();
+  const packerId = await defaultPackerId();
+  const task = await getPackTask(packTaskId);
+
+  if (task.status !== "in_progress") {
+    throw new Error("Pack task is not in progress");
+  }
+
+  const unfinished = task.lines.filter((l) => l.scannedQty < l.expectedQty);
+  if (unfinished.length > 0) {
+    throw new Error("Not all lines are verified");
+  }
+
+  const tracking = `PS-SIM-${Date.now().toString(36).toUpperCase()}`;
+  const labelUrl = `/api/pack/label/${packTaskId}?tracking=${encodeURIComponent(tracking)}`;
+
+  const [parcel] = await db
+    .insert(parcels)
+    .values({
+      orderId: task.orderId,
+      packTaskId,
+      carrierName: "SimulatedCarrier",
+      tracking,
+      labelUrl,
+      status: "labeled",
+    })
+    .returning();
+
+  await db
+    .update(packTasks)
+    .set({
+      status: "completed",
+      completedAt: new Date(),
+      updatedAt: new Date(),
+    })
+    .where(eq(packTasks.id, packTaskId));
+
+  await db
+    .update(orders)
+    .set({ status: "labeled", updatedAt: new Date() })
+    .where(eq(orders.id, task.orderId));
+
+  await db.insert(orderStatusHistory).values({
+    orderId: task.orderId,
+    status: "labeled",
+    userId: packerId,
+  });
+
+  return { ...(await getPackTask(packTaskId)), parcel };
+}
