@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { NextResponse } from "next/server";
 import { getPackTask } from "@/domain/pack";
+import { escapeHtml } from "@/lib/security";
 
 export async function GET(
   req: Request,
@@ -11,8 +12,9 @@ export async function GET(
     const { id } = await ctx.params;
     const url = new URL(req.url);
     const task = await getPackTask(id);
-    const tracking =
-      url.searchParams.get("tracking") ?? task.parcel?.tracking ?? "UNKNOWN";
+    const tracking = escapeHtml(
+      url.searchParams.get("tracking") ?? task.parcel?.tracking ?? "UNKNOWN",
+    );
 
     const html = `<!doctype html>
 <html lang="he" dir="rtl">
@@ -30,19 +32,23 @@ export async function GET(
 <body>
   <div class="box">
     <h1>PlaySmart · תווית מדומה</h1>
-    <div class="muted">הזמנה ${task.externalId}</div>
+    <div class="muted">הזמנה ${escapeHtml(task.externalId)}</div>
     <div class="tracking">${tracking}</div>
-    <div>${task.recipientName}</div>
-    <div>${task.shipStreet} ${task.shipHouseNumber ?? ""}</div>
-    <div>${task.shipCity}</div>
-    <div class="muted">${task.recipientPhone}</div>
+    <div>${escapeHtml(task.recipientName)}</div>
+    <div>${escapeHtml(task.shipStreet)} ${escapeHtml(task.shipHouseNumber ?? "")}</div>
+    <div>${escapeHtml(task.shipCity)}</div>
+    <div class="muted">${escapeHtml(task.recipientPhone)}</div>
   </div>
   <script>window.print()</script>
 </body>
 </html>`;
 
     return new NextResponse(html, {
-      headers: { "Content-Type": "text/html; charset=utf-8" },
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'",
+        "X-Content-Type-Options": "nosniff",
+      },
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";

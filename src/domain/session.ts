@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { getDb } from "@/db";
 import { roles, userRoles, users } from "@/db/schema";
+import { allowHeaderAuth } from "@/lib/security";
 
 export type SessionUser = {
   id: string;
@@ -40,7 +41,7 @@ export async function resolveUser(email?: string | null): Promise<SessionUser> {
     .from(users)
     .where(eq(users.email, target))
     .limit(1);
-  if (!u) throw new Error(`User not found: ${target}`);
+  if (!u || !u.active) throw new Error(`User not found: ${target}`);
   const rs = await db
     .select({ name: roles.name })
     .from(userRoles)
@@ -54,10 +55,15 @@ export async function resolveUser(email?: string | null): Promise<SessionUser> {
   };
 }
 
-/** Read PoC session from request header or cookie. */
+/** Read PoC session from cookie; header only when explicitly allowed. */
 export async function userFromRequest(req: Request): Promise<SessionUser> {
   const header = req.headers.get("x-wms-user-email");
-  if (header) return resolveUser(header);
+  if (header) {
+    if (!allowHeaderAuth()) {
+      throw new Error("Header auth disabled");
+    }
+    return resolveUser(header);
+  }
   try {
     const jar = await cookies();
     return resolveUser(jar.get(COOKIE)?.value);

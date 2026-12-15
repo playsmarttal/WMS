@@ -1,0 +1,91 @@
+import { z } from "zod";
+
+export const uuid = z.string().uuid();
+
+export const pickStartSchema = z.object({
+  orderId: uuid,
+  basketBarcode: z.string().trim().min(1).max(64),
+});
+
+export const pickScanSchema = z.object({
+  pickTaskLineId: uuid,
+  barcode: z.string().trim().min(1).max(64),
+  clientScanId: z.string().trim().min(8).max(128),
+});
+
+export const pickTaskIdSchema = z.object({
+  pickTaskId: uuid,
+});
+
+export const pickLineIdSchema = z.object({
+  pickTaskLineId: uuid,
+});
+
+export const pickCancelSchema = z.object({
+  pickTaskId: uuid,
+  reason: z.string().trim().max(500).optional(),
+});
+
+export const packStartSchema = z.object({
+  basketBarcode: z.string().trim().min(1).max(64),
+});
+
+export const packScanSchema = z.object({
+  packTaskLineId: uuid,
+  barcode: z.string().trim().min(1).max(64),
+  clientScanId: z.string().trim().min(8).max(128),
+});
+
+export const packTaskIdSchema = z.object({
+  packTaskId: uuid,
+});
+
+export const packExceptionSchema = z.object({
+  packTaskId: uuid,
+  reason: z.string().trim().min(1).max(500),
+});
+
+export const handoverScanSchema = z.object({
+  tracking: z.string().trim().min(1).max(64),
+});
+
+export const orderLineSchema = z.object({
+  productId: uuid,
+  quantity: z.number().int().positive().max(999),
+  type: z.enum(["purchased", "gift"]).optional(),
+});
+
+export const orderCreateSchema = z.object({
+  externalId: z.string().trim().max(64).optional(),
+  channelName: z.string().trim().max(64).optional(),
+  type: z.enum(["standard", "same_day"]),
+  priceTier: z.enum(["consumer", "store"]),
+  notes: z.string().trim().max(1000).nullable().optional(),
+  couponCode: z.string().trim().max(64).nullable().optional(),
+  discountAmount: z.string().trim().max(32).nullable().optional(),
+  recipientName: z.string().trim().min(1).max(120),
+  recipientPhone: z.string().trim().min(7).max(32),
+  shipStreet: z.string().trim().min(1).max(120),
+  shipHouseNumber: z.string().trim().max(32).optional(),
+  shipFloor: z.string().trim().max(32).optional(),
+  shipApartment: z.string().trim().max(32).optional(),
+  shipCity: z.string().trim().min(1).max(80),
+  shipPostalCode: z.string().trim().max(16).optional(),
+  lines: z.array(orderLineSchema).min(1).max(50),
+  allocate: z.boolean().optional(),
+});
+
+export const sessionSwitchSchema = z.object({
+  email: z.string().trim().email().max(120),
+});
+
+export function parseBody<T>(schema: z.ZodType<T>, data: unknown): T {
+  const result = schema.safeParse(data);
+  if (!result.success) {
+    const msg = result.error.issues
+      .map((i) => `${i.path.join(".") || "body"}: ${i.message}`)
+      .join("; ");
+    throw new Error(msg);
+  }
+  return result.data;
+}

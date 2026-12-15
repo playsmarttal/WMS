@@ -6,6 +6,7 @@ import {
   resolveUser,
   userFromRequest,
 } from "@/domain/session";
+import { parseBody, sessionSwitchSchema } from "@/lib/validators";
 
 export async function GET(req: Request) {
   await connection();
@@ -22,16 +23,14 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   await connection();
   try {
-    const body = (await req.json()) as { email?: string };
-    if (!body.email) {
-      return NextResponse.json({ error: "email is required" }, { status: 400 });
-    }
+    const body = parseBody(sessionSwitchSchema, await req.json());
     const user = await resolveUser(body.email);
     const res = NextResponse.json({ user });
     res.cookies.set(SESSION_COOKIE, user.email, {
       path: "/",
       sameSite: "lax",
-      httpOnly: false,
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
       maxAge: 60 * 60 * 24 * 30,
     });
     return res;

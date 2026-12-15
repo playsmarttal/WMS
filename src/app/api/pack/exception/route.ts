@@ -2,19 +2,14 @@ import { connection } from "next/server";
 import { NextResponse } from "next/server";
 import { markPackException } from "@/domain/pack";
 import { withUser } from "@/lib/api-auth";
+import { parseBody, packExceptionSchema } from "@/lib/validators";
 
 export async function POST(req: Request) {
   await connection();
   const auth = await withUser(req, ["packer", "ops", "picker"]);
   if (auth instanceof NextResponse) return auth;
   try {
-    const body = (await req.json()) as { packTaskId?: string; reason?: string };
-    if (!body.packTaskId || !body.reason) {
-      return NextResponse.json(
-        { error: "packTaskId and reason are required" },
-        { status: 400 },
-      );
-    }
+    const body = parseBody(packExceptionSchema, await req.json());
     const task = await markPackException(
       body.packTaskId,
       body.reason,

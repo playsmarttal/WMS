@@ -4,6 +4,7 @@
  */
 import { config } from "dotenv";
 config({ path: ".env.local" });
+process.env.WMS_ALLOW_HEADER_AUTH = "1";
 
 import { eq } from "drizzle-orm";
 import { getDb } from "../src/db";

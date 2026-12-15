@@ -13,7 +13,7 @@ Stakeholders should confirm or correct each item.
 | A6 | Gift stock checked at ingest/allocate and pick start. Gift *rules* engine is post-PoC. |
 | A7 | Box suggestion = smallest seeded box by volume; optional for packer. |
 | A8 | Carrier stub: `PS-SIM-*` tracking + HTML label; handover scan → `handed_to_carrier`. |
-| A9 | PoC uses a header/cookie session switcher (`wms_user_email`), not Supabase Auth. Actions attribute to the selected seeded user. |
+| A9 | PoC uses cookie session switcher (`wms_user_email`, httpOnly). Header impersonation only if `WMS_ALLOW_HEADER_AUTH=1`. Optional `WMS_API_TOKEN`. Not Supabase Auth yet. |
 | A10 | Open questions (gift OOS ship-without, commission, multi-parcel, lot/serial, ORD-7) remain open. |
 | A11 | Receiving, cycle count, returns, purchasing, influencer CRM = later phases. |
 | A12 | On-hand stock = inventory ledger (+to −from); reservations reduce availability. |
