@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { useFeedback } from "@/components/ui-feedback";
 import { he } from "@/i18n/he";
 import { newScanId } from "@/lib/scan-id";
 
@@ -35,6 +36,7 @@ function nextOpenLine(lines: PickLine[]) {
 
 export function PickTaskClient({ taskId }: { taskId: string }) {
   const router = useRouter();
+  const { confirm, toast } = useFeedback();
   const [task, setTask] = useState<PickTask | null>(null);
   const [activeLineId, setActiveLineId] = useState<string | null>(null);
   const [barcode, setBarcode] = useState("");
@@ -73,7 +75,9 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
       setBarcode("");
       setActiveLineId(nextOpenLine(data.task.lines)?.id ?? null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Scan failed");
+      const message = err instanceof Error ? err.message : "Scan failed";
+      setError(message);
+      toast(message, "error");
     } finally {
       setBusy(false);
     }
@@ -92,8 +96,11 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
       if (!res.ok) throw new Error(data.error ?? "Short failed");
       setTask(data.task);
       setActiveLineId(nextOpenLine(data.task.lines)?.id ?? null);
+      toast("סומן כחסר במדף", "info");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Short failed");
+      const message = err instanceof Error ? err.message : "Short failed";
+      setError(message);
+      toast(message, "error");
     } finally {
       setBusy(false);
     }
@@ -112,19 +119,29 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
       if (!res.ok) throw new Error(data.error ?? "Complete failed");
       setTask(data.task);
       const hasShort = data.task.lines.some((l: PickLine) => l.status === "short");
+      toast(hasShort ? "ליקוט הושלם עם חוסרים" : "ליקוט הושלם", "success");
       if (hasShort) {
         router.push("/ops");
       } else {
         router.push("/pack");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Complete failed");
+      const message = err instanceof Error ? err.message : "Complete failed";
+      setError(message);
+      toast(message, "error");
       setBusy(false);
     }
   }
 
   async function cancel() {
-    if (!confirm("לבטל את הליקוט ואת ההזמנה?")) return;
+    const ok = await confirm({
+      title: "ביטול ליקוט?",
+      body: "הליקוט וההזמנה יבוטלו. יחידות שנסרקו יוחזרו למלאי.",
+      confirmLabel: "בטל ליקוט",
+      cancelLabel: "המשך ליקוט",
+      danger: true,
+    });
+    if (!ok) return;
     setBusy(true);
     setError(null);
     try {
@@ -135,9 +152,12 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Cancel failed");
+      toast("הליקוט בוטל", "info");
       router.push("/pick");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Cancel failed");
+      const message = err instanceof Error ? err.message : "Cancel failed";
+      setError(message);
+      toast(message, "error");
       setBusy(false);
     }
   }

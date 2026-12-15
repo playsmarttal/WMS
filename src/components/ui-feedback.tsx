@@ -1,0 +1,230 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+
+type ToastTone = "info" | "success" | "error";
+
+type Toast = {
+  id: string;
+  message: string;
+  tone: ToastTone;
+};
+
+type ConfirmOptions = {
+  title: string;
+  body?: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  danger?: boolean;
+};
+
+type PromptOptions = {
+  title: string;
+  body?: string;
+  label?: string;
+  defaultValue?: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+};
+
+type FeedbackApi = {
+  toast: (message: string, tone?: ToastTone) => void;
+  confirm: (options: ConfirmOptions) => Promise<boolean>;
+  prompt: (options: PromptOptions) => Promise<string | null>;
+};
+
+const FeedbackContext = createContext<FeedbackApi | null>(null);
+
+export function useFeedback(): FeedbackApi {
+  const ctx = useContext(FeedbackContext);
+  if (!ctx) throw new Error("useFeedback must be used within FeedbackProvider");
+  return ctx;
+}
+
+export function FeedbackProvider({ children }: { children: ReactNode }) {
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [confirmState, setConfirmState] = useState<{
+    options: ConfirmOptions;
+    resolve: (value: boolean) => void;
+  } | null>(null);
+  const [promptState, setPromptState] = useState<{
+    options: PromptOptions;
+    resolve: (value: string | null) => void;
+  } | null>(null);
+  const [promptValue, setPromptValue] = useState("");
+  const promptInputRef = useRef<HTMLInputElement>(null);
+  const titleId = useId();
+
+  const toast = useCallback((message: string, tone: ToastTone = "info") => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    setToasts((prev) => [...prev, { id, message, tone }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4000);
+  }, []);
+
+  const confirm = useCallback((options: ConfirmOptions) => {
+    return new Promise<boolean>((resolve) => {
+      setConfirmState({ options, resolve });
+    });
+  }, []);
+
+  const prompt = useCallback((options: PromptOptions) => {
+    return new Promise<string | null>((resolve) => {
+      setPromptValue(options.defaultValue ?? "");
+      setPromptState({ options, resolve });
+    });
+  }, []);
+
+  useEffect(() => {
+    if (promptState) promptInputRef.current?.focus();
+  }, [promptState]);
+
+  function closeConfirm(value: boolean) {
+    confirmState?.resolve(value);
+    setConfirmState(null);
+  }
+
+  function closePrompt(value: string | null) {
+    promptState?.resolve(value);
+    setPromptState(null);
+  }
+
+  const api: FeedbackApi = { toast, confirm, prompt };
+
+  return (
+    <FeedbackContext.Provider value={api}>
+      {children}
+
+      <div
+        className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex flex-col items-center gap-2 px-4"
+        aria-live="polite"
+      >
+        {toasts.map((t) => (
+          <div
+            key={t.id}
+            className={`pointer-events-auto w-full max-w-md rounded-xl px-4 py-3 text-right text-sm shadow-lg ${
+              t.tone === "error"
+                ? "bg-red-700 text-white"
+                : t.tone === "success"
+                  ? "bg-emerald-700 text-white"
+                  : "bg-zinc-900 text-white"
+            }`}
+          >
+            {t.message}
+          </div>
+        ))}
+      </div>
+
+      {confirmState && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          role="presentation"
+          onClick={() => closeConfirm(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            className="w-full max-w-md rounded-2xl bg-white p-5 text-right shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id={titleId} className="text-lg font-semibold text-zinc-900">
+              {confirmState.options.title}
+            </h2>
+            {confirmState.options.body && (
+              <p className="mt-2 text-sm text-zinc-600">
+                {confirmState.options.body}
+              </p>
+            )}
+            <div className="mt-5 flex flex-row-reverse gap-2">
+              <button
+                type="button"
+                className={`rounded-lg px-4 py-2.5 text-sm font-medium text-white ${
+                  confirmState.options.danger
+                    ? "bg-red-700"
+                    : "bg-zinc-900"
+                }`}
+                onClick={() => closeConfirm(true)}
+              >
+                {confirmState.options.confirmLabel ?? "אישור"}
+              </button>
+              <button
+                type="button"
+                className="rounded-lg border border-zinc-300 px-4 py-2.5 text-sm text-zinc-700"
+                onClick={() => closeConfirm(false)}
+              >
+                {confirmState.options.cancelLabel ?? "ביטול"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {promptState && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          role="presentation"
+          onClick={() => closePrompt(null)}
+        >
+          <form
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            className="w-full max-w-md rounded-2xl bg-white p-5 text-right shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              const v = promptValue.trim();
+              if (!v) return;
+              closePrompt(v);
+            }}
+          >
+            <h2 id={titleId} className="text-lg font-semibold text-zinc-900">
+              {promptState.options.title}
+            </h2>
+            {promptState.options.body && (
+              <p className="mt-2 text-sm text-zinc-600">
+                {promptState.options.body}
+              </p>
+            )}
+            <label className="mt-4 block text-sm text-zinc-600">
+              {promptState.options.label ?? "ערך"}
+              <input
+                ref={promptInputRef}
+                value={promptValue}
+                onChange={(e) => setPromptValue(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-3 text-right"
+              />
+            </label>
+            <div className="mt-5 flex flex-row-reverse gap-2">
+              <button
+                type="submit"
+                disabled={!promptValue.trim()}
+                className="rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50"
+              >
+                {promptState.options.confirmLabel ?? "המשך"}
+              </button>
+              <button
+                type="button"
+                className="rounded-lg border border-zinc-300 px-4 py-2.5 text-sm text-zinc-700"
+                onClick={() => closePrompt(null)}
+              >
+                {promptState.options.cancelLabel ?? "ביטול"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </FeedbackContext.Provider>
+  );
+}

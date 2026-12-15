@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { useFeedback } from "@/components/ui-feedback";
 import { he } from "@/i18n/he";
 import { newScanId } from "@/lib/scan-id";
 
@@ -30,6 +31,7 @@ type PackTask = {
 };
 
 export function PackTaskClient({ taskId }: { taskId: string }) {
+  const { prompt, toast } = useFeedback();
   const [task, setTask] = useState<PackTask | null>(null);
   const [activeLineId, setActiveLineId] = useState<string | null>(null);
   const [barcode, setBarcode] = useState("");
@@ -74,7 +76,9 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
       );
       setActiveLineId(next?.id ?? null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Scan failed");
+      const message = err instanceof Error ? err.message : "Scan failed";
+      setError(message);
+      toast(message, "error");
     } finally {
       setBusy(false);
     }
@@ -92,11 +96,43 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Complete failed");
       setTask(data.task);
+      toast("תווית נוצרה", "success");
       if (data.task.parcel?.labelUrl) {
         window.open(data.task.parcel.labelUrl, "_blank");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Complete failed");
+      const message = err instanceof Error ? err.message : "Complete failed";
+      setError(message);
+      toast(message, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function raiseException() {
+    const reason = await prompt({
+      title: "חריגת אריזה",
+      body: "תאר את הבעיה. ההזמנה תועבר להחזקה.",
+      label: "סיבה",
+      confirmLabel: "סמן חריגה",
+    });
+    if (!reason) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/pack/exception", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ packTaskId: taskId, reason }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Exception failed");
+      setTask(data.task);
+      toast("חריגה נרשמה", "info");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Exception failed";
+      setError(message);
+      toast(message, "error");
     } finally {
       setBusy(false);
     }
@@ -214,23 +250,7 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
         <button
           type="button"
           disabled={busy}
-          onClick={() => {
-            const reason = prompt("סיבת חריגה?");
-            if (!reason) return;
-            setBusy(true);
-            fetch("/api/pack/exception", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ packTaskId: taskId, reason }),
-            })
-              .then(async (res) => {
-                const data = await res.json();
-                if (!res.ok) throw new Error(data.error ?? "Exception failed");
-                setTask(data.task);
-              })
-              .catch((err: Error) => setError(err.message))
-              .finally(() => setBusy(false));
-          }}
+          onClick={() => void raiseException()}
           className="mt-3 w-full rounded-xl border border-amber-300 px-4 py-3 text-amber-900 disabled:opacity-50"
         >
           חריגת אריזה

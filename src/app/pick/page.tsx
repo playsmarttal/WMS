@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useFeedback } from "@/components/ui-feedback";
 
 type QueueOrder = {
   id: string;
@@ -16,6 +17,7 @@ type QueueOrder = {
 
 export default function PickPage() {
   const router = useRouter();
+  const { prompt, toast } = useFeedback();
   const [orders, setOrders] = useState<QueueOrder[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -38,7 +40,13 @@ export default function PickPage() {
   }, []);
 
   async function startOrder(orderId: string) {
-    const basketBarcode = window.prompt("סרוק / הזן ברקוד סלסלה", "BASKET-01");
+    const basketBarcode = await prompt({
+      title: "סריקת סלסלה",
+      body: "סרוק או הזן את ברקוד הסלסלה להתחלת ליקוט.",
+      label: "ברקוד סלסלה",
+      defaultValue: "BASKET-01",
+      confirmLabel: "התחל",
+    });
     if (!basketBarcode) return;
     setStartingId(orderId);
     setError(null);
@@ -50,9 +58,12 @@ export default function PickPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Start failed");
+      toast("ליקוט התחיל", "success");
       router.push(`/pick/${data.task.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Start failed");
+      const message = err instanceof Error ? err.message : "Start failed";
+      setError(message);
+      toast(message, "error");
       setStartingId(null);
     }
   }
@@ -101,7 +112,7 @@ export default function PickPage() {
                 <button
                   type="button"
                   disabled={startingId === order.id}
-                  onClick={() => startOrder(order.id)}
+                  onClick={() => void startOrder(order.id)}
                   className="rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
                 >
                   התחל ליקוט
