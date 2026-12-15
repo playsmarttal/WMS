@@ -1,4 +1,5 @@
 import { drizzle } from "drizzle-orm/postgres-js";
+import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgresJs from "postgres";
 import * as schema from "./schema";
 
@@ -7,15 +8,33 @@ const postgres =
     ? postgresJs
     : (postgresJs as { default: typeof postgresJs }).default;
 
-const connectionString = process.env.DATABASE_URL;
+export type Db = PostgresJsDatabase<typeof schema>;
 
-if (!connectionString) {
-  console.warn("DATABASE_URL is not set — DB calls will fail until configured.");
+let _db: Db | null = null;
+
+function withSsl(url: string): string {
+  if (/sslmode=/i.test(url)) return url;
+  return url.includes("?") ? `${url}&sslmode=require` : `${url}?sslmode=require`;
 }
 
-const client = postgres(connectionString ?? "postgresql://localhost:5432/wms", {
-  prepare: false,
-  max: 10,
-});
+/** Lazy DB client — avoids crashing the process at import if DATABASE_URL is missing. */
+export function getDb(): Db {
+  if (_db) return _db;
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) {
+    throw new Error("DATABASE_URL is not set");
+  }
+  const client = postgres(withSsl(connectionString), {
+    prepare: false,
+    max: 10,
+  });
+  _db = drizzle(client, { schema });
+  return _db;
+}
 
-export const db = drizzle(client, { schema });
+/** @deprecated use getDb() */
+export const db = new Proxy({} as Db, {
+  get(_target, prop, receiver) {
+    return Reflect.get(getDb(), prop, receiver);
+  },
+});

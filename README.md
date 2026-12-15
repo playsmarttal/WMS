@@ -32,18 +32,31 @@ Open http://localhost:3000
 
 ## Render
 
-1. New Web Service from this GitHub repo (Blueprint or manual).
-2. Set env vars (do not commit them):
+1. New Web Service from this GitHub repo (Blueprint `render.yaml` or manual).
+2. Set env vars on the service (Environment tab) — required or the deploy/runtime will fail:
 
 | Variable | Where |
 |---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable/anon key |
-| `DATABASE_URL` | Supabase **pooler** connection string (port 6543) |
-| `SUPABASE_SERVICE_ROLE_KEY` | Service role (server only) |
+| `DATABASE_URL` | Supabase **pooler** URL (port 6543) with `?sslmode=require` if not already present |
+| `SUPABASE_SERVICE_ROLE_KEY` | Service role / secret key (server only) |
 
-3. Build: `npm ci && npm run build` · Start: `npm run start`
-4. Health check: `/api/health`
+3. Build command: `npm ci && npm run build`
+4. Start command: `npx next start -H 0.0.0.0 -p $PORT`
+5. Health check path: `/api/health`
+6. After first successful deploy, seed demo data once (from this machine or a one-off Render shell):
+
+```bash
+npm run db:seed
+```
+
+### Common Render failures
+
+- **Missing env vars** — Blueprint `sync: false` does not fill values; set them manually.
+- **Wrong Node** — repo pins Node 22 via `.node-version` / `engines`.
+- **Health check failing** — start must bind `0.0.0.0` and `$PORT` (see start command above).
+- **DB errors at runtime** — use the pooler connection string; append `sslmode=require`.
 
 ## PoC scope
 
