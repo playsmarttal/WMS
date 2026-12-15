@@ -2,18 +2,24 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getLastBasketBarcode, setLastBasketBarcode } from "@/lib/prefs";
 
 export default function PackPage() {
   const router = useRouter();
-  const [basketBarcode, setBasketBarcode] = useState("BASKET-01");
+  const [basketBarcode, setBasketBarcode] = useState(getLastBasketBarcode);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setBasketBarcode(getLastBasketBarcode());
+  }, []);
 
   async function start() {
     setBusy(true);
     setError(null);
     try {
+      setLastBasketBarcode(basketBarcode);
       const res = await fetch("/api/pack/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

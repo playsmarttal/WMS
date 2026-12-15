@@ -50,6 +50,10 @@ const ASSUMPTIONS: Array<{ id: string; text: string }> = [
     id: "A12",
     text: "Current stock = ledger (+to −from); reserved allocations reduce availability.",
   },
+  {
+    id: "A13",
+    text: "IndexedDB caches catalog (TTL) and a scan outbox for flaky Wi‑Fi; clientScanId keeps replay idempotent. Queue/task/stock stay server-authoritative. Last basket uses localStorage.",
+  },
 ];
 
 export default function AssumptionsPage() {

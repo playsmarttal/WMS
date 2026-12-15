@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useFeedback } from "@/components/ui-feedback";
+import { getLastBasketBarcode, setLastBasketBarcode } from "@/lib/prefs";
 
 type QueueOrder = {
   id: string;
@@ -44,10 +45,11 @@ export default function PickPage() {
       title: "סריקת סלסלה",
       body: "סרוק או הזן את ברקוד הסלסלה להתחלת ליקוט.",
       label: "ברקוד סלסלה",
-      defaultValue: "BASKET-01",
+      defaultValue: getLastBasketBarcode(),
       confirmLabel: "התחל",
     });
     if (!basketBarcode) return;
+    setLastBasketBarcode(basketBarcode);
     setStartingId(orderId);
     setError(null);
     try {

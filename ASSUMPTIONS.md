@@ -17,5 +17,6 @@ Stakeholders should confirm or correct each item.
 | A10 | Open questions (gift OOS ship-without, commission, multi-parcel, lot/serial, ORD-7) remain open. |
 | A11 | Receiving, cycle count, returns, purchasing, influencer CRM = later phases. |
 | A12 | On-hand stock = inventory ledger (+to −from); reservations reduce availability. |
+| A13 | Browser IndexedDB caches catalog (TTL) and a scan outbox for flaky Wi‑Fi; `clientScanId` keeps replay idempotent. Queue/task/stock stay server-authoritative. Last basket barcode is `localStorage`. |
 
 Also mirrored in-app at `/assumptions`.

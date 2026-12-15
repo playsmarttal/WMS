@@ -3,17 +3,10 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { he } from "@/i18n/he";
-
-type Product = {
-  id: string;
-  sku: string;
-  description: string;
-  consumerPrice: string;
-  storePrice: string | null;
-};
+import { getCatalog, type CatalogProduct } from "@/lib/catalog-cache";
 
 export default function OrdersPage() {
-  const [products, setProducts] = useState<Product[]>([]);
+  const [products, setProducts] = useState<CatalogProduct[]>([]);
   const [productId, setProductId] = useState("");
   const [qty, setQty] = useState(1);
   const [type, setType] = useState<"standard" | "same_day">("standard");
@@ -31,11 +24,10 @@ export default function OrdersPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/catalog")
-      .then((r) => r.json())
-      .then((d) => {
-        setProducts(d.products ?? []);
-        if (d.products?.[0]) setProductId(d.products[0].id);
+    getCatalog()
+      .then(({ products: items }) => {
+        setProducts(items);
+        if (items[0]) setProductId(items[0].id);
       })
       .catch((e: Error) => setError(e.message));
   }, []);

@@ -10,6 +10,11 @@ import {
   sessionSwitchSchema,
 } from "../src/lib/validators";
 import { requireRole, type SessionUser } from "../src/domain/session";
+import {
+  CATALOG_TTL_MS,
+  isCatalogStale,
+} from "../src/lib/catalog-cache";
+import { isNetworkError } from "../src/lib/scan-outbox";
 
 let passed = 0;
 let failed = 0;
@@ -103,6 +108,20 @@ test("requireRole rejects missing role", () => {
     roles: ["sales"],
   };
   assert.throws(() => requireRole(user, ["picker"]));
+});
+
+test("isCatalogStale respects TTL", () => {
+  const now = 1_000_000;
+  assert.equal(isCatalogStale(undefined, now), true);
+  assert.equal(isCatalogStale(now - 1_000, now), false);
+  assert.equal(isCatalogStale(now - CATALOG_TTL_MS - 1, now), true);
+});
+
+test("isNetworkError detects fetch failures", () => {
+  assert.equal(isNetworkError(new TypeError("Failed to fetch")), true);
+  assert.equal(isNetworkError(new Error("NetworkError when attempting")), true);
+  assert.equal(isNetworkError(new Error("Scan failed")), false);
+  assert.equal(isNetworkError("x"), false);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

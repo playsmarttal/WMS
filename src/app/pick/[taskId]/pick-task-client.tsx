@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useFeedback } from "@/components/ui-feedback";
 import { he } from "@/i18n/he";
 import { newScanId } from "@/lib/scan-id";
+import { enqueueScan, isNetworkError } from "@/lib/scan-outbox";
 
 type PickLine = {
   id: string;
@@ -59,15 +60,17 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
     if (!activeLineId || !barcode.trim()) return;
     setBusy(true);
     setError(null);
+    const clientScanId = newScanId("pick");
+    const body = {
+      pickTaskLineId: activeLineId,
+      barcode: barcode.trim(),
+      clientScanId,
+    };
     try {
       const res = await fetch("/api/pick/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          pickTaskLineId: activeLineId,
-          barcode,
-          clientScanId: newScanId("pick"),
-        }),
+        body: JSON.stringify(body),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Scan failed");
@@ -75,9 +78,15 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
       setBarcode("");
       setActiveLineId(nextOpenLine(data.task.lines)?.id ?? null);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Scan failed";
-      setError(message);
-      toast(message, "error");
+      if (isNetworkError(err)) {
+        await enqueueScan({ id: clientScanId, url: "/api/pick/scan", body });
+        setBarcode("");
+        toast("אין רשת · הסריקה נשמרה לסנכרון", "info");
+      } else {
+        const message = err instanceof Error ? err.message : "Scan failed";
+        setError(message);
+        toast(message, "error");
+      }
     } finally {
       setBusy(false);
     }
