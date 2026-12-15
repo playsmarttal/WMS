@@ -32,7 +32,23 @@ Open http://localhost:3000
 
 ## Render
 
-1. New Web Service from this GitHub repo (Blueprint `render.yaml` or manual).
+This app is a **Node** web service (see `render.yaml` `runtime: node`). There is **no Dockerfile**.
+
+### Critical dashboard setting (fixes `open Dockerfile: no such file`)
+
+If deploy fails with `failed to read dockerfile: open Dockerfile: no such file or directory`, the service Environment is still **Docker**. `render.yaml` alone does not override an existing Docker service.
+
+1. Open the service → **Settings**.
+2. Set **Environment** to **Node** (not Docker).
+3. Clear any **Dockerfile path** field (leave empty).
+4. Confirm **Build Command**: `npm ci && npm run build`
+5. Confirm **Start Command**: `npm run start` (binds `0.0.0.0` and `$PORT` via `package.json`)
+6. Confirm **Health Check Path**: `/api/health`
+7. **Manual Deploy** → deploy the latest `main`.
+
+### Create or sync the service
+
+1. New Web Service from this GitHub repo (Blueprint `render.yaml` or manual Node).
 2. Set env vars on the service (Environment tab) — required or the deploy/runtime will fail:
 
 | Variable | Where |
@@ -42,10 +58,7 @@ Open http://localhost:3000
 | `DATABASE_URL` | Supabase **pooler** URL (port 6543) with `?sslmode=require` if not already present |
 | `SUPABASE_SERVICE_ROLE_KEY` | Service role / secret key (server only) |
 
-3. Build command: `npm ci && npm run build`
-4. Start command: `npx next start -H 0.0.0.0 -p $PORT`
-5. Health check path: `/api/health`
-6. After first successful deploy, seed demo data once (from this machine or a one-off Render shell):
+3. After first successful deploy, seed demo data once (from this machine or a one-off Render shell):
 
 ```bash
 npm run db:seed
@@ -53,9 +66,10 @@ npm run db:seed
 
 ### Common Render failures
 
+- **Docker / missing Dockerfile** — dashboard Environment must be **Node**; clear Dockerfile path (see above).
 - **Missing env vars** — Blueprint `sync: false` does not fill values; set them manually.
-- **Wrong Node** — repo pins Node 22 via `.node-version` / `engines`.
-- **Health check failing** — start must bind `0.0.0.0` and `$PORT` (see start command above).
+- **Wrong Node** — repo pins Node 22 via `.node-version` / `engines` / `NODE_VERSION`.
+- **Health check failing** — start must bind `0.0.0.0` and `$PORT` (`npm run start`).
 - **DB errors at runtime** — use the pooler connection string; append `sslmode=require`.
 
 ## PoC scope

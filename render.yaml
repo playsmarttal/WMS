@@ -1,10 +1,14 @@
+# PlaySmart WMS — Render Blueprint (Native Node, NOT Docker).
+# There is no Dockerfile in this repo. If the dashboard Environment is
+# Docker, deploy fails with: open Dockerfile: no such file or directory.
+# Fix: Service → Settings → Environment = Node, clear Dockerfile path.
 services:
   - type: web
     name: playsmart-wms
     runtime: node
     region: frankfurt
     buildCommand: npm ci && npm run build
-    startCommand: npx next start -H 0.0.0.0 -p ${PORT:-10000}
+    startCommand: npm run start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
