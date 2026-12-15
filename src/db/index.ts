@@ -1,6 +1,11 @@
 import { drizzle } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
+import postgresJs from "postgres";
 import * as schema from "./schema";
+
+const postgres =
+  typeof postgresJs === "function"
+    ? postgresJs
+    : (postgresJs as { default: typeof postgresJs }).default;
 
 const connectionString = process.env.DATABASE_URL;
 
