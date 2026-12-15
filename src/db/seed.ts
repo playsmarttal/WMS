@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "./index";
 import {
   baskets,
+  boxSizes,
   channels,
   inventoryTransactions,
   locations,
@@ -65,23 +66,51 @@ async function ensureProduct(item: {
     .where(eq(products.sku, item.sku))
     .limit(1);
   if (existing[0]) return existing[0];
-  const [row] = await db.insert(products).values(item).returning();
+  const [row] = await db
+    .insert(products)
+    .values({ ...item, firstReceivedAt: new Date(), giftEligible: true })
+    .returning();
   return row;
 }
 
 async function main() {
   const db = getDb();
 
-  const role = await ensureRole("picker", ["pick", "view_queue"]);
-  const picker = await ensureUser("רוחם", "rotem@playsmart.local", "0500000001");
+  const pickerRole = await ensureRole("picker", ["pick", "view_queue"]);
+  const packerRole = await ensureRole("packer", ["pack", "handover"]);
+  const opsRole = await ensureRole("ops", ["ops", "audit", "stock"]);
+  const salesRole = await ensureRole("sales", ["order_entry"]);
 
-  const existingLink = await db
-    .select()
-    .from(userRoles)
-    .where(eq(userRoles.userId, picker.id))
-    .limit(1);
-  if (!existingLink[0]) {
-    await db.insert(userRoles).values({ userId: picker.id, roleId: role.id });
+  const picker = await ensureUser("רוחם", "rotem@playsmart.local", "0500000001");
+  const sales = await ensureUser("אור", "or@playsmart.local", "0500000002");
+
+  for (const [user, role] of [
+    [picker, pickerRole],
+    [picker, packerRole],
+    [picker, opsRole],
+    [sales, salesRole],
+  ] as const) {
+    const existingLink = await db
+      .select()
+      .from(userRoles)
+      .where(eq(userRoles.userId, user.id))
+      .limit(5);
+    if (!existingLink.some((l) => l.roleId === role.id)) {
+      await db.insert(userRoles).values({ userId: user.id, roleId: role.id });
+    }
+  }
+
+  for (const box of [
+    { name: "S", lengthCm: "20", widthCm: "15", heightCm: "10" },
+    { name: "M", lengthCm: "35", widthCm: "25", heightCm: "20" },
+    { name: "L", lengthCm: "50", widthCm: "40", heightCm: "30" },
+  ]) {
+    const found = await db
+      .select()
+      .from(boxSizes)
+      .where(eq(boxSizes.name, box.name))
+      .limit(1);
+    if (!found[0]) await db.insert(boxSizes).values(box);
   }
 
   const stationExisting = await db

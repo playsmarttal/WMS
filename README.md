@@ -74,6 +74,8 @@ npm run db:seed
 
 ## PoC scope
 
-In: synthetic Hebrew catalog, simulated channel, pick queue (same-day first), pack verify, stub carrier label, inventory ledger, roles, ops counts.
+Matches [spec PoC Acceptance](https://docs.google.com/document/d/1cIqZF4VhquM4l6j2inspcZIFCEwqXhlfDP4q4QaLbbY):
 
-Out for now: live Bug/Mirakl/carrier, gifts engine, receiving, returns, cycle count.
+In: Hebrew RTL + externalized strings (`src/i18n/he.ts`), simulated order entry + ORD-11 allocate, pick (basket, same-day first, short/wrong scan/cancel), pack (verify, notes, box suggest, stub carrier label), handover, inventory ledger + stock age, roles seed + audit trail, ops dashboard, assumptions register (`ASSUMPTIONS.md` / `/assumptions`).
+
+Out (later phases): live Bug/Mirakl/carrier/email, gift *rules* engine, receiving/putaway UI, returns, cycle count, purchasing, Supabase Auth login, influencer commissions.

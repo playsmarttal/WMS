@@ -390,3 +390,27 @@ export const parcels = pgTable("parcels", {
     .notNull()
     .defaultNow(),
 });
+
+export const boxSizes = pgTable("box_sizes", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: text("name").notNull().unique(),
+  lengthCm: numeric("length_cm").notNull(),
+  widthCm: numeric("width_cm").notNull(),
+  heightCm: numeric("height_cm").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+/** PoC audit trail of user actions (USR-4 / LAB-1). */
+export const auditEvents = pgTable("audit_events", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").references(() => users.id),
+  action: text("action").notNull(),
+  entityType: text("entity_type"),
+  entityId: text("entity_id"),
+  detail: text("detail"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});

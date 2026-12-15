@@ -13,6 +13,8 @@ import {
   stockAllocations,
   users,
 } from "@/db/schema";
+import { recordAudit } from "@/domain/audit";
+import { availableQty } from "@/domain/stock";
 
 async function defaultPickerId() {
   const db = getDb();
@@ -68,6 +70,16 @@ export async function startPick(orderId: string, basketBarcode: string) {
     throw new Error("No reserved stock allocations for this order");
   }
 
+  // Gift stock re-check at pick start (PRM-17)
+  for (const row of allocations) {
+    if (row.orderLine.type !== "gift") continue;
+    const avail = await availableQty(row.product.id);
+    // reserved qty is already counted against available; allow if reserved covers need
+    if (avail < 0) {
+      throw new Error(`Gift ${row.product.sku} out of stock at pick`);
+    }
+  }
+
   const [task] = await db
     .insert(pickTasks)
     .values({
@@ -100,6 +112,14 @@ export async function startPick(orderId: string, basketBarcode: string) {
     orderId,
     status: "in_picking",
     userId: pickerId,
+  });
+
+  await recordAudit({
+    userId: pickerId,
+    action: "pick_start",
+    entityType: "pick_task",
+    entityId: task.id,
+    detail: order.externalId,
   });
 
   return getPickTask(task.id);
@@ -138,6 +158,7 @@ export async function getPickTask(pickTaskId: string) {
       sku: products.sku,
       barcode: products.barcode,
       description: products.description,
+      lineType: orderLines.type,
       locationLabel: locations.row,
       locationColumn: locations.column,
       locationBin: locations.bin,
@@ -145,6 +166,7 @@ export async function getPickTask(pickTaskId: string) {
     .from(pickTaskLines)
     .innerJoin(products, eq(pickTaskLines.productId, products.id))
     .innerJoin(locations, eq(pickTaskLines.locationId, locations.id))
+    .innerJoin(orderLines, eq(pickTaskLines.orderLineId, orderLines.id))
     .where(eq(pickTaskLines.pickTaskId, pickTaskId));
 
   return {
@@ -222,6 +244,78 @@ export async function scanPickLine(input: {
   return getPickTask(line.task.id);
 }
 
+/** R10: line complete when qty met or marked short. */
+export async function markShort(pickTaskLineId: string) {
+  const db = getDb();
+  const pickerId = await defaultPickerId();
+
+  const [row] = await db
+    .select({
+      line: pickTaskLines,
+      task: pickTasks,
+      product: products,
+    })
+    .from(pickTaskLines)
+    .innerJoin(pickTasks, eq(pickTaskLines.pickTaskId, pickTasks.id))
+    .innerJoin(products, eq(pickTaskLines.productId, products.id))
+    .where(eq(pickTaskLines.id, pickTaskLineId))
+    .limit(1);
+
+  if (!row) throw new Error("Pick line not found");
+  if (row.task.status !== "in_progress") {
+    throw new Error("Pick task is not in progress");
+  }
+  if (row.line.pickedQty >= row.line.expectedQty) {
+    throw new Error("Line already fully picked");
+  }
+
+  await db
+    .update(pickTaskLines)
+    .set({ status: "short", updatedAt: new Date() })
+    .where(eq(pickTaskLines.id, pickTaskLineId));
+
+  // Release unpicked reservation
+  const shortfall = row.line.expectedQty - row.line.pickedQty;
+  const [alloc] = await db
+    .select()
+    .from(stockAllocations)
+    .where(
+      and(
+        eq(stockAllocations.orderLineId, row.line.orderLineId),
+        eq(stockAllocations.status, "reserved"),
+      ),
+    )
+    .limit(1);
+
+  if (alloc) {
+    if (row.line.pickedQty > 0) {
+      await db
+        .update(stockAllocations)
+        .set({
+          quantity: row.line.pickedQty,
+          status: "picked",
+          updatedAt: new Date(),
+        })
+        .where(eq(stockAllocations.id, alloc.id));
+    } else {
+      await db
+        .update(stockAllocations)
+        .set({ status: "released", updatedAt: new Date() })
+        .where(eq(stockAllocations.id, alloc.id));
+    }
+  }
+
+  await recordAudit({
+    userId: pickerId,
+    action: "pick_short",
+    entityType: "pick_task_line",
+    entityId: pickTaskLineId,
+    detail: `${row.product.sku} shortfall ${shortfall}`,
+  });
+
+  return getPickTask(row.task.id);
+}
+
 export async function completePick(pickTaskId: string) {
   const db = getDb();
   const pickerId = await defaultPickerId();
@@ -231,10 +325,15 @@ export async function completePick(pickTaskId: string) {
     throw new Error("Pick task is not in progress");
   }
 
-  const unfinished = task.lines.filter((l) => l.pickedQty < l.expectedQty);
+  const unfinished = task.lines.filter(
+    (l) => l.status !== "short" && l.pickedQty < l.expectedQty,
+  );
   if (unfinished.length > 0) {
-    throw new Error("Not all lines are fully picked");
+    throw new Error("Not all lines are fully picked or marked short");
   }
+
+  const hasShort = task.lines.some((l) => l.status === "short");
+  const nextStatus = hasShort ? "on_hold" : "waiting_for_packing";
 
   await db
     .update(pickTasks)
@@ -247,13 +346,90 @@ export async function completePick(pickTaskId: string) {
 
   await db
     .update(orders)
-    .set({ status: "waiting_for_packing", updatedAt: new Date() })
+    .set({ status: nextStatus, updatedAt: new Date() })
     .where(eq(orders.id, task.orderId));
 
   await db.insert(orderStatusHistory).values({
     orderId: task.orderId,
-    status: "waiting_for_packing",
+    status: nextStatus,
     userId: pickerId,
+  });
+
+  await recordAudit({
+    userId: pickerId,
+    action: hasShort ? "pick_complete_short" : "pick_complete",
+    entityType: "pick_task",
+    entityId: pickTaskId,
+  });
+
+  return getPickTask(pickTaskId);
+}
+
+export async function cancelPick(pickTaskId: string, reason?: string) {
+  const db = getDb();
+  const pickerId = await defaultPickerId();
+  const task = await getPickTask(pickTaskId);
+
+  if (task.status !== "in_progress" && task.status !== "open") {
+    throw new Error("Pick task cannot be cancelled");
+  }
+
+  // Reverse pick ledger qty for scanned units
+  for (const line of task.lines) {
+    if (line.pickedQty <= 0) continue;
+    await db.insert(inventoryTransactions).values({
+      type: "adjustment",
+      productId: line.productId,
+      toLocationId: (
+        await db
+          .select({ locationId: pickTaskLines.locationId })
+          .from(pickTaskLines)
+          .where(eq(pickTaskLines.id, line.id))
+          .limit(1)
+      )[0]?.locationId,
+      quantity: line.pickedQty,
+      userId: pickerId,
+      reason: reason ?? "pick cancelled — restock",
+      sourceType: "pick_cancel",
+      sourceId: pickTaskId,
+      clientScanId: `cancel-pick-${line.id}-${Date.now()}`,
+    });
+  }
+
+  const lineRows = await db
+    .select()
+    .from(pickTaskLines)
+    .where(eq(pickTaskLines.pickTaskId, pickTaskId));
+
+  for (const line of lineRows) {
+    await db
+      .update(stockAllocations)
+      .set({ status: "released", updatedAt: new Date() })
+      .where(eq(stockAllocations.orderLineId, line.orderLineId));
+  }
+
+  await db
+    .update(pickTasks)
+    .set({ status: "cancelled", updatedAt: new Date(), completedAt: new Date() })
+    .where(eq(pickTasks.id, pickTaskId));
+
+  await db
+    .update(orders)
+    .set({ status: "cancelled", updatedAt: new Date() })
+    .where(eq(orders.id, task.orderId));
+
+  await db.insert(orderStatusHistory).values({
+    orderId: task.orderId,
+    status: "cancelled",
+    userId: pickerId,
+  });
+
+  await recordAudit({
+    userId: pickerId,
+    action: "pick_cancel",
+    entityType: "pick_task",
+    entityId: pickTaskId,
+    detail: reason,
   });
 
   return getPickTask(pickTaskId);

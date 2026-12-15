@@ -3,6 +3,7 @@ import { getDb } from "@/db";
 import {
   baskets,
   inventoryTransactions,
+  orderLines,
   orderStatusHistory,
   orders,
   packTaskLines,
@@ -14,6 +15,8 @@ import {
   stations,
   users,
 } from "@/db/schema";
+import { recordAudit } from "@/domain/audit";
+import { suggestBoxForPack } from "@/domain/boxes";
 
 async function defaultPackerId() {
   const db = getDb();
@@ -108,6 +111,14 @@ export async function startPack(basketBarcode: string) {
     userId: packerId,
   });
 
+  await recordAudit({
+    userId: packerId,
+    action: "pack_start",
+    entityType: "pack_task",
+    entityId: packTask.id,
+    detail: pick.order.externalId,
+  });
+
   return getPackTask(packTask.id);
 }
 
@@ -148,9 +159,14 @@ export async function getPackTask(packTaskId: string) {
       sku: products.sku,
       barcode: products.barcode,
       description: products.description,
+      lineType: orderLines.type,
+      lengthCm: products.lengthCm,
+      widthCm: products.widthCm,
+      heightCm: products.heightCm,
     })
     .from(packTaskLines)
     .innerJoin(products, eq(packTaskLines.productId, products.id))
+    .innerJoin(orderLines, eq(packTaskLines.orderLineId, orderLines.id))
     .where(eq(packTaskLines.packTaskId, packTaskId));
 
   const [parcel] = await db
@@ -159,7 +175,9 @@ export async function getPackTask(packTaskId: string) {
     .where(eq(parcels.packTaskId, packTaskId))
     .limit(1);
 
-  return { ...task, lines, parcel: parcel ?? null };
+  const box = await suggestBoxForPack(packTaskId);
+
+  return { ...task, lines, parcel: parcel ?? null, box };
 }
 
 export async function scanPackLine(input: {
@@ -275,6 +293,14 @@ export async function completePack(packTaskId: string) {
     orderId: task.orderId,
     status: "labeled",
     userId: packerId,
+  });
+
+  await recordAudit({
+    userId: packerId,
+    action: "pack_complete",
+    entityType: "pack_task",
+    entityId: packTaskId,
+    detail: tracking,
   });
 
   return { ...(await getPackTask(packTaskId)), parcel };

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { he } from "@/i18n/he";
 import { newScanId } from "@/lib/scan-id";
 
 type PackLine = {
@@ -12,6 +13,7 @@ type PackLine = {
   sku: string;
   barcode: string;
   description: string;
+  lineType?: string;
 };
 
 type PackTask = {
@@ -22,6 +24,9 @@ type PackTask = {
   basketBarcode: string | null;
   lines: PackLine[];
   parcel: { tracking: string | null; labelUrl: string | null } | null;
+  box?: {
+    suggested: { name: string; lengthCm: string; widthCm: string; heightCm: string } | null;
+  };
 };
 
 export function PackTaskClient({ taskId }: { taskId: string }) {
@@ -100,12 +105,13 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
   if (!task) {
     return (
       <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-10">
-        <p className="text-zinc-500">{error ?? "טוען…"}</p>
+        <p className="text-zinc-500">{error ?? he.common.loading}</p>
       </main>
     );
   }
 
   const done = task.lines.every((l) => l.scannedQty >= l.expectedQty);
+  const box = task.box?.suggested;
 
   return (
     <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-10">
@@ -119,6 +125,13 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
         סלסלה {task.basketBarcode ?? "—"}
         {task.notes ? ` · ${task.notes}` : ""}
       </p>
+
+      {box && (
+        <p className="mt-3 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm">
+          {he.pack.boxSuggest}: <strong>{box.name}</strong> ({box.lengthCm}×
+          {box.widthCm}×{box.heightCm} ס״מ)
+        </p>
+      )}
 
       {error && (
         <p className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-red-700">
@@ -136,7 +149,10 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
                 : "border-zinc-200 bg-white"
             }`}
           >
-            <div className="font-medium">{line.description}</div>
+            <div className="font-medium">
+              {line.description}
+              {line.lineType === "gift" ? " · מתנה" : ""}
+            </div>
             <div className="text-sm text-zinc-600">
               {line.sku} · ברקוד {line.barcode}
             </div>
@@ -178,7 +194,7 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
             disabled={busy || !activeLineId}
             className="rounded-lg bg-zinc-900 px-4 py-3 font-medium text-white disabled:opacity-50"
           >
-            סרוק
+            {he.pack.scan}
           </button>
         </form>
       )}
@@ -190,13 +206,13 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
           onClick={() => void complete()}
           className="mt-6 w-full rounded-xl bg-emerald-700 px-4 py-4 text-lg font-medium text-white disabled:opacity-50"
         >
-          סיימתי · הדפס תווית
+          {he.pack.complete}
         </button>
       )}
 
       {task.status === "completed" && task.parcel && (
         <div className="mt-6 space-y-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">
-          <div>הזמנה מסומנת למשלוח.</div>
+          <div>{he.pack.shipped}</div>
           <div className="font-mono text-lg">{task.parcel.tracking}</div>
           {task.parcel.labelUrl && (
             <a
@@ -205,12 +221,16 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
               rel="noreferrer"
               className="inline-block underline"
             >
-              פתח תווית
+              {he.pack.reprint}
             </a>
           )}
           <div>
+            <Link href="/handover" className="underline">
+              {he.nav.handover}
+            </Link>
+            {" · "}
             <Link href="/ops" className="underline">
-              לוח בקרה
+              {he.nav.ops}
             </Link>
           </div>
         </div>

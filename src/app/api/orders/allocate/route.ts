@@ -1,0 +1,18 @@
+import { connection } from "next/server";
+import { NextResponse } from "next/server";
+import { allocateOrder } from "@/domain/allocate";
+
+export async function POST(req: Request) {
+  await connection();
+  try {
+    const body = (await req.json()) as { orderId?: string };
+    if (!body.orderId) {
+      return NextResponse.json({ error: "orderId is required" }, { status: 400 });
+    }
+    const result = await allocateOrder(body.orderId);
+    return NextResponse.json(result);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown error";
+    return NextResponse.json({ error: message }, { status: 400 });
+  }
+}
