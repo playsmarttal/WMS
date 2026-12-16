@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
 
 type Parcel = {
@@ -18,6 +19,7 @@ export default function HandoverPage() {
   const [tracking, setTracking] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   const load = useCallback(() => {
     fetch("/api/handover/list")
@@ -26,7 +28,8 @@ export default function HandoverPage() {
         if (!r.ok) throw new Error(d.error ?? "Failed");
         setParcels(d.parcels);
       })
-      .catch((e: Error) => setError(e.message));
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setLoading(false));
   }, []);
 
   useEffect(() => {
@@ -91,12 +94,15 @@ export default function HandoverPage() {
           disabled={busy}
           className="rounded-lg bg-zinc-900 px-4 py-3 font-medium text-white disabled:opacity-50"
         >
-          {he.handover.scan}
+          {busy ? he.common.waiting : he.handover.scan}
         </button>
       </form>
 
+      {loading && <WaitingNotice />}
+      {busy && <WaitingNotice />}
+
       <ul className="mt-6 space-y-3">
-        {parcels.length === 0 && (
+        {!loading && parcels.length === 0 && (
           <li className="text-zinc-500">{he.handover.empty}</li>
         )}
         {parcels.map((p) => (

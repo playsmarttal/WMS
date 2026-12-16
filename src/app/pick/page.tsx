@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useFeedback } from "@/components/ui-feedback";
+import { WaitingNotice } from "@/components/waiting-notice";
+import { he } from "@/i18n/he";
 import { getLastBasketBarcode, setLastBasketBarcode } from "@/lib/prefs";
 
 type QueueOrder = {
@@ -82,7 +84,8 @@ export default function PickPage() {
         הזמנות ממתינות לליקוט. אותו-יום מופיע בראש התור.
       </p>
 
-      {loading && <p className="mt-6 text-zinc-500">טוען…</p>}
+      {loading && <WaitingNotice />}
+      {startingId && <WaitingNotice />}
       {error && (
         <p className="mt-6 rounded-lg border border-red-200 bg-red-50 p-3 text-red-700">
           {error}
@@ -117,7 +120,7 @@ export default function PickPage() {
                   onClick={() => void startOrder(order.id)}
                   className="rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
                 >
-                  התחל ליקוט
+                  {startingId === order.id ? he.common.waiting : "התחל ליקוט"}
                 </button>
               </div>
             </div>

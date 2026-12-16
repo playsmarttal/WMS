@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { WaitingNotice } from "@/components/waiting-notice";
+import { he } from "@/i18n/he";
 import { getLastBasketBarcode, setLastBasketBarcode } from "@/lib/prefs";
 
 export default function PackPage() {
@@ -66,12 +68,13 @@ export default function PackPage() {
           className="w-full rounded-lg border border-zinc-300 px-3 py-3 text-right"
           autoFocus
         />
+        {busy && <WaitingNotice />}
         <button
           type="submit"
           disabled={busy || !basketBarcode.trim()}
           className="w-full rounded-xl bg-zinc-900 px-4 py-4 text-lg font-medium text-white disabled:opacity-50"
         >
-          טען הזמנה
+          {busy ? he.common.waiting : "טען הזמנה"}
         </button>
       </form>
     </main>

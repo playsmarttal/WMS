@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
 import { getCatalog, type CatalogProduct } from "@/lib/catalog-cache";
 
@@ -226,13 +227,15 @@ export default function OrdersPage() {
           </label>
         </div>
 
+        {busy && <WaitingNotice />}
+
         <button
           type="button"
           disabled={busy || !productId}
           onClick={() => void submit()}
           className="w-full rounded-xl bg-zinc-900 px-4 py-4 text-lg font-medium text-white disabled:opacity-50"
         >
-          {he.orders.submit}
+          {busy ? he.common.waiting : he.orders.submit}
         </button>
       </div>
     </main>

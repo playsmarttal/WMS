@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
 
 type StockRow = {
@@ -19,6 +20,7 @@ type StockRow = {
 
 export default function StockPage() {
   const [stock, setStock] = useState<StockRow[]>([]);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -28,7 +30,8 @@ export default function StockPage() {
         if (!r.ok) throw new Error(d.error ?? "Failed");
         setStock(d.stock);
       })
-      .catch((e: Error) => setError(e.message));
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setLoading(false));
   }, []);
 
   return (
@@ -48,6 +51,8 @@ export default function StockPage() {
           {error}
         </p>
       )}
+
+      {loading && <WaitingNotice />}
 
       <ul className="mt-6 space-y-3">
         {stock.map((row) => (

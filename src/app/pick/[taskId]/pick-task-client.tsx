@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useFeedback } from "@/components/ui-feedback";
+import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
 import { newScanId } from "@/lib/scan-id";
 import { enqueueScan, isNetworkError } from "@/lib/scan-outbox";
@@ -183,7 +184,11 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
   if (!task) {
     return (
       <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-10">
-        <p className="text-zinc-500">{error ?? he.common.loading}</p>
+        {error ? (
+          <p className="text-red-700">{error}</p>
+        ) : (
+          <WaitingNotice />
+        )}
       </main>
     );
   }
@@ -299,7 +304,7 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
             disabled={busy || !activeLineId}
             className="rounded-lg bg-zinc-900 px-4 py-3 font-medium text-white disabled:opacity-50"
           >
-            {he.pick.scan}
+            {busy ? he.common.waiting : he.pick.scan}
           </button>
         </form>
       )}
@@ -311,7 +316,7 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
           onClick={() => void complete()}
           className="mt-6 w-full rounded-xl bg-emerald-700 px-4 py-4 text-lg font-medium text-white disabled:opacity-50"
         >
-          {he.pick.complete}
+          {busy ? he.common.waiting : he.pick.complete}
         </button>
       )}
 
