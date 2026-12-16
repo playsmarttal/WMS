@@ -53,9 +53,16 @@ export default function LoginPage() {
 
   async function signIn(email: string) {
     setBusy(email);
-    const ok = await switchTo(email);
-    if (ok) router.push("/");
-    else setBusy(null);
+    try {
+      const ok = await switchTo(email);
+      // Move home only after the session write. switchTo must not refresh
+      // first: that refresh is a navigation to this URL and can replace the push.
+      if (ok) router.push("/");
+    } finally {
+      // Cache Components keeps this page mounted. Leaving busy set disables
+      // every person the next time the page is shown.
+      setBusy(null);
+    }
   }
 
   return (
