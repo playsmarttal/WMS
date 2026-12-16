@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from "react";
-import { Icon, type IconName } from "./icons";
+import { Icon, isPictorialIcon, type IconName } from "./icons";
 
 export type Tone =
   | "blue"
@@ -48,10 +48,15 @@ const iconTone: Record<IconName, Tone> = {
   plus: "cyan",
   label: "violet",
   select: "light",
+  user: "slate",
 };
 
 export function floorClass(tone: Tone, extra = "") {
   return `floor-btn ${toneClass[tone]} ${extra}`.trim();
+}
+
+function floorIconSize(icon: IconName, iconSize: number) {
+  return isPictorialIcon(icon) ? Math.max(iconSize, 56) : iconSize;
 }
 
 export function FloorButton({
@@ -69,7 +74,7 @@ export function FloorButton({
 }) {
   return (
     <button type={type} className={floorClass(tone ?? iconTone[icon], className)} {...props}>
-      <Icon name={icon} size={iconSize} />
+      <Icon name={icon} size={floorIconSize(icon, iconSize)} />
       <span>{children}</span>
     </button>
   );
@@ -92,7 +97,7 @@ export function FloorLink({
 }) {
   return (
     <Link href={href} className={floorClass(tone ?? iconTone[icon], className)}>
-      <Icon name={icon} size={iconSize} />
+      <Icon name={icon} size={floorIconSize(icon, iconSize)} />
       <span>{children}</span>
     </Link>
   );
@@ -112,7 +117,7 @@ export function FloorAnchor({
 }) {
   return (
     <a className={floorClass(tone ?? iconTone[icon], className)} {...props}>
-      <Icon name={icon} size={iconSize} />
+      <Icon name={icon} size={floorIconSize(icon, iconSize)} />
       <span>{children}</span>
     </a>
   );

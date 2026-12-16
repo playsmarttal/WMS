@@ -3,7 +3,6 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { FloorButton } from "@/components/floor-button";
-import type { IconName } from "@/components/icons";
 import type { Tone } from "@/components/floor-button";
 import { useSession } from "@/components/session-context";
 import { WaitingNotice } from "@/components/waiting-notice";
@@ -32,15 +31,6 @@ function toneFor(roles: string[]): Tone {
   if (roles.includes("picker")) return "orange";
   if (roles.includes("packer")) return "violet";
   return "slate";
-}
-
-function iconFor(roles: string[]): IconName {
-  if (roles.includes("admin") || roles.includes("ops")) return "ops";
-  if (roles.includes("sales")) return "orders";
-  if (roles.includes("marketing")) return "stock";
-  if (roles.includes("picker")) return "pick";
-  if (roles.includes("packer")) return "pack";
-  return "select";
 }
 
 export default function LoginPage() {
@@ -79,7 +69,7 @@ export default function LoginPage() {
         {people.map((person) => (
           <FloorButton
             key={person.id}
-            icon={iconFor(person.roles)}
+            icon="user"
             tone={toneFor(person.roles)}
             disabled={busy !== null}
             onClick={() => void signIn(person.email)}
