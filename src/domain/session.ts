@@ -73,6 +73,7 @@ export async function userFromRequest(req: Request): Promise<SessionUser> {
 }
 
 export function requireRole(user: SessionUser, allowed: string[]) {
+  if (user.roles.includes("admin")) return;
   if (user.roles.some((r) => allowed.includes(r))) return;
   throw new Error(
     `Role required: ${allowed.join("|")} (user has ${user.roles.join(",") || "none"})`,

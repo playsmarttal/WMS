@@ -41,6 +41,21 @@ async function scenario(name: string, fn: () => Promise<void>) {
   }
 }
 
+async function scanProduct(line: { id: string; barcode: string; location: string }, userId: string, tag: string) {
+  await scanPickLine({
+    pickTaskLineId: line.id,
+    barcode: line.location,
+    clientScanId: `${tag}-loc-${line.id}`,
+    userId,
+  });
+  return scanPickLine({
+    pickTaskLineId: line.id,
+    barcode: line.barcode,
+    clientScanId: `${tag}-prd-${line.id}`,
+    userId,
+  });
+}
+
 async function main() {
   const db = getDb();
   const picker = await resolveUser("rotem@playsmart.local");
@@ -80,6 +95,12 @@ async function main() {
     });
     const task = await startPick(order.id, basket.barcode, picker.id);
     const line = task.lines[0];
+    await scanPickLine({
+      pickTaskLineId: line.id,
+      barcode: line.location,
+      clientScanId: `scenario-idem-loc-${line.id}`,
+      userId: picker.id,
+    });
     const scanId = `scenario-idem-${line.id}`;
     const t1 = await scanPickLine({
       pickTaskLineId: line.id,
@@ -134,12 +155,7 @@ async function main() {
       userId: picker.id,
     });
     const pick = await startPick(order.id, basket.barcode, picker.id);
-    await scanPickLine({
-      pickTaskLineId: pick.lines[0].id,
-      barcode: pick.lines[0].barcode,
-      clientScanId: `scenario-pack-pick-${pick.lines[0].id}`,
-      userId: picker.id,
-    });
+    await scanProduct(pick.lines[0], picker.id, "scenario-pack");
     await completePick(pick.id, picker.id);
     const pack = await startPack(basket.barcode, picker.id);
     await scanPackLine({
@@ -162,6 +178,98 @@ async function main() {
       if (row.onHand < 0) throw new Error(`${row.sku} negative onHand`);
       if (row.available > row.onHand) throw new Error(`${row.sku} available>onHand`);
     }
+  });
+
+  await scenario("two-line order reserves both products", async () => {
+    const { allocation } = await createSimulatedOrder({
+      type: "standard",
+      priceTier: "consumer",
+      recipientName: "שתי שורות",
+      recipientPhone: "0500000066",
+      shipStreet: "a",
+      shipCity: "b",
+      lines: [
+        { productId: catalog[0].id, quantity: 1 },
+        { productId: catalog[2].id, quantity: 1 },
+      ],
+      userId: picker.id,
+    });
+    if (allocation?.status !== "waiting_for_picking") {
+      throw new Error(`expected waiting_for_picking got ${allocation?.status}`);
+    }
+  });
+
+  await scenario("shortage → awaiting_stock, not a reservation", async () => {
+    const { allocation } = await createSimulatedOrder({
+      externalId: `SCN-SHORT-${Date.now()}`,
+      type: "standard",
+      priceTier: "consumer",
+      recipientName: "אין מלאי",
+      recipientPhone: "0500000099",
+      shipStreet: "a",
+      shipCity: "b",
+      lines: [{ productId: catalog[0].id, quantity: 100000 }],
+      userId: picker.id,
+    });
+    if (allocation?.status !== "awaiting_stock") {
+      throw new Error(`expected awaiting_stock got ${allocation?.status}`);
+    }
+  });
+
+  await scenario("same external id creates one order", async () => {
+    const externalId = `SCN-DUP-${Date.now()}`;
+    const first = await createSimulatedOrder({
+      externalId,
+      type: "standard",
+      priceTier: "consumer",
+      recipientName: "כפול",
+      recipientPhone: "0500000088",
+      shipStreet: "a",
+      shipCity: "b",
+      lines: [{ productId: catalog[1].id, quantity: 1 }],
+      userId: picker.id,
+    });
+    const second = await createSimulatedOrder({
+      externalId,
+      type: "same_day",
+      priceTier: "consumer",
+      recipientName: "כפול",
+      recipientPhone: "0500000088",
+      shipStreet: "a",
+      shipCity: "b",
+      lines: [{ productId: catalog[1].id, quantity: 1 }],
+      userId: picker.id,
+    });
+    if (!second.duplicate || second.order.id !== first.order.id) {
+      throw new Error("duplicate external id created another order");
+    }
+  });
+
+  await scenario("product scan before location is rejected", async () => {
+    const { order } = await createSimulatedOrder({
+      type: "standard",
+      priceTier: "consumer",
+      recipientName: "מיקום",
+      recipientPhone: "0500000077",
+      shipStreet: "a",
+      shipCity: "b",
+      lines: [{ productId: catalog[0].id, quantity: 1 }],
+      userId: picker.id,
+    });
+    if (!order) throw new Error("no order");
+    const task = await startPick(order.id, basket.barcode, picker.id);
+    let rejected = false;
+    try {
+      await scanPickLine({
+        pickTaskLineId: task.lines[0].id,
+        barcode: task.lines[0].barcode,
+        clientScanId: `scenario-loc-first-${task.lines[0].id}`,
+        userId: picker.id,
+      });
+    } catch {
+      rejected = true;
+    }
+    if (!rejected) throw new Error("product scan was accepted before location");
   });
 
   await scenario("session users exist", async () => {

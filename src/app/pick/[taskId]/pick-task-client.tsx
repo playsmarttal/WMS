@@ -13,6 +13,7 @@ type PickLine = {
   expectedQty: number;
   pickedQty: number;
   status: string;
+  locationScanned?: boolean;
   sku: string;
   barcode: string;
   description: string;
@@ -41,6 +42,7 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
   const [task, setTask] = useState<PickTask | null>(null);
   const [activeLineId, setActiveLineId] = useState<string | null>(null);
   const [barcode, setBarcode] = useState("");
+  const [foundQty, setFoundQty] = useState("0");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -76,7 +78,9 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
       if (!res.ok) throw new Error(data.error ?? "Scan failed");
       setTask(data.task);
       setBarcode("");
-      setActiveLineId(nextOpenLine(data.task.lines)?.id ?? null);
+      const next = nextOpenLine(data.task.lines);
+      setActiveLineId(next?.id ?? null);
+      if (next) setFoundQty(String(next.pickedQty));
     } catch (err) {
       if (isNetworkError(err)) {
         await enqueueScan({ id: clientScanId, url: "/api/pick/scan", body });
@@ -99,12 +103,17 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
       const res = await fetch("/api/pick/short", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pickTaskLineId: lineId }),
+        body: JSON.stringify({
+          pickTaskLineId: lineId,
+          foundQty: Number(foundQty),
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Short failed");
       setTask(data.task);
-      setActiveLineId(nextOpenLine(data.task.lines)?.id ?? null);
+      const next = nextOpenLine(data.task.lines);
+      setActiveLineId(next?.id ?? null);
+      if (next) setFoundQty(String(next.pickedQty));
       toast("סומן כחסר במדף", "info");
     } catch (err) {
       const message = err instanceof Error ? err.message : "Short failed";
@@ -227,15 +236,30 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
             {task.status === "in_progress" &&
               line.status !== "short" &&
               line.pickedQty < line.expectedQty && (
-                <div className="mt-2 flex flex-wrap gap-3">
+                <div className="mt-2 flex flex-wrap items-center gap-3">
                   {activeLineId !== line.id && (
                     <button
                       type="button"
                       className="text-sm text-zinc-700 underline"
-                      onClick={() => setActiveLineId(line.id)}
+                      onClick={() => {
+                        setActiveLineId(line.id);
+                        setFoundQty(String(line.pickedQty));
+                      }}
                     >
                       בחר שורה
                     </button>
+                  )}
+                  {activeLineId === line.id && (
+                    <label className="flex items-center gap-2 text-sm text-zinc-600">
+                      {he.pick.foundQty}
+                      <input
+                        type="number"
+                        min={0}
+                        value={foundQty}
+                        onChange={(e) => setFoundQty(e.target.value)}
+                        className="w-16 rounded border border-zinc-300 px-2 py-1 text-right"
+                      />
+                    </label>
                   )}
                   <button
                     type="button"
@@ -262,7 +286,11 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
           <input
             value={barcode}
             onChange={(e) => setBarcode(e.target.value)}
-            placeholder="סרוק ברקוד מוצר"
+            placeholder={
+              task.lines.find((line) => line.id === activeLineId)?.locationScanned
+                ? he.pick.scanProduct
+                : he.pick.scanLocation
+            }
             className="flex-1 rounded-lg border border-zinc-300 px-3 py-3 text-right"
             autoFocus
           />

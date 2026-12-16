@@ -8,16 +8,39 @@ const LABELS = he.status;
 
 export default function OpsPage() {
   const [counts, setCounts] = useState<Record<string, number>>({});
+  const [scans, setScans] = useState<{
+    count: number;
+    medianMs: number | null;
+    p95Ms: number | null;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/ops/counts")
-      .then(async (res) => {
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? "Failed to load counts");
-        setCounts(data.counts);
-      })
-      .catch((err: Error) => setError(err.message));
+    let stop = false;
+    async function load() {
+      try {
+        const [countsRes, scanRes] = await Promise.all([
+          fetch("/api/ops/counts"),
+          fetch("/api/ops/scan-metrics"),
+        ]);
+        const countsBody = await countsRes.json();
+        const scanBody = await scanRes.json();
+        if (!countsRes.ok) throw new Error(countsBody.error ?? "Failed to load counts");
+        if (!scanRes.ok) throw new Error(scanBody.error ?? "Failed to load scans");
+        if (stop) return;
+        setCounts(countsBody.counts);
+        setScans(scanBody);
+        setError(null);
+      } catch (err) {
+        if (!stop) setError(err instanceof Error ? err.message : "Failed");
+      }
+    }
+    void load();
+    const timer = setInterval(() => void load(), 5000);
+    return () => {
+      stop = true;
+      clearInterval(timer);
+    };
   }, []);
 
   return (
@@ -35,6 +58,13 @@ export default function OpsPage() {
       {error && (
         <p className="mt-6 rounded-lg border border-red-200 bg-red-50 p-3 text-red-700">
           {error}
+        </p>
+      )}
+
+      {scans && (
+        <p className="mt-6 text-sm text-zinc-600">
+          {he.ops.scans}: {scans.count} · {he.ops.median}{" "}
+          {scans.medianMs ?? "—"} ms · {he.ops.p95} {scans.p95Ms ?? "—"} ms
         </p>
       )}
 

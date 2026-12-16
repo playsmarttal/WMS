@@ -14,6 +14,7 @@ let _db: Db | null = null;
 
 function withSsl(url: string): string {
   if (/sslmode=/i.test(url)) return url;
+  if (/localhost|127\.0\.0\.1/.test(url)) return url;
   return url.includes("?") ? `${url}&sslmode=require` : `${url}?sslmode=require`;
 }
 

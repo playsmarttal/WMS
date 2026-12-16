@@ -9,6 +9,7 @@ import {
   orderCreateSchema,
   sessionSwitchSchema,
 } from "../src/lib/validators";
+import { percentile, winningClaimIds, type Claim } from "../src/domain/claim";
 import { requireRole, type SessionUser } from "../src/domain/session";
 import {
   CATALOG_TTL_MS,
@@ -115,6 +116,76 @@ test("isCatalogStale respects TTL", () => {
   assert.equal(isCatalogStale(undefined, now), true);
   assert.equal(isCatalogStale(now - 1_000, now), false);
   assert.equal(isCatalogStale(now - CATALOG_TTL_MS - 1, now), true);
+});
+
+test("admin role passes every screen check", () => {
+  const user: SessionUser = {
+    id: "1",
+    name: "אופיר",
+    email: "ofir@playsmart.local",
+    roles: ["admin"],
+  };
+  requireRole(user, ["picker"]);
+  requireRole(user, ["packer"]);
+});
+
+test("same-day claim beats an earlier standard order for the last unit", () => {
+  const claims: Claim[] = [
+    {
+      id: "standard",
+      type: "standard",
+      createdAt: 1,
+      lines: [{ productId: "sku", qty: 1 }],
+    },
+    {
+      id: "same-day",
+      type: "same_day",
+      createdAt: 2,
+      lines: [{ productId: "sku", qty: 1 }],
+    },
+  ];
+  const won = winningClaimIds(new Map([["sku", 1]]), claims);
+  assert.equal(won.has("same-day"), true);
+  assert.equal(won.has("standard"), false);
+});
+
+test("earlier same-day claim wins when both are same-day", () => {
+  const claims: Claim[] = [
+    {
+      id: "later",
+      type: "same_day",
+      createdAt: 20,
+      lines: [{ productId: "sku", qty: 1 }],
+    },
+    {
+      id: "earlier",
+      type: "same_day",
+      createdAt: 10,
+      lines: [{ productId: "sku", qty: 1 }],
+    },
+  ];
+  const won = winningClaimIds(new Map([["sku", 1]]), claims);
+  assert.deepEqual([...won], ["earlier"]);
+});
+
+test("a claim that needs more than available waits", () => {
+  const claims: Claim[] = [
+    {
+      id: "big",
+      type: "same_day",
+      createdAt: 1,
+      lines: [{ productId: "sku", qty: 3 }],
+    },
+  ];
+  const won = winningClaimIds(new Map([["sku", 2]]), claims);
+  assert.equal(won.size, 0);
+});
+
+test("percentile uses nearest rank", () => {
+  const sample = [10, 20, 30, 40];
+  assert.equal(percentile(sample, 50), 20);
+  assert.equal(percentile(sample, 95), 40);
+  assert.equal(percentile([], 95), null);
 });
 
 test("isNetworkError detects fetch failures", () => {

@@ -14,6 +14,7 @@
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "db:seed": "tsx src/db/seed.ts",
+    "db:guard": "tsx scripts/apply-guards.ts",
     "test:unit": "tsx scripts/unit-tests.ts",
     "test:scenarios": "WMS_ALLOW_HEADER_AUTH=1 tsx scripts/scenarios.ts",
     "test": "npm run test:unit && npm run test:scenarios"

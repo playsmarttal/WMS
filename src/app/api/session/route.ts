@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { NextResponse } from "next/server";
+import { recordAudit } from "@/domain/audit";
 import {
   SESSION_COOKIE,
   listActiveUsers,
@@ -24,7 +25,24 @@ export async function POST(req: Request) {
   await connection();
   try {
     const body = parseBody(sessionSwitchSchema, await req.json());
-    const user = await resolveUser(body.email);
+    let user;
+    try {
+      user = await resolveUser(body.email);
+    } catch {
+      await recordAudit({
+        action: "login_failed",
+        entityType: "user",
+        detail: body.email,
+      });
+      return NextResponse.json({ error: "התחברות נכשלה" }, { status: 401 });
+    }
+    await recordAudit({
+      userId: user.id,
+      action: "login",
+      entityType: "user",
+      entityId: user.id,
+      detail: user.email,
+    });
     const res = NextResponse.json({ user });
     res.cookies.set(SESSION_COOKIE, user.email, {
       path: "/",

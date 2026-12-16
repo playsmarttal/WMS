@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   channels,
@@ -41,6 +41,29 @@ export async function createSimulatedOrder(input: {
   if (!input.lines.length) throw new Error("At least one line required");
   const db = getDb();
 
+  const productIds = [...new Set(input.lines.map((line) => line.productId))];
+  const foundProducts = await db
+    .select()
+    .from(products)
+    .where(inArray(products.id, productIds));
+  if (foundProducts.length !== productIds.length) {
+    const found = new Set(foundProducts.map((product) => product.id));
+    const missing = productIds.filter((id) => !found.has(id));
+    throw new Error(`Product not found: ${missing.join(", ")}`);
+  }
+
+  const externalId =
+    input.externalId?.trim() ||
+    `SIM-${Date.now().toString(36).toUpperCase()}`;
+  const [existing] = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.externalId, externalId))
+    .limit(1);
+  if (existing) {
+    return { order: existing, allocation: null, duplicate: true as const };
+  }
+
   const channelName = input.channelName ?? "website";
   let [channel] = await db
     .select()
@@ -50,10 +73,6 @@ export async function createSimulatedOrder(input: {
   if (!channel) {
     [channel] = await db.insert(channels).values({ name: channelName }).returning();
   }
-
-  const externalId =
-    input.externalId?.trim() ||
-    `SIM-${Date.now().toString(36).toUpperCase()}`;
 
   const [order] = await db
     .insert(orders)
@@ -84,11 +103,7 @@ export async function createSimulatedOrder(input: {
   });
 
   for (const line of input.lines) {
-    const [product] = await db
-      .select()
-      .from(products)
-      .where(eq(products.id, line.productId))
-      .limit(1);
+    const product = foundProducts.find((row) => row.id === line.productId);
     if (!product) throw new Error(`Product not found: ${line.productId}`);
 
     const unitPrice =

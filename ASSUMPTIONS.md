@@ -1,22 +1,21 @@
 # PoC assumptions register
 
 Source: [System Specification Requirements v0.1](https://docs.google.com/document/d/1cIqZF4VhquM4l6j2inspcZIFCEwqXhlfDP4q4QaLbbY).  
-Stakeholders should confirm or correct each item.
+Each row has an owner and a status (`open`, `confirmed`, `corrected`) and points at an open-question id. Stakeholders should confirm or correct the open rows.
 
-| ID | Assumption |
-|----|------------|
-| A1 | Phase‑1 done bar = PoC Acceptance section (not full Storman parity). |
-| A2 | All channel/carrier/email integrations are simulated adapters. |
-| A3 | ORD-11: allocate reserves stock; shortage → `on_hold`. |
-| A4 | Short pick: mark line short; pick may complete; order → `on_hold` (not pack). |
-| A5 | Cancel during pick: release allocations, restock via adjustment, order → `cancelled`. |
-| A6 | Gift stock checked at ingest/allocate and pick start. Gift *rules* engine is post-PoC. |
-| A7 | Box suggestion = smallest seeded box by volume; optional for packer. |
-| A8 | Carrier stub: `PS-SIM-*` tracking + HTML label; handover scan → `handed_to_carrier`. |
-| A9 | PoC uses cookie session switcher (`wms_user_email`, httpOnly). Header impersonation only if `WMS_ALLOW_HEADER_AUTH=1`. Optional `WMS_API_TOKEN`. Not Supabase Auth yet. |
-| A10 | Open questions (gift OOS ship-without, commission, multi-parcel, lot/serial, ORD-7) remain open. |
-| A11 | Receiving, cycle count, returns, purchasing, influencer CRM = later phases. |
-| A12 | On-hand stock = inventory ledger (+to −from); reservations reduce availability. |
-| A13 | Browser IndexedDB caches catalog (TTL) and a scan outbox for flaky Wi‑Fi; `clientScanId` keeps replay idempotent. Queue/task/stock stay server-authoritative. Last basket barcode is `localStorage`. |
+| ID | Owner | Status | Question | Assumption |
+|----|-------|--------|----------|------------|
+| A1 | Tal | open | QA1 | The warehouse system is the stock and location master for the PoC. Catalog and price ownership stays on QA1. |
+| A2 | Tal | open | QA7 | The PoC channel is a simulated website adapter. Re-sending the same external order id returns the original order. |
+| A3 | Ofir | corrected | QA4 | Full reservation moves the order to waiting for picking. A shortage moves it to awaiting stock and reserves nothing. |
+| A4 | Ofir | open | QA5 | Last units go to same-day first, then the earlier order. The other order stays awaiting stock. |
+| A5 | Ofir | open | QA6 | Short pick records the scanned quantity as found, then the order goes to on hold for operations. |
+| A6 | Tal | open | QA8 | Carrier is simulated (`PS-SIM-*` plus an HTML label). A failed call leaves the order in packing. |
+| A7 | Tal | open | QA9 | Synthetic data only. No production customer data on the free host. |
+| A8 | Ofir | open | QB1 | Cancel during pick releases the reservation and restocks scanned units. Cancel after handover is out of the PoC. |
+| A9 | Tal | open | QA12 | Cookie session switcher. Failed logins are audited. Supabase Auth waits until after the go/no-go. |
+| A10 | Ofir | open | QB2 | One parcel per order. Multi-parcel stays open. |
+| A11 | Tal | open | QA10 | Receiving, returns, cycle count, purchasing, and influencer commissions are later phases. |
+| A12 | Ofir | open | QA11 | On-hand stock is the append-only ledger. Reservations reduce availability. The database rejects ledger updates and deletes. |
 
-Also mirrored in-app at `/assumptions`.
+Also shown in the app at `/assumptions`.

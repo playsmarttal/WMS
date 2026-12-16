@@ -1,58 +1,96 @@
 import Link from "next/link";
 import { he } from "@/i18n/he";
 
-const ASSUMPTIONS: Array<{ id: string; text: string }> = [
+const ASSUMPTIONS: Array<{
+  id: string;
+  owner: string;
+  status: "open" | "confirmed" | "corrected";
+  question: string;
+  text: string;
+}> = [
   {
     id: "A1",
-    text: "PoC Acceptance (doc §PoC Acceptance) is the Phase‑1 done bar; full Storman parity is later phases.",
+    owner: "Tal",
+    status: "open",
+    question: "QA1",
+    text: "The warehouse system is the stock and location master for the PoC. Catalog and price ownership stays on QA1.",
   },
   {
     id: "A2",
-    text: "Integrations (website/Bug/Mirakl/carriers/email) are simulated adapters only.",
+    owner: "Tal",
+    status: "open",
+    question: "QA7",
+    text: "The PoC channel is a simulated website adapter. Re-sending the same external order id returns the original order.",
   },
   {
     id: "A3",
-    text: "ORD-11: allocate reserves stock; shortage → on_hold with shortages listed.",
+    owner: "Ofir",
+    status: "corrected",
+    question: "QA4",
+    text: "If every line can be reserved, the order goes to waiting for picking. If not, it goes to awaiting stock and nothing is reserved.",
   },
   {
     id: "A4",
-    text: "Short pick (PCK-6): mark line short → pick can complete; order goes on_hold (not to pack) until ops resolves.",
+    owner: "Ofir",
+    status: "open",
+    question: "QA5",
+    text: "When two orders want the last units, same-day wins, then the earlier order. The other stays awaiting stock.",
   },
   {
     id: "A5",
-    text: "Cancel during pick releases allocations, restocks scanned qty via adjustment, order → cancelled.",
+    owner: "Ofir",
+    status: "open",
+    question: "QA6",
+    text: "A short pick records the scanned quantity as found, then the order goes to on hold for operations. It does not go to packing.",
   },
   {
     id: "A6",
-    text: "Gift stock checked at order create/allocate and again at pick start (PRM-17). Full gift-rule engine is post-PoC.",
+    owner: "Tal",
+    status: "open",
+    question: "QA8",
+    text: "The carrier is simulated (PS-SIM tracking and an HTML label). A failed call leaves the order in packing.",
   },
   {
     id: "A7",
-    text: "Pack suggests smallest seeded box by volume (PAK-9); packer may ignore.",
+    owner: "Tal",
+    status: "open",
+    question: "QA9",
+    text: "Synthetic Hebrew data only. No production customer data on the free host.",
   },
   {
     id: "A8",
-    text: "Carrier API is stubbed; tracking PS-SIM-* and HTML label. Handover scans tracking → handed_to_carrier.",
+    owner: "Ofir",
+    status: "open",
+    question: "QB1",
+    text: "Cancel during pick releases the reservation and restocks scanned units. Cancel after handover is out of the PoC.",
   },
   {
     id: "A9",
-    text: "Auth is not wired; actions attributed to seeded user רוחם (R6 PoC stand-in). Supabase Auth is next.",
+    owner: "Tal",
+    status: "open",
+    question: "QA12",
+    text: "Login is a cookie session switcher. Failed logins are audited. Supabase Auth waits until after the go/no-go.",
   },
   {
     id: "A10",
-    text: "Open doc questions (gift OOS ship-without, commission base, multi-parcel, lot/serial, store delivery ORD-7) stay open — not implemented as production rules.",
+    owner: "Ofir",
+    status: "open",
+    question: "QB2",
+    text: "One parcel per order in the PoC. Multi-parcel stays an open question.",
   },
   {
     id: "A11",
-    text: "Receiving, cycle count, returns, purchasing, influencer commissions = post-PoC modules (doc Delivery Phases 3+).",
+    owner: "Tal",
+    status: "open",
+    question: "QA10",
+    text: "Receiving, returns, cycle count, purchasing, and influencer commissions are later phases.",
   },
   {
     id: "A12",
-    text: "Current stock = ledger (+to −from); reserved allocations reduce availability.",
-  },
-  {
-    id: "A13",
-    text: "IndexedDB caches catalog (TTL) and a scan outbox for flaky Wi‑Fi; clientScanId keeps replay idempotent. Queue/task/stock stay server-authoritative. Last basket uses localStorage.",
+    owner: "Ofir",
+    status: "open",
+    question: "QA11",
+    text: "On-hand stock is the append-only ledger. Reservations reduce what can be promised. The database rejects updates and deletes of ledger rows.",
   },
 ];
 
@@ -77,7 +115,12 @@ export default function AssumptionsPage() {
             key={a.id}
             className="rounded-xl border border-zinc-200 bg-white p-4 text-right shadow-sm"
           >
-            <div className="text-sm font-semibold text-zinc-500">{a.id}</div>
+            <div className="flex flex-wrap items-center gap-2 text-sm text-zinc-500">
+              <span className="font-semibold">{a.id}</span>
+              <span>{a.question}</span>
+              <span>{a.owner}</span>
+              <span>{a.status}</span>
+            </div>
             <div className="mt-1 text-zinc-800">{a.text}</div>
           </li>
         ))}

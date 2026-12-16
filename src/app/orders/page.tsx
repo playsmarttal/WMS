@@ -63,7 +63,7 @@ export default function OrdersPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Create failed");
       setResult(
-        `${data.order.externalId} → ${data.allocation?.status ?? "new"}` +
+        `${data.order.externalId} → ${data.allocation?.status ?? data.order.status}` +
           (data.allocation?.shortages?.length
             ? ` (${data.allocation.shortages.join("; ")})`
             : ""),

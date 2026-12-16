@@ -20,6 +20,9 @@ export const he = {
     start: "התחל ליקוט",
     basket: "ברקוד סלסלה",
     scan: "סרוק",
+    scanLocation: "סרוק מיקום",
+    scanProduct: "סרוק מוצר",
+    foundQty: "כמות שנמצאה",
     complete: "סיימתי ליקוט → לאריזה",
     short: "חסר במדף",
     cancel: "בטל ליקוט",
@@ -63,6 +66,9 @@ export const he = {
   ops: {
     title: "לוח בקרה",
     subtitle: "ספירות הזמנות לפי סטטוס",
+    scans: "זמני סריקה",
+    median: "חציון",
+    p95: "אחוזון 95",
   },
   audit: {
     title: "יומן פעולות",
@@ -75,6 +81,7 @@ export const he = {
   },
   status: {
     new: "חדש",
+    awaiting_stock: "ממתין למלאי",
     waiting_for_picking: "ממתין לליקוט",
     in_picking: "בליקוט",
     waiting_for_packing: "ממתין לאריזה",

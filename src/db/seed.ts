@@ -1,5 +1,6 @@
 import { config } from "dotenv";
 import { eq } from "drizzle-orm";
+import { applyGuards } from "./guards";
 import { getDb } from "./index";
 import {
   baskets,
@@ -80,15 +81,18 @@ async function main() {
   const packerRole = await ensureRole("packer", ["pack", "handover"]);
   const opsRole = await ensureRole("ops", ["ops", "audit", "stock"]);
   const salesRole = await ensureRole("sales", ["order_entry"]);
+  const adminRole = await ensureRole("admin", ["admin"]);
 
   const picker = await ensureUser("רוחם", "rotem@playsmart.local", "0500000001");
   const sales = await ensureUser("אור", "or@playsmart.local", "0500000002");
+  const admin = await ensureUser("אופיר", "ofir@playsmart.local", "0500000003");
 
   for (const [user, role] of [
     [picker, pickerRole],
     [picker, packerRole],
     [picker, opsRole],
     [sales, salesRole],
+    [admin, adminRole],
   ] as const) {
     const existingLink = await db
       .select()
@@ -302,10 +306,13 @@ async function main() {
     }
   }
 
+  await applyGuards();
   console.log("Seed complete: catalog, opening stock, baskets, demo orders.");
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+main()
+  .then(() => process.exit(0))
+  .catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });

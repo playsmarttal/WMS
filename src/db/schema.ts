@@ -14,6 +14,7 @@ import {
 export const orderTypeEnum = pgEnum("order_type", ["standard", "same_day"]);
 export const orderStatusEnum = pgEnum("order_status", [
   "new",
+  "awaiting_stock",
   "waiting_for_picking",
   "in_picking",
   "waiting_for_packing",
@@ -191,7 +192,7 @@ export const orders = pgTable("orders", {
   channelId: uuid("channel_id")
     .notNull()
     .references(() => channels.id),
-  externalId: text("external_id").notNull(),
+  externalId: text("external_id").notNull().unique(),
   type: orderTypeEnum("type").notNull().default("standard"),
   status: orderStatusEnum("status").notNull().default("new"),
   priceTier: priceTierEnum("price_tier").notNull().default("consumer"),
@@ -287,6 +288,19 @@ export const inventoryTransactions = pgTable("inventory_transactions", {
     .defaultNow(),
 });
 
+/** POC9. One row per successful scan; client_scan_id makes a replay a no-op. */
+export const scanEvents = pgTable("scan_events", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  kind: text("kind").notNull(),
+  clientScanId: text("client_scan_id").notNull().unique(),
+  durationMs: integer("duration_ms").notNull(),
+  userId: uuid("user_id").references(() => users.id),
+  entityId: text("entity_id"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
 export const pickTasks = pgTable("pick_tasks", {
   id: uuid("id").defaultRandom().primaryKey(),
   orderId: uuid("order_id")
@@ -321,6 +335,7 @@ export const pickTaskLines = pgTable("pick_task_lines", {
     .references(() => locations.id),
   expectedQty: integer("expected_qty").notNull(),
   pickedQty: integer("picked_qty").notNull().default(0),
+  locationScanned: boolean("location_scanned").notNull().default(false),
   status: pickTaskLineStatusEnum("status").notNull().default("pending"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()

@@ -21,6 +21,11 @@ export const pickLineIdSchema = z.object({
   pickTaskLineId: uuid,
 });
 
+export const pickShortSchema = z.object({
+  pickTaskLineId: uuid,
+  foundQty: z.number().int().min(0).max(999),
+});
+
 export const pickCancelSchema = z.object({
   pickTaskId: uuid,
   reason: z.string().trim().max(500).optional(),

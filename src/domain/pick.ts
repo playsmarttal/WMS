@@ -10,6 +10,7 @@ import {
   pickTaskLines,
   pickTasks,
   products,
+  scanEvents,
   stockAllocations,
   users,
 } from "@/db/schema";
@@ -161,6 +162,7 @@ export async function getPickTask(pickTaskId: string) {
       id: pickTaskLines.id,
       expectedQty: pickTaskLines.expectedQty,
       pickedQty: pickTaskLines.pickedQty,
+      locationScanned: pickTaskLines.locationScanned,
       status: pickTaskLines.status,
       productId: products.id,
       sku: products.sku,
@@ -201,7 +203,14 @@ export async function scanPickLine(input: {
     .from(inventoryTransactions)
     .where(eq(inventoryTransactions.clientScanId, input.clientScanId))
     .limit(1);
-  if (prior) {
+  const [priorScan] = prior
+    ? []
+    : await db
+        .select()
+        .from(scanEvents)
+        .where(eq(scanEvents.clientScanId, input.clientScanId))
+        .limit(1);
+  if (prior || priorScan) {
     const [line] = await db
       .select({ taskId: pickTaskLines.pickTaskId })
       .from(pickTaskLines)
@@ -215,10 +224,12 @@ export async function scanPickLine(input: {
       line: pickTaskLines,
       product: products,
       task: pickTasks,
+      location: locations,
     })
     .from(pickTaskLines)
     .innerJoin(products, eq(pickTaskLines.productId, products.id))
     .innerJoin(pickTasks, eq(pickTaskLines.pickTaskId, pickTasks.id))
+    .innerJoin(locations, eq(pickTaskLines.locationId, locations.id))
     .where(eq(pickTaskLines.id, input.pickTaskLineId))
     .limit(1);
 
@@ -228,6 +239,20 @@ export async function scanPickLine(input: {
   }
 
   const scanned = input.barcode.trim();
+  const locationCode = `${line.location.row}-${line.location.column}-${line.location.bin}`;
+  if (!line.line.locationScanned) {
+    if (scanned !== locationCode) {
+      throw new Error("סרוק את המיקום לפני המוצר");
+    }
+    await db
+      .update(pickTaskLines)
+      .set({ locationScanned: true, updatedAt: new Date() })
+      .where(eq(pickTaskLines.id, input.pickTaskLineId));
+    return getPickTask(line.task.id);
+  }
+  if (scanned === locationCode) {
+    return getPickTask(line.task.id);
+  }
   if (scanned !== line.product.barcode && scanned !== line.product.sku) {
     throw new Error("Wrong product scan");
   }
@@ -269,7 +294,11 @@ export async function scanPickLine(input: {
 }
 
 /** R10: line complete when qty met or marked short. */
-export async function markShort(pickTaskLineId: string, userId?: string) {
+export async function markShort(
+  pickTaskLineId: string,
+  userId?: string,
+  foundQty?: number,
+) {
   const db = getDb();
   const pickerId = await actorId(userId);
 
@@ -291,6 +320,9 @@ export async function markShort(pickTaskLineId: string, userId?: string) {
   }
   if (row.line.pickedQty >= row.line.expectedQty) {
     throw new Error("Line already fully picked");
+  }
+  if (foundQty !== undefined && foundQty !== row.line.pickedQty) {
+    throw new Error("הכמות שנמצאה חייבת להתאים לכמות שנסרקה");
   }
 
   await db
