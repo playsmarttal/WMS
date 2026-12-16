@@ -108,7 +108,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
       {children}
 
       <div
-        className="pointer-events-none fixed inset-x-0 top-24 z-[70] flex flex-col items-center gap-2 px-4"
+        className="pointer-events-none fixed inset-x-0 bottom-4 z-[70] flex flex-col items-center gap-2 px-4 sm:bottom-auto sm:top-24"
         aria-live="polite"
       >
         {toasts.map((t) => (

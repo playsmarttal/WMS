@@ -17,8 +17,13 @@ export async function withUser(
     return { user };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unauthorized";
-    const status = message.includes("API token") ? 401 : 403;
-    const code = error instanceof Error && error.name === "RoleDeniedError" ? "forbidden" : undefined;
+    const signedOut = error instanceof Error && error.name === "NotSignedInError";
+    const status = message.includes("API token") || signedOut ? 401 : 403;
+    const code = signedOut
+      ? "signed_out"
+      : error instanceof Error && error.name === "RoleDeniedError"
+        ? "forbidden"
+        : undefined;
     return NextResponse.json({ error: message, code }, { status });
   }
 }

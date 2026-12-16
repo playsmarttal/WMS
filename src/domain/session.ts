@@ -56,8 +56,15 @@ export async function resolveUser(email?: string | null): Promise<SessionUser> {
   };
 }
 
-/** Read PoC session from cookie; header only when explicitly allowed. */
-export async function userFromRequest(req: Request): Promise<SessionUser> {
+export class NotSignedInError extends Error {
+  constructor() {
+    super("צריך להתחבר");
+    this.name = "NotSignedInError";
+  }
+}
+
+/** Cookie session, or the test header. Missing cookie means signed out. */
+export async function sessionFromRequest(req: Request): Promise<SessionUser | null> {
   const header = req.headers.get("x-wms-user-email");
   if (header) {
     if (!allowHeaderAuth()) {
@@ -67,10 +74,19 @@ export async function userFromRequest(req: Request): Promise<SessionUser> {
   }
   try {
     const jar = await cookies();
-    return resolveUser(jar.get(COOKIE)?.value);
+    const email = jar.get(COOKIE)?.value?.trim();
+    if (!email) return null;
+    return await resolveUser(email);
   } catch {
-    return resolveUser(null);
+    return null;
   }
+}
+
+/** Read PoC session from cookie; header only when explicitly allowed. */
+export async function userFromRequest(req: Request): Promise<SessionUser> {
+  const user = await sessionFromRequest(req);
+  if (!user) throw new NotSignedInError();
+  return user;
 }
 
 export function requireRole(user: SessionUser, allowed: string[]) {

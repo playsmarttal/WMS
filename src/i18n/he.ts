@@ -141,6 +141,12 @@ export const he = {
       user: "משתמש",
     },
   },
+  login: {
+    title: "כניסה",
+    subtitle: "בחרו משתמש. בגרסה הזו אין סיסמה.",
+    switchUser: "החלף",
+    current: "מחובר עכשיו",
+  },
   access: {
     deniedTitle: "אין הרשאה למסך הזה",
     deniedBody: "המסך נשאר סגור כי התפקיד הנוכחי לא כולל אותו.",

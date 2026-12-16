@@ -24,7 +24,7 @@ type SessionApi = {
   user: SessionUser | null;
   users: SessionUser[];
   ready: boolean;
-  switchTo: (email: string) => Promise<void>;
+  switchTo: (email: string) => Promise<boolean>;
 };
 
 const SessionContext = createContext<SessionApi | null>(null);
@@ -73,11 +73,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         toast(humanError(data.error ?? he.common.error), "error");
-        return;
+        return false;
       }
       setUser(data.user);
       toast(`${he.access.switched} ${data.user.name}`, "success");
       router.refresh();
+      return true;
     },
     [router, toast],
   );

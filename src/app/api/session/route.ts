@@ -5,14 +5,14 @@ import {
   SESSION_COOKIE,
   listActiveUsers,
   resolveUser,
-  userFromRequest,
+  sessionFromRequest,
 } from "@/domain/session";
 import { parseBody, sessionSwitchSchema } from "@/lib/validators";
 
 export async function GET(req: Request) {
   await connection();
   try {
-    const user = await userFromRequest(req);
+    const user = await sessionFromRequest(req);
     const users = await listActiveUsers();
     return NextResponse.json({ user, users });
   } catch (error) {
