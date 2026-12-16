@@ -51,6 +51,16 @@ export const packTaskIdSchema = z.object({
   packTaskId: uuid,
 });
 
+export const packCompleteSchema = packTaskIdSchema.extend({
+  simulateCarrierFailure: z.boolean().optional(),
+});
+
+export const holdActionSchema = z.object({
+  orderId: uuid,
+  explanation: z.string().trim().min(1).max(500),
+  action: z.enum(["explain", "release", "cancel"]),
+});
+
 export const packExceptionSchema = z.object({
   packTaskId: uuid,
   reason: z.string().trim().min(1).max(500),

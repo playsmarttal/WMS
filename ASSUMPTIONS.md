@@ -9,8 +9,8 @@ Each row has an owner and a status (`open`, `confirmed`, `corrected`) and points
 | A2 | Tal | open | QA7 | The PoC channel is a simulated website adapter. Re-sending the same external order id returns the original order. |
 | A3 | Ofir | corrected | QA4 | Full reservation moves the order to waiting for picking. A shortage moves it to awaiting stock and reserves nothing. |
 | A4 | Ofir | open | QA5 | Last units go to same-day first, then the earlier order. The other order stays awaiting stock. |
-| A5 | Ofir | open | QA6 | Short pick records the scanned quantity as found, then the order goes to on hold for operations. |
-| A6 | Tal | open | QA8 | Carrier is simulated (`PS-SIM-*` plus an HTML label). A failed call leaves the order in packing. |
+| A5 | Ofir | open | QA6 | Short pick records the scanned quantity as found and writes the missing quantity on the ledger without moving stock. The order goes on hold. Operations can explain it, release a finished short pick to packing, or cancel and restock. Who may do that in production stays open. |
+| A6 | Tal | open | QA8 | Carrier is simulated (`PS-SIM-*` plus an HTML label). A failed call leaves the order in packing with no label and no stock change. Retry creates one label. |
 | A7 | Tal | open | QA9 | Synthetic data only. No production customer data on the free host. |
 | A8 | Ofir | open | QB1 | Cancel during pick releases the reservation and restocks scanned units. Cancel after handover is out of the PoC. |
 | A9 | Tal | open | QA12 | Cookie session switcher. Failed logins are audited. Supabase Auth waits until after the go/no-go. |

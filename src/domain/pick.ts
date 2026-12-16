@@ -412,12 +412,23 @@ export async function markShort(
     }
   }
 
+  await db.insert(inventoryTransactions).values({
+    type: "adjustment",
+    productId: row.product.id,
+    quantity: shortfall,
+    userId: pickerId,
+    reason: `${row.product.sku} חסר ${shortfall}`,
+    sourceType: "pick_short",
+    sourceId: pickTaskLineId,
+    clientScanId: `short-ledger-${pickTaskLineId}`,
+  });
+
   await recordAudit({
     userId: pickerId,
     action: "pick_short",
     entityType: "pick_task_line",
     entityId: pickTaskLineId,
-    detail: `${row.product.sku} shortfall ${shortfall}`,
+    detail: `${row.product.sku} · חסר ${shortfall}`,
   });
 
   return getPickTask(row.task.id);

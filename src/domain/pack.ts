@@ -17,6 +17,8 @@ import {
 } from "@/db/schema";
 import { recordAudit } from "@/domain/audit";
 import { suggestBoxForPack } from "@/domain/boxes";
+import { issueSimulatedLabel } from "@/domain/carrier";
+import { he } from "@/i18n/he";
 
 async function defaultPackerId() {
   const db = getDb();
@@ -367,7 +369,11 @@ export async function reprintLabel(packTaskId: string, userId?: string) {
   return getPackTask(packTaskId);
 }
 
-export async function completePack(packTaskId: string, userId?: string) {
+export async function completePack(
+  packTaskId: string,
+  userId?: string,
+  options?: { simulateCarrierFailure?: boolean },
+) {
   const db = getDb();
   const packerId = await actorId(userId);
   const task = await getPackTask(packTaskId);
@@ -381,15 +387,24 @@ export async function completePack(packTaskId: string, userId?: string) {
     throw new Error("Not all lines are verified");
   }
 
-  const tracking = `PS-SIM-${Date.now().toString(36).toUpperCase()}`;
-  const labelUrl = `/api/pack/label/${packTaskId}?tracking=${encodeURIComponent(tracking)}`;
+  const [existing] = await db
+    .select({ id: parcels.id })
+    .from(parcels)
+    .where(eq(parcels.packTaskId, packTaskId))
+    .limit(1);
+  if (existing) throw new Error(he.pack.labelExists);
+
+  const label = issueSimulatedLabel(packTaskId, {
+    fail: options?.simulateCarrierFailure,
+  });
+  const { tracking, labelUrl } = label;
 
   const [parcel] = await db
     .insert(parcels)
     .values({
       orderId: task.orderId,
       packTaskId,
-      carrierName: "SimulatedCarrier",
+      carrierName: label.carrierName,
       tracking,
       labelUrl,
       status: "labeled",

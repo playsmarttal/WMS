@@ -76,7 +76,15 @@ npm run db:seed
 
 Matches [spec PoC Acceptance](https://docs.google.com/document/d/1cIqZF4VhquM4l6j2inspcZIFCEwqXhlfDP4q4QaLbbY):
 
-In: Hebrew RTL + externalized UI strings (`src/i18n/he.ts`), simulated order entry (idempotent external id) + allocation (awaiting stock, same-day then earliest), pick (basket, location scan then product scan, short/wrong scan/cancel), pack (verify, notes, box suggest, stub carrier label), handover, append-only inventory ledger + stock age, roles (including admin) + failed-login audit, ops dashboard with scan median/p95, assumptions register (`ASSUMPTIONS.md`), go/no-go (`GO-NO-GO.md`), browser IndexedDB catalog cache + scan outbox (plus last-basket in `localStorage`).
+In: Hebrew RTL + externalized UI strings (`src/i18n/he.ts`), simulated order entry (idempotent external id, source recorded at entry) + allocation (awaiting stock, same-day then earliest), pick (basket, scan identifies the line, location scan then product scan, short/wrong scan/cancel), pack (verify, notes, box suggest, stub carrier label, one simulated carrier failure that leaves the order in packing), handover, append-only inventory ledger + stock age, roles (including admin) + failed-login audit, ops dashboard (status counts, on-hold release / explain / cancel, order source for ops and marketing), assumptions register (`ASSUMPTIONS.md`), go/no-go (`GO-NO-GO.md`), browser IndexedDB catalog cache + scan outbox (plus last-basket in `localStorage`).
+
+Recorded on purpose, and not rolled back to the v0.1 document:
+
+- Scan times stay in the database. The ops screen does not show the count, median, or 95th percentile.
+- The audit table shows date `DD/MM/YY` and time `HH:MM` in Asia/Jerusalem.
+- The CEO and the developer can undo a reversible audit row. The original row stays, and the reversal is its own row.
+- A pick scan selects the open line. The picker does not tap the line first.
+- The back control stays the plain arrow.
 
 On an existing database, run `npm run db:guard` once after deploy so `awaiting_stock`, `scan_events`, and the ledger trigger exist.
 

@@ -38,6 +38,7 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
   const [task, setTask] = useState<PackTask | null>(null);
   const [activeLineId, setActiveLineId] = useState<string | null>(null);
   const [barcode, setBarcode] = useState("");
+  const [failCarrier, setFailCarrier] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -102,11 +103,15 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
       const res = await fetch("/api/pack/complete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ packTaskId: taskId }),
+        body: JSON.stringify({
+          packTaskId: taskId,
+          simulateCarrierFailure: failCarrier,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Complete failed");
       setTask(data.task);
+      setFailCarrier(false);
       toast("תווית נוצרה", "success");
       if (data.task.parcel?.labelUrl) {
         window.open(data.task.parcel.labelUrl, "_blank");
@@ -254,15 +259,25 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
       )}
 
       {task.status === "in_progress" && done && (
-        <FloorButton
-          icon="check"
-          tone="green"
-          disabled={busy}
-          onClick={() => void complete()}
-          className="mt-6 w-full"
-        >
-          {busy ? he.common.waiting : he.pack.complete}
-        </FloorButton>
+        <div className="mt-6 space-y-3">
+          <label className="flex items-center gap-3 text-sm">
+            <input
+              type="checkbox"
+              checked={failCarrier}
+              onChange={(e) => setFailCarrier(e.target.checked)}
+            />
+            {he.pack.carrierFail}
+          </label>
+          <FloorButton
+            icon="check"
+            tone="green"
+            disabled={busy}
+            onClick={() => void complete()}
+            className="w-full"
+          >
+            {busy ? he.common.waiting : he.pack.complete}
+          </FloorButton>
+        </div>
       )}
 
       {task.status === "in_progress" && (

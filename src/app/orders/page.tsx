@@ -23,6 +23,7 @@ function OrderForm() {
   const [qty, setQty] = useState(1);
   const [type, setType] = useState<"standard" | "same_day">("standard");
   const [priceTier, setPriceTier] = useState<"consumer" | "store">("consumer");
+  const [channelName, setChannelName] = useState("website");
   const [notes, setNotes] = useState("");
   const [coupon, setCoupon] = useState("");
   const [name, setName] = useState("לקוח בדיקה");
@@ -60,6 +61,7 @@ function OrderForm() {
         body: JSON.stringify({
           type,
           priceTier,
+          channelName,
           notes: notes || null,
           couponCode: coupon || null,
           recipientName: name,
@@ -109,6 +111,19 @@ function OrderForm() {
             >
               <option value="standard">{he.orders.standard}</option>
               <option value="same_day">{he.orders.sameDay}</option>
+            </select>
+          </label>
+          <label className="block text-sm">
+            {he.orders.source}
+            <select
+              className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2"
+              value={channelName}
+              onChange={(e) => setChannelName(e.target.value)}
+            >
+              <option value="website">{he.orders.sourceWebsite}</option>
+              <option value="sales_agent">{he.orders.sourceSales}</option>
+              <option value="bug">{he.orders.sourceBug}</option>
+              <option value="mirakl">{he.orders.sourceMirakl}</option>
             </select>
           </label>
           <label className="block text-sm">

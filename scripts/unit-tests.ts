@@ -24,6 +24,8 @@ import { matchesTableFilters } from "../src/domain/table-filters";
 import { he } from "../src/i18n/he";
 import { matchOpenPickLine, type ScannablePickLine } from "../src/domain/pick";
 import { canUndoAudit, reversibleAuditAction } from "../src/domain/audit-privilege";
+import { issueSimulatedLabel } from "../src/domain/carrier";
+import { holdKind } from "../src/domain/holds";
 import {
   freshToastClock,
   pauseToastClock,
@@ -403,6 +405,22 @@ test("an expanded toast keeps its remaining time until collapse", () => {
   const opened = freshToastClock(9_000, true);
   assert.equal(opened.deadline, null);
   assert.equal(toastWait(opened, 20_000), 5000);
+});
+
+test("a simulated carrier failure creates no label", () => {
+  assert.throws(
+    () => issueSimulatedLabel("task-1", { fail: true }),
+    /השליח לא ענה/,
+  );
+  const label = issueSimulatedLabel("task-1", { fail: false, now: 1_700_000_000_000 });
+  assert.match(label.tracking, /^PS-SIM-/);
+  assert.match(label.labelUrl, /task-1/);
+});
+
+test("hold release follows the short pick, the pack exception, or the queue", () => {
+  assert.equal(holdKind({ packStatus: "exception", pickStatus: "completed" }), "pack_exception");
+  assert.equal(holdKind({ packStatus: null, pickStatus: "completed" }), "short_pick");
+  assert.equal(holdKind({ packStatus: "cancelled", pickStatus: "open" }), "queue");
 });
 
 test("isNetworkError detects fetch failures", () => {
