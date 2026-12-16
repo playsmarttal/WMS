@@ -15,6 +15,11 @@ import {
 } from "react";
 import { FloorButton } from "@/components/floor-button";
 import { Icon } from "@/components/icons";
+import {
+  freshToastClock,
+  pauseToastClock,
+  toastWait,
+} from "@/lib/toast-clock";
 
 type ToastTone = "info" | "success" | "error";
 
@@ -224,18 +229,82 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const [promptValue, setPromptValue] = useState("");
   const promptInputRef = useRef<HTMLInputElement>(null);
   const titleId = useId();
+  const expandedRef = useRef(false);
+  const timersRef = useRef(new Map<string, number>());
+  const clocksRef = useRef(
+    new Map<string, { remaining: number; deadline: number | null }>(),
+  );
 
-  const dismissToast = useCallback((id: string) => {
-    setToasts((prev) => prev.filter((item) => item.id !== id));
+  const clearTimer = useCallback((id: string) => {
+    const handle = timersRef.current.get(id);
+    if (handle !== undefined) window.clearTimeout(handle);
+    timersRef.current.delete(id);
   }, []);
 
-  const toast = useCallback((message: string, tone: ToastTone = "info") => {
-    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    setToasts((prev) => [...prev, { id, message, tone }]);
-    window.setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 5000);
+  const dismissToast = useCallback(
+    (id: string) => {
+      clearTimer(id);
+      clocksRef.current.delete(id);
+      setToasts((prev) => prev.filter((item) => item.id !== id));
+    },
+    [clearTimer],
+  );
+
+  const armTimer = useCallback(
+    (id: string) => {
+      const clock = clocksRef.current.get(id);
+      if (!clock || expandedRef.current) return;
+      clearTimer(id);
+      const now = Date.now();
+      const wait = toastWait(clock, now);
+      clock.remaining = wait;
+      clock.deadline = now + wait;
+      const handle = window.setTimeout(() => dismissToast(id), wait);
+      timersRef.current.set(id, handle);
+    },
+    [clearTimer, dismissToast],
+  );
+
+  const pauseTimers = useCallback(() => {
+    const now = Date.now();
+    for (const [id, clock] of clocksRef.current) {
+      const paused = pauseToastClock(clock, now);
+      clock.remaining = paused.remaining;
+      clock.deadline = paused.deadline;
+      clearTimer(id);
+    }
+  }, [clearTimer]);
+
+  const resumeTimers = useCallback(() => {
+    for (const id of clocksRef.current.keys()) armTimer(id);
+  }, [armTimer]);
+
+  useEffect(() => {
+    expandedRef.current = expanded;
+    if (expanded) pauseTimers();
+    else resumeTimers();
+  }, [expanded, pauseTimers, resumeTimers]);
+
+  useEffect(() => {
+    const timers = timersRef.current;
+    const clocks = clocksRef.current;
+    return () => {
+      for (const handle of timers.values()) window.clearTimeout(handle);
+      timers.clear();
+      clocks.clear();
+    };
   }, []);
+
+  const toast = useCallback(
+    (message: string, tone: ToastTone = "info") => {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const paused = expandedRef.current;
+      clocksRef.current.set(id, freshToastClock(Date.now(), paused));
+      setToasts((prev) => [...prev, { id, message, tone }]);
+      if (!paused) armTimer(id);
+    },
+    [armTimer],
+  );
 
   const confirm = useCallback((options: ConfirmOptions) => {
     return new Promise<boolean>((resolve) => {

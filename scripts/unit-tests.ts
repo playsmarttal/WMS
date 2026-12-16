@@ -22,6 +22,11 @@ import { formatWarehouseStamp } from "../src/lib/warehouse-time";
 import { auditUserOptions } from "../src/domain/audit-filters";
 import { matchesTableFilters } from "../src/domain/table-filters";
 import { he } from "../src/i18n/he";
+import {
+  freshToastClock,
+  pauseToastClock,
+  toastWait,
+} from "../src/lib/toast-clock";
 
 let passed = 0;
 let failed = 0;
@@ -313,6 +318,17 @@ test("filter chrome keeps add-filter and drops the custom filter", () => {
   assert.equal(he.filters.add, "הוסף מסנן");
   assert.equal(he.filters.search, "חיפוש");
   assert.equal("customFilter" in he.audit, false);
+});
+
+test("an expanded toast keeps its remaining time until collapse", () => {
+  const started = freshToastClock(1_000, false);
+  const paused = pauseToastClock(started, 2_500);
+  assert.equal(paused.deadline, null);
+  assert.equal(paused.remaining, 3500);
+  assert.equal(toastWait(paused, 9_000), 3500);
+  const opened = freshToastClock(9_000, true);
+  assert.equal(opened.deadline, null);
+  assert.equal(toastWait(opened, 20_000), 5000);
 });
 
 test("isNetworkError detects fetch failures", () => {
