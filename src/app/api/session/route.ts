@@ -3,17 +3,15 @@ import { NextResponse } from "next/server";
 import { recordAudit } from "@/domain/audit";
 import {
   SESSION_COOKIE,
-  listActiveUsers,
+  loadSessionView,
   resolveUser,
-  sessionFromRequest,
 } from "@/domain/session";
 import { parseBody, sessionSwitchSchema } from "@/lib/validators";
 
 export async function GET(req: Request) {
   await connection();
   try {
-    const user = await sessionFromRequest(req);
-    const users = await listActiveUsers();
+    const { user, users } = await loadSessionView(req);
     return NextResponse.json({ user, users });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";

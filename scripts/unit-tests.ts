@@ -12,7 +12,7 @@ import {
 import { percentile, winningClaimIds, type Claim } from "../src/domain/claim";
 import { canAccess } from "../src/domain/access";
 import { humanError } from "../src/lib/human-error";
-import { requireRole, type SessionUser } from "../src/domain/session";
+import { groupUserRoles, requireRole, type SessionUser } from "../src/domain/session";
 import {
   CATALOG_TTL_MS,
   isCatalogStale,
@@ -91,6 +91,18 @@ test("sessionSwitchSchema requires email", () => {
   assert.throws(() => parseBody(sessionSwitchSchema, { email: "not-email" }));
   const ok = parseBody(sessionSwitchSchema, { email: "or@playsmart.local" });
   assert.equal(ok.email, "or@playsmart.local");
+});
+
+test("groupUserRoles folds one join into one person", () => {
+  const people = groupUserRoles([
+    { id: "1", name: "רותם · מחסן", email: "rotem@playsmart.local", role: "packer" },
+    { id: "1", name: "רותם · מחסן", email: "rotem@playsmart.local", role: "picker" },
+    { id: "1", name: "רותם · מחסן", email: "rotem@playsmart.local", role: "picker" },
+    { id: "2", name: "אור · מכירות", email: "or@playsmart.local", role: null },
+  ]);
+  assert.equal(people.length, 2);
+  assert.deepEqual(people[0].roles, ["packer", "picker"]);
+  assert.deepEqual(people[1].roles, []);
 });
 
 test("requireRole allows matching role", () => {

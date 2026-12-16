@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { getDb } from "@/db";
 import { roles, userRoles, users } from "@/db/schema";
@@ -14,46 +14,79 @@ export type SessionUser = {
 
 const COOKIE = "wms_user_email";
 
-export async function listActiveUsers(): Promise<SessionUser[]> {
-  const db = getDb();
-  const all = await db.select().from(users).where(eq(users.active, true));
-  const result: SessionUser[] = [];
-  for (const u of all) {
-    const rs = await db
-      .select({ name: roles.name })
-      .from(userRoles)
-      .innerJoin(roles, eq(userRoles.roleId, roles.id))
-      .where(eq(userRoles.userId, u.id));
-    result.push({
-      id: u.id,
-      name: u.name,
-      email: u.email,
-      roles: rs.map((r) => r.name),
-    });
+type RoleRow = {
+  id: string;
+  name: string;
+  email: string;
+  role: string | null;
+};
+
+/** Fold one joined user/role result into people. One database row per role. */
+export function groupUserRoles(rows: RoleRow[]): SessionUser[] {
+  const byId = new Map<string, SessionUser>();
+  for (const row of rows) {
+    let person = byId.get(row.id);
+    if (!person) {
+      person = { id: row.id, name: row.name, email: row.email, roles: [] };
+      byId.set(row.id, person);
+    }
+    if (row.role && !person.roles.includes(row.role)) person.roles.push(row.role);
   }
-  return result;
+  for (const person of byId.values()) person.roles.sort();
+  return [...byId.values()];
+}
+
+function userRoleQuery(email?: string) {
+  const db = getDb();
+  const conditions = [eq(users.active, true)];
+  if (email) conditions.push(eq(users.email, email));
+  return db
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      role: roles.name,
+    })
+    .from(users)
+    .leftJoin(userRoles, eq(userRoles.userId, users.id))
+    .leftJoin(roles, eq(userRoles.roleId, roles.id))
+    .where(and(...conditions));
+}
+
+export async function listActiveUsers(): Promise<SessionUser[]> {
+  return groupUserRoles(await userRoleQuery());
 }
 
 export async function resolveUser(email?: string | null): Promise<SessionUser> {
-  const db = getDb();
   const target = (email ?? "").trim() || "rotem@playsmart.local";
-  const [u] = await db
-    .select()
-    .from(users)
-    .where(eq(users.email, target))
-    .limit(1);
-  if (!u || !u.active) throw new Error(`User not found: ${target}`);
-  const rs = await db
-    .select({ name: roles.name })
-    .from(userRoles)
-    .innerJoin(roles, eq(userRoles.roleId, roles.id))
-    .where(eq(userRoles.userId, u.id));
-  return {
-    id: u.id,
-    name: u.name,
-    email: u.email,
-    roles: rs.map((r) => r.name),
-  };
+  const [person] = groupUserRoles(await userRoleQuery(target));
+  if (!person) throw new Error(`User not found: ${target}`);
+  return person;
+}
+
+/** Everyone, plus the signed-in person, from a single query. */
+export async function loadSessionView(req: Request): Promise<{
+  user: SessionUser | null;
+  users: SessionUser[];
+}> {
+  const email = await requestEmail(req);
+  const directory = await listActiveUsers();
+  const user = email ? (directory.find((person) => person.email === email) ?? null) : null;
+  return { user, users: directory };
+}
+
+async function requestEmail(req: Request): Promise<string | null> {
+  const header = req.headers.get("x-wms-user-email");
+  if (header) {
+    if (!allowHeaderAuth()) throw new Error("Header auth disabled");
+    return header.trim();
+  }
+  try {
+    const jar = await cookies();
+    return jar.get(COOKIE)?.value?.trim() || null;
+  } catch {
+    return null;
+  }
 }
 
 export class NotSignedInError extends Error {
