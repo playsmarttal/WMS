@@ -90,7 +90,7 @@ npm run test:scenarios   # against DATABASE_URL
 npm test                 # both
 ```
 
-CI on the default branch should run both. Add `.github/workflows/poc.yml` (this push could not create workflow files):
+CI on the default branch runs both via `.github/workflows/poc.yml`:
 
 ```yaml
 name: PoC
