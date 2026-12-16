@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useId, useState, type ReactNode } from "react";
+import { Icon } from "@/components/icons";
 import { he } from "@/i18n/he";
 
 export type ColumnFilter = {
@@ -97,7 +98,11 @@ export function FilterBar({
 
         {remaining.length > 0 && (
           <div className="flex min-w-44 flex-col gap-3">
-            <label htmlFor={`${searchId}-add`} className="text-sm font-medium text-zinc-700">
+            <label
+              htmlFor={`${searchId}-add`}
+              className="flex items-center gap-2 text-sm font-medium text-zinc-700"
+            >
+              <Icon name="filter" size={32} />
               {he.filters.add}
             </label>
             <select
@@ -133,7 +138,12 @@ function FilterFrame({
     <div className="flex min-w-52 flex-col gap-3 text-sm font-medium text-zinc-700">
       <span className="flex items-center justify-between gap-3">
         <span>{label}</span>
-        <button type="button" onClick={onRemove} className="font-normal text-zinc-500 underline">
+        <button
+          type="button"
+          onClick={onRemove}
+          className="inline-flex items-center gap-1 font-normal text-zinc-500 underline"
+        >
+          <Icon name="close" size={24} />
           {he.filters.remove}
         </button>
       </span>

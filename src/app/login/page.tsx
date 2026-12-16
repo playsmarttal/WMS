@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { FloorButton } from "@/components/floor-button";
 import type { Tone } from "@/components/floor-button";
+import type { IconName } from "@/components/icons";
 import { useSession } from "@/components/session-context";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { roleLabel } from "@/domain/access";
@@ -17,6 +18,15 @@ const USER_ORDER = [
   "rotem@playsmart.local",
   "ben@playsmart.local",
 ];
+
+const SIGN_IN_ICON: Record<string, IconName> = {
+  "tal@playsmart.local": "ceo",
+  "shelly@playsmart.local": "marketing",
+  "ofir@playsmart.local": "operations",
+  "or@playsmart.local": "wholesale",
+  "rotem@playsmart.local": "worker",
+  "ben@playsmart.local": "developer",
+};
 
 function userOrder(email: string) {
   const index = USER_ORDER.indexOf(email);
@@ -69,7 +79,7 @@ export default function LoginPage() {
         {people.map((person) => (
           <FloorButton
             key={person.id}
-            icon="user"
+            icon={SIGN_IN_ICON[person.email] ?? "user"}
             tone={toneFor(person.roles)}
             disabled={busy !== null}
             onClick={() => void signIn(person.email)}

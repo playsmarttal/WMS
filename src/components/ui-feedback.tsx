@@ -383,7 +383,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
                 {confirmState.options.confirmLabel ?? "אישור"}
               </FloorButton>
               <FloorButton
-                icon="cancel"
+                icon="close"
                 tone="slate"
                 className="w-full"
                 onClick={() => closeConfirm(false)}
@@ -441,7 +441,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
                 {promptState.options.confirmLabel ?? "המשך"}
               </FloorButton>
               <FloorButton
-                icon="cancel"
+                icon="close"
                 tone="slate"
                 className="w-full"
                 onClick={() => closePrompt(null)}
