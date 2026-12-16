@@ -23,9 +23,20 @@ type StockRow = {
   storePrice: string | null;
 };
 
+function ageGroup(row: StockRow) {
+  const age = row.recommendedAge?.trim();
+  return age ? age : "—";
+}
+
+function daysInWarehouse(row: StockRow) {
+  return row.stockAgeDays == null ? "—" : String(row.stockAgeDays);
+}
+
 const stockFilters: ColumnFilter[] = [
   { id: "sku", label: he.stock.sku },
   { id: "description", label: he.stock.description },
+  { id: "age", label: he.stock.age, dir: "ltr" },
+  { id: "daysInWarehouse", label: he.stock.daysInWarehouse },
 ];
 
 export default function StockPage() {
@@ -58,6 +69,8 @@ function StockTable() {
       matchesTableFilters(`${row.sku} ${row.description}`, search, [
         { query: values.sku ?? "", text: row.sku },
         { query: values.description ?? "", text: row.description },
+        { query: values.age ?? "", text: ageGroup(row) },
+        { query: values.daysInWarehouse ?? "", text: daysInWarehouse(row) },
       ]),
     )
     .map((row) => ({ ...row, id: row.productId }));
@@ -89,12 +102,12 @@ function StockTable() {
             { header: he.stock.available, cell: (row) => row.available, className: "tabular-nums font-semibold" },
             {
               header: he.stock.age,
-              cell: (row) =>
-                row.stockAgeDays == null
-                  ? "—"
-                  : row.recommendedAge
-                    ? `${row.stockAgeDays} · ${row.recommendedAge}`
-                    : String(row.stockAgeDays),
+              cell: (row) => <span dir="ltr">{ageGroup(row)}</span>,
+            },
+            {
+              header: he.stock.daysInWarehouse,
+              cell: (row) => daysInWarehouse(row),
+              className: "tabular-nums",
             },
             {
               header: he.stock.consumer,
