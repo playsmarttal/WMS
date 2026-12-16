@@ -3,9 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { DataTable, RowButton } from "@/components/data-table";
+import { FilterBar, useTableFilters, type ColumnFilter } from "@/components/filter-bar";
 import { ScreenGate } from "@/components/screen-gate";
 import { useFeedback } from "@/components/ui-feedback";
 import { WaitingNotice } from "@/components/waiting-notice";
+import { matchesTableFilters } from "@/domain/table-filters";
 import { he } from "@/i18n/he";
 import { humanError } from "@/lib/human-error";
 import { getLastBasketBarcode, setLastBasketBarcode } from "@/lib/prefs";
@@ -19,6 +21,21 @@ type QueueOrder = {
   shipCity: string;
   notes: string | null;
 };
+
+const pickFilters: ColumnFilter[] = [
+  { id: "order", label: he.pick.order },
+  { id: "customer", label: he.pick.customer },
+  { id: "city", label: he.pick.city },
+  {
+    id: "kind",
+    label: he.pick.kind,
+    options: [
+      { value: "same_day", label: he.pick.sameDay },
+      { value: "standard", label: he.pick.standard },
+    ],
+  },
+  { id: "notes", label: he.pick.notes },
+];
 
 export default function PickPage() {
   return (
@@ -34,7 +51,7 @@ function PickQueue() {
   const [orders, setOrders] = useState<QueueOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [startingId, setStartingId] = useState<string | null>(null);
-  const [q, setQ] = useState("");
+  const { search, setSearch, values, setValue } = useTableFilters();
 
   function load() {
     setLoading(true);
@@ -79,11 +96,19 @@ function PickQueue() {
     }
   }
 
-  const query = q.trim();
   const rows = orders.filter((order) => {
-    if (!query) return true;
-    const haystack = `${order.externalId} ${order.recipientName} ${order.shipCity} ${order.notes ?? ""}`;
-    return haystack.includes(query);
+    const kind = order.type === "same_day" ? he.pick.sameDay : he.pick.standard;
+    return matchesTableFilters(
+      `${order.externalId} ${order.recipientName} ${order.shipCity} ${kind} ${order.notes ?? ""}`,
+      search,
+      [
+        { query: values.order ?? "", text: order.externalId },
+        { query: values.customer ?? "", text: order.recipientName },
+        { query: values.city ?? "", text: order.shipCity },
+        { query: values.kind ?? "", text: order.type, exact: true },
+        { query: values.notes ?? "", text: order.notes ?? "" },
+      ],
+    );
   });
 
   return (
@@ -91,14 +116,13 @@ function PickQueue() {
       <h1 className="text-2xl font-semibold">{he.pick.title}</h1>
       <p className="mt-2 text-zinc-600">{he.pick.subtitle}</p>
 
-      <label className="mt-5 block text-sm font-medium text-zinc-700">
-        {he.pick.search}
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          className="mt-1 min-h-14 w-full max-w-md rounded-xl border-2 border-zinc-300 px-3 text-lg"
-        />
-      </label>
+      <FilterBar
+        search={search}
+        onSearchChange={setSearch}
+        fields={pickFilters}
+        values={values}
+        onValueChange={setValue}
+      />
 
       {loading && <WaitingNotice />}
       {startingId && <WaitingNotice />}

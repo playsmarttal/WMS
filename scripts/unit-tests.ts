@@ -19,11 +19,8 @@ import {
 } from "../src/lib/catalog-cache";
 import { isNetworkError } from "../src/lib/scan-outbox";
 import { formatWarehouseStamp } from "../src/lib/warehouse-time";
-import {
-  auditUserOptions,
-  parseCustomAuditParam,
-  timeMatchNeedle,
-} from "../src/domain/audit-filters";
+import { auditUserOptions } from "../src/domain/audit-filters";
+import { matchesTableFilters } from "../src/domain/table-filters";
 import { he } from "../src/i18n/he";
 
 let passed = 0;
@@ -285,20 +282,37 @@ test("parcel entity label is Hebrew", () => {
   assert.equal(he.audit.entities.pack_task_line, "שורת אריזה");
 });
 
-test("custom audit filter rejects predefined fields", () => {
-  assert.deepEqual(parseCustomAuditParam("detail:חסר"), {
-    field: "detail",
-    value: "חסר",
-  });
-  assert.deepEqual(parseCustomAuditParam("entityId:seed-audit-0"), {
-    field: "entityId",
-    value: "seed-audit-0",
-  });
-  assert.equal(parseCustomAuditParam("user:טל"), null);
-  assert.equal(parseCustomAuditParam("entity:parcel"), null);
-  assert.equal(parseCustomAuditParam("detail:"), null);
-  assert.equal(timeMatchNeedle("16.12.2026"), "2026-12-16");
-  assert.equal(timeMatchNeedle("2026-12-16"), "2026-12-16");
+test("table filters combine search and column filters", () => {
+  const searchText = "PS-100 דנה תל אביב אותו יום";
+  assert.equal(matchesTableFilters(searchText, "", []), true);
+  assert.equal(matchesTableFilters(searchText, "דנה", []), true);
+  assert.equal(matchesTableFilters(searchText, "חיפה", []), false);
+  assert.equal(
+    matchesTableFilters(searchText, "דנה", [{ query: "ps-100", text: "PS-100" }]),
+    true,
+  );
+  assert.equal(
+    matchesTableFilters(searchText, "דנה", [{ query: "חיפה", text: "תל אביב" }]),
+    false,
+  );
+  assert.equal(
+    matchesTableFilters(searchText, "", [{ query: "same_day", text: "same_day", exact: true }]),
+    true,
+  );
+  assert.equal(
+    matchesTableFilters(searchText, "", [{ query: "standard", text: "same_day", exact: true }]),
+    false,
+  );
+  assert.equal(
+    matchesTableFilters(searchText, "  ", [{ query: "   ", text: "PS-100" }]),
+    true,
+  );
+});
+
+test("filter chrome keeps add-filter and drops the custom filter", () => {
+  assert.equal(he.filters.add, "הוסף מסנן");
+  assert.equal(he.filters.search, "חיפוש");
+  assert.equal("customFilter" in he.audit, false);
 });
 
 test("isNetworkError detects fetch failures", () => {

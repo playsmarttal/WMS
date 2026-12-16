@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { NextResponse } from "next/server";
 import { SCREEN_ROLES } from "@/domain/access";
-import { auditFilterOptions, listAudit, parseCustomAuditParam } from "@/domain/audit";
+import { auditFilterOptions, listAudit } from "@/domain/audit";
 import { withUser } from "@/lib/api-auth";
 
 export async function GET(req: Request) {
@@ -16,10 +16,6 @@ export async function GET(req: Request) {
         entityType: url.searchParams.get("entity") || undefined,
         userId: url.searchParams.get("userId") || undefined,
         q: url.searchParams.get("q") || undefined,
-        custom: url.searchParams
-          .getAll("custom")
-          .map(parseCustomAuditParam)
-          .filter((item): item is NonNullable<typeof item> => item !== null),
       }),
       auditFilterOptions(),
     ]);

@@ -1,13 +1,9 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
+import { FilterBar, useTableFilters } from "@/components/filter-bar";
 import { ScreenGate } from "@/components/screen-gate";
 import { WaitingNotice } from "@/components/waiting-notice";
-import {
-  CUSTOM_AUDIT_FIELDS,
-  type CustomAuditField,
-  type CustomAuditFilter,
-} from "@/domain/audit-filters";
 import { he } from "@/i18n/he";
 import { humanError } from "@/lib/human-error";
 import { formatWarehouseStamp } from "@/lib/warehouse-time";
@@ -28,23 +24,8 @@ type Options = {
   people: Array<{ id: string; name: string }>;
 };
 
-type Predefined = "search" | "user" | "action" | "entity";
-
 const actionLabels: Record<string, string> = he.audit.actions;
 const entityLabels: Record<string, string> = he.audit.entities;
-
-const predefinedFilters: Array<{ id: Predefined; label: string }> = [
-  { id: "search", label: he.audit.search },
-  { id: "user", label: he.audit.user },
-  { id: "action", label: he.audit.action },
-  { id: "entity", label: he.audit.entity },
-];
-
-const customFieldLabels: Record<CustomAuditField, string> = {
-  detail: he.audit.detail,
-  entityId: he.audit.entityId,
-  time: he.audit.time,
-};
 
 function labelOf(map: Record<string, string>, key: string | null) {
   if (!key) return "—";
@@ -93,42 +74,23 @@ function AuditTable() {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [shown, setShown] = useState<Predefined[]>([]);
-  const [q, setQ] = useState("");
+  const { search, setSearch, values, setValue } = useTableFilters();
   const [query, setQuery] = useState("");
-  const [action, setAction] = useState("");
-  const [entity, setEntity] = useState("");
-  const [userId, setUserId] = useState("");
-  const [customs, setCustoms] = useState<CustomAuditFilter[]>([]);
-  const [customQuery, setCustomQuery] = useState<CustomAuditFilter[]>([]);
-  const [customOpen, setCustomOpen] = useState(false);
-  const [draftField, setDraftField] = useState<CustomAuditField>("detail");
-  const [draftValue, setDraftValue] = useState("");
-
-  const remaining = predefinedFilters.filter((item) => !shown.includes(item.id));
-  const usedCustom = new Set(customs.map((item) => item.field));
-  const remainingCustom = CUSTOM_AUDIT_FIELDS.filter((field) => !usedCustom.has(field));
+  const action = values.action ?? "";
+  const entity = values.entity ?? "";
+  const userId = values.user ?? "";
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setQuery(q), 250);
+    const timer = window.setTimeout(() => setQuery(search), 250);
     return () => window.clearTimeout(timer);
-  }, [q]);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setCustomQuery(customs), 250);
-    return () => window.clearTimeout(timer);
-  }, [customs]);
+  }, [search]);
 
   useEffect(() => {
     const params = new URLSearchParams();
-    if (shown.includes("search") && query) params.set("q", query);
-    if (shown.includes("action") && action) params.set("action", action);
-    if (shown.includes("entity") && entity) params.set("entity", entity);
-    if (shown.includes("user") && userId) params.set("userId", userId);
-    for (const custom of customQuery) {
-      const value = custom.value.trim();
-      if (value) params.append("custom", `${custom.field}:${value}`);
-    }
+    if (query) params.set("q", query);
+    if (action) params.set("action", action);
+    if (entity) params.set("entity", entity);
+    if (userId) params.set("userId", userId);
     const suffix = params.size ? `?${params}` : "";
     let stop = false;
     const timer = window.setTimeout(() => {
@@ -153,179 +115,45 @@ function AuditTable() {
       stop = true;
       window.clearTimeout(timer);
     };
-  }, [shown, query, action, entity, userId, customQuery]);
-
-  function addPredefined(id: Predefined) {
-    setShown((current) => (current.includes(id) ? current : [...current, id]));
-  }
-
-  function removePredefined(id: Predefined) {
-    setShown((current) => current.filter((item) => item !== id));
-    if (id === "search") {
-      setQ("");
-      setQuery("");
-    }
-    if (id === "action") setAction("");
-    if (id === "entity") setEntity("");
-    if (id === "user") setUserId("");
-  }
-
-  function openCustom() {
-    const next = remainingCustom[0];
-    if (!next) return;
-    setDraftField(next);
-    setDraftValue("");
-    setCustomOpen((open) => !open);
-  }
-
-  function addCustom() {
-    const value = draftValue.trim();
-    if (!value) return;
-    setCustoms((current) => [
-      ...current.filter((item) => item.field !== draftField),
-      { field: draftField, value },
-    ]);
-    setDraftValue("");
-    setCustomOpen(false);
-  }
+  }, [query, action, entity, userId]);
 
   return (
     <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
       <h1 className="text-2xl font-semibold">{he.audit.title}</h1>
       <p className="mt-1 text-zinc-600">{he.audit.subtitle}</p>
 
-      <div className="mt-5 flex flex-wrap items-end gap-3">
-        {shown.includes("search") && (
-          <FilterFrame label={he.audit.search} onRemove={() => removePredefined("search")}>
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              className={controlClass}
-            />
-          </FilterFrame>
-        )}
-        {shown.includes("user") && (
-          <FilterSelect
-            label={he.audit.user}
-            value={userId}
-            onChange={setUserId}
-            onRemove={() => removePredefined("user")}
-            options={options.people.map((person) => ({
+      <FilterBar
+        search={search}
+        onSearchChange={setSearch}
+        values={values}
+        onValueChange={setValue}
+        fields={[
+          {
+            id: "user",
+            label: he.audit.user,
+            options: options.people.map((person) => ({
               value: person.id,
               label: person.name,
-            }))}
-          />
-        )}
-        {shown.includes("action") && (
-          <FilterSelect
-            label={he.audit.action}
-            value={action}
-            onChange={setAction}
-            onRemove={() => removePredefined("action")}
-            options={options.actions.map((item) => ({
+            })),
+          },
+          {
+            id: "action",
+            label: he.audit.action,
+            options: options.actions.map((item) => ({
               value: item,
               label: labelOf(actionLabels, item),
-            }))}
-          />
-        )}
-        {shown.includes("entity") && (
-          <FilterSelect
-            label={he.audit.entity}
-            value={entity}
-            onChange={setEntity}
-            onRemove={() => removePredefined("entity")}
-            options={options.entities.map((item) => ({
+            })),
+          },
+          {
+            id: "entity",
+            label: he.audit.entity,
+            options: options.entities.map((item) => ({
               value: item,
               label: labelOf(entityLabels, item),
-            }))}
-          />
-        )}
-        {customs.map((custom) => (
-          <FilterFrame
-            key={custom.field}
-            label={customFieldLabels[custom.field]}
-            onRemove={() =>
-              setCustoms((current) => current.filter((item) => item.field !== custom.field))
-            }
-          >
-            <input
-              value={custom.value}
-              onChange={(e) =>
-                setCustoms((current) =>
-                  current.map((item) =>
-                    item.field === custom.field ? { ...item, value: e.target.value } : item,
-                  ),
-                )
-              }
-              className={controlClass}
-            />
-          </FilterFrame>
-        ))}
-        {remaining.length > 0 && (
-          <label className="block min-w-44 text-sm font-medium text-zinc-700">
-            {he.audit.addFilter}
-            <select
-              value=""
-              onChange={(e) => {
-                const id = e.target.value as Predefined;
-                if (id) addPredefined(id);
-              }}
-              className={controlClass}
-            >
-              <option value="">{he.audit.chooseFilter}</option>
-              {remaining.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {remainingCustom.length > 0 && (
-          <button
-            type="button"
-            onClick={openCustom}
-            className={`${controlClass} px-4 font-semibold`}
-          >
-            {he.audit.customFilter}
-          </button>
-        )}
-      </div>
-
-      {customOpen && remainingCustom.length > 0 && (
-        <div className="mt-3 flex flex-wrap items-end gap-3">
-          <label className="block min-w-44 text-sm font-medium text-zinc-700">
-            {he.audit.field}
-            <select
-              value={draftField}
-              onChange={(e) => setDraftField(e.target.value as CustomAuditField)}
-              className={controlClass}
-            >
-              {remainingCustom.map((field) => (
-                <option key={field} value={field}>
-                  {customFieldLabels[field]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block min-w-52 text-sm font-medium text-zinc-700">
-            {he.audit.customValue}
-            <input
-              value={draftValue}
-              onChange={(e) => setDraftValue(e.target.value)}
-              className={controlClass}
-            />
-          </label>
-          <button
-            type="button"
-            onClick={addCustom}
-            disabled={!draftValue.trim()}
-            className={`${controlClass} px-4 font-semibold disabled:opacity-50`}
-          >
-            {he.audit.applyCustom}
-          </button>
-        </div>
-      )}
+            })),
+          },
+        ]}
+      />
 
       {error && (
         <p className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-red-700">
@@ -384,57 +212,5 @@ function AuditTable() {
         </div>
       )}
     </main>
-  );
-}
-
-const controlClass =
-  "mt-1 min-h-14 w-full rounded-xl border-2 border-zinc-300 bg-white px-3 text-lg";
-
-function FilterFrame({
-  label,
-  onRemove,
-  children,
-}: {
-  label: string;
-  onRemove: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <div className="block min-w-52 text-sm font-medium text-zinc-700">
-      <span className="flex items-center justify-between gap-3">
-        {label}
-        <button type="button" onClick={onRemove} className="font-normal text-zinc-500 underline">
-          {he.audit.remove}
-        </button>
-      </span>
-      {children}
-    </div>
-  );
-}
-
-function FilterSelect({
-  label,
-  value,
-  onChange,
-  onRemove,
-  options,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  onRemove: () => void;
-  options: Array<{ value: string; label: string }>;
-}) {
-  return (
-    <FilterFrame label={label} onRemove={onRemove}>
-      <select value={value} onChange={(e) => onChange(e.target.value)} className={controlClass}>
-        <option value="">{he.audit.all}</option>
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    </FilterFrame>
   );
 }

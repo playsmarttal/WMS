@@ -3,10 +3,12 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { DataTable, RowButton } from "@/components/data-table";
+import { FilterBar, useTableFilters, type ColumnFilter } from "@/components/filter-bar";
 import { FloorButton } from "@/components/floor-button";
 import { ScreenGate } from "@/components/screen-gate";
 import { useFeedback } from "@/components/ui-feedback";
 import { WaitingNotice } from "@/components/waiting-notice";
+import { matchesTableFilters } from "@/domain/table-filters";
 import { he } from "@/i18n/he";
 import { humanError } from "@/lib/human-error";
 import { getLastBasketBarcode, setLastBasketBarcode } from "@/lib/prefs";
@@ -20,6 +22,13 @@ type PackRow = {
   notes: string | null;
   basketBarcode: string;
 };
+
+const packFilters: ColumnFilter[] = [
+  { id: "order", label: he.pack.order },
+  { id: "basket", label: he.pack.basket },
+  { id: "customer", label: he.pack.customer },
+  { id: "city", label: he.pack.city },
+];
 
 export default function PackPage() {
   return (
@@ -36,6 +45,7 @@ function PackStation() {
   const [basketBarcode, setBasketBarcode] = useState(getLastBasketBarcode);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const { search, setSearch, values, setValue } = useTableFilters();
 
   useEffect(() => {
     setBasketBarcode(getLastBasketBarcode());
@@ -69,6 +79,19 @@ function PackStation() {
       setBusy(false);
     }
   }
+
+  const visible = rows.filter((row) =>
+    matchesTableFilters(
+      `${row.externalId} ${row.basketBarcode} ${row.recipientName} ${row.shipCity}`,
+      search,
+      [
+        { query: values.order ?? "", text: row.externalId },
+        { query: values.basket ?? "", text: row.basketBarcode },
+        { query: values.customer ?? "", text: row.recipientName },
+        { query: values.city ?? "", text: row.shipCity },
+      ],
+    ),
+  );
 
   return (
     <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
@@ -104,9 +127,16 @@ function PackStation() {
       {(loading || busy) && <WaitingNotice />}
 
       <h2 className="mt-8 text-xl font-semibold">{he.pack.queue}</h2>
+      <FilterBar
+        search={search}
+        onSearchChange={setSearch}
+        fields={packFilters}
+        values={values}
+        onValueChange={setValue}
+      />
       {!loading && (
         <DataTable
-          rows={rows}
+          rows={visible}
           empty={he.pack.empty}
           columns={[
             { header: he.pack.order, cell: (row) => row.externalId, className: "font-semibold" },
