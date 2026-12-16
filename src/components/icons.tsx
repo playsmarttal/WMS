@@ -58,26 +58,38 @@ const paths: Record<IconName, ReactNode> = {
   ),
   pack: (
     <>
-      <path d="M24 4 44 14 24 24 4 14 24 4Z" />
-      <path d="M6 17.5 22 25.5V44L6 36V17.5Z" opacity="0.75" />
-      <path d="M26 25.5 42 17.5V36L26 44V25.5Z" />
+      <path d="M5 17 24 27V44L5 34Z" opacity="0.55" />
+      <path d="M24 27 43 17V34L24 44Z" />
+      <path d="M24 6.5 5 16.4 24 27.2Z" opacity="0.68" />
+      <path d="M24 6.5 43 16.4 24 27.2Z" />
     </>
   ),
   handover: (
     <>
       <path d="M3 16h24v16H3a2 2 0 0 1-2-2V18a2 2 0 0 1 2-2Z" />
-      <path d="M27 22h9l8 7v5H27V22Z" />
+      <path d="M27 22h9l8 7v3H27V22Z" />
       <path
         fillRule="evenodd"
-        d="M13 31a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm0 3a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm18 0a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm0 3a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z"
+        d="M13 31a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm0 3a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z"
+      />
+      <path
+        fillRule="evenodd"
+        d="M31 31a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm0 3a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z"
       />
     </>
   ),
   orders: (
-    <path
-      fillRule="evenodd"
-      d="M12 8h24v34H12V8Zm6-4h12v8H18V4Zm4 16h4v6h6v4h-6v6h-4v-6h-6v-4h6V20Z"
-    />
+    <>
+      <circle cx="15" cy="15" r="7" />
+      <circle cx="33" cy="33" r="7" />
+      <path
+        d="M36.8 8.8 11.2 39.2"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="7"
+        strokeLinecap="round"
+      />
+    </>
   ),
   stock: (
     <>
@@ -97,7 +109,7 @@ const paths: Record<IconName, ReactNode> = {
   audit: (
     <path
       fillRule="evenodd"
-      d="M8 6h32a3 3 0 0 1 3 3v30a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3Zm6 8h20v4H14v-4Zm0 8h16v4H14v-4Zm0 8h12v4H14v-4Z"
+      d="M8 6h32a3 3 0 0 1 3 3v30a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3Zm6 8h20v4H14v-4Zm4 8h16v4H18v-4Zm4 8h12v4H22v-4Z"
     />
   ),
   scan: (
