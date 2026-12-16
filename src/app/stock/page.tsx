@@ -35,7 +35,7 @@ function daysInWarehouse(row: StockRow) {
 const stockFilters: ColumnFilter[] = [
   { id: "sku", label: he.stock.sku },
   { id: "description", label: he.stock.description },
-  { id: "age", label: he.stock.age },
+  { id: "age", label: he.stock.age, dir: "ltr" },
   { id: "daysInWarehouse", label: he.stock.daysInWarehouse },
 ];
 

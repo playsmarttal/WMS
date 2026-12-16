@@ -7,6 +7,7 @@ export type ColumnFilter = {
   id: string;
   label: string;
   options?: Array<{ value: string; label: string }>;
+  dir?: "ltr" | "rtl";
 };
 
 const controlClass =
@@ -85,6 +86,7 @@ export function FilterBar({
               ) : (
                 <input
                   value={value}
+                  dir={field.dir}
                   onChange={(event) => onValueChange(field.id, event.target.value)}
                   className={controlClass}
                 />
