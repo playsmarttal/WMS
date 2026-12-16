@@ -29,7 +29,9 @@ export function ScreenGate({
   const roles = user?.roles ?? [];
   const allowed = canAccess(roles, screen);
 
-  if (!ready) {
+  // A missing user is the sign-in redirect, not a role refusal. The shell
+  // keeps this page mounted while that redirect happens.
+  if (!ready || !user) {
     return (
       <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-10">
         <WaitingNotice />

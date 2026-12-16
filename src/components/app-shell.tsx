@@ -16,18 +16,20 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (ready && !user && !onLogin) router.replace("/login");
   }, [ready, user, onLogin, router]);
 
-  if (!ready || (!user && !onLogin)) {
-    return (
-      <main className="mx-auto flex w-full max-w-xl flex-1 px-4 py-10">
-        <WaitingNotice />
-      </main>
-    );
-  }
+  // The session starts unresolved, but the page still has to be in the tree.
+  // Omitting {children} until then drops the route segment, and Next.js cannot
+  // check that the page is ready for instant navigation.
+  const waiting = !ready || (!user && !onLogin);
 
   return (
     <>
-      {!onLogin && <AppHeader />}
-      {children}
+      {ready && user && !onLogin && <AppHeader />}
+      {waiting && (
+        <main className="mx-auto flex w-full max-w-xl flex-1 px-4 py-10">
+          <WaitingNotice />
+        </main>
+      )}
+      <div className={waiting ? "hidden" : "contents"}>{children}</div>
     </>
   );
 }
