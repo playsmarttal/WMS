@@ -44,11 +44,19 @@ const iconTone: Record<IconName, Tone> = {
   scan: "blue",
   check: "green",
   cancel: "danger",
+  close: "slate",
   alert: "amber",
   plus: "cyan",
   label: "violet",
   select: "light",
+  filter: "slate",
   user: "slate",
+  ceo: "blue",
+  marketing: "rose",
+  operations: "indigo",
+  worker: "orange",
+  wholesale: "cyan",
+  developer: "slate",
 };
 
 export function floorClass(tone: Tone, extra = "") {
