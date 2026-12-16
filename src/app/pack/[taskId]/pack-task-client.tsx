@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { FloorAnchor, FloorButton, FloorLink } from "@/components/floor-button";
 import { useFeedback } from "@/components/ui-feedback";
 import { he } from "@/i18n/he";
 import { newScanId } from "@/lib/scan-id";
@@ -167,9 +167,9 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
     <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-10">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">אריזה {task.externalId}</h1>
-        <Link href="/pack" className="text-sm text-zinc-500 hover:text-zinc-800">
+        <FloorLink href="/pack" icon="back">
           חזרה
-        </Link>
+        </FloorLink>
       </div>
       <p className="mt-2 text-zinc-600">
         סלסלה {task.basketBarcode ?? "—"}
@@ -212,13 +212,14 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
               {line.status === "mismatch" ? " · אי-התאמה" : ""}
             </div>
             {activeLineId !== line.id && line.scannedQty < line.expectedQty && (
-              <button
-                type="button"
-                className="mt-2 text-sm text-zinc-700 underline"
+              <FloorButton
+                icon="select"
+                tone="light"
+                className="mt-3"
                 onClick={() => setActiveLineId(line.id)}
               >
                 בחר שורה
-              </button>
+              </FloorButton>
             )}
           </li>
         ))}
@@ -226,7 +227,7 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
 
       {task.status === "in_progress" && !done && (
         <form
-          className="mt-6 flex gap-2"
+          className="mt-6 space-y-3"
           onSubmit={(e) => {
             e.preventDefault();
             void scan();
@@ -236,39 +237,42 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
             value={barcode}
             onChange={(e) => setBarcode(e.target.value)}
             placeholder="סרוק ברקוד לאימות"
-            className="flex-1 rounded-lg border border-zinc-300 px-3 py-3 text-right"
+            className="floor-input w-full"
             autoFocus
           />
-          <button
+          <FloorButton
             type="submit"
+            icon="scan"
             disabled={busy || !activeLineId}
-            className="rounded-lg bg-zinc-900 px-4 py-3 font-medium text-white disabled:opacity-50"
+            className="w-full"
           >
             {busy ? he.common.waiting : he.pack.scan}
-          </button>
+          </FloorButton>
         </form>
       )}
 
       {task.status === "in_progress" && done && (
-        <button
-          type="button"
+        <FloorButton
+          icon="check"
+          tone="green"
           disabled={busy}
           onClick={() => void complete()}
-          className="mt-6 w-full rounded-xl bg-emerald-700 px-4 py-4 text-lg font-medium text-white disabled:opacity-50"
+          className="mt-6 w-full"
         >
           {busy ? he.common.waiting : he.pack.complete}
-        </button>
+        </FloorButton>
       )}
 
       {task.status === "in_progress" && (
-        <button
-          type="button"
+        <FloorButton
+          icon="alert"
+          tone="amber"
           disabled={busy}
           onClick={() => void raiseException()}
-          className="mt-3 w-full rounded-xl border border-amber-300 px-4 py-3 text-amber-900 disabled:opacity-50"
+          className="mt-3 w-full"
         >
           חריגת אריזה
-        </button>
+        </FloorButton>
       )}
 
       {task.status === "completed" && task.parcel && (
@@ -276,23 +280,23 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
           <div>{he.pack.shipped}</div>
           <div className="font-mono text-lg">{task.parcel.tracking}</div>
           {task.parcel.labelUrl && (
-            <a
+            <FloorAnchor
               href={task.parcel.labelUrl}
+              icon="label"
               target="_blank"
               rel="noreferrer"
-              className="inline-block underline"
+              className="mt-3 w-full"
             >
               {he.pack.reprint}
-            </a>
+            </FloorAnchor>
           )}
-          <div>
-            <Link href="/handover" className="underline">
+          <div className="flex flex-col gap-3">
+            <FloorLink href="/handover" icon="handover" tone="dark" className="w-full">
               {he.nav.handover}
-            </Link>
-            {" · "}
-            <Link href="/ops" className="underline">
+            </FloorLink>
+            <FloorLink href="/ops" icon="ops" className="w-full">
               {he.nav.ops}
-            </Link>
+            </FloorLink>
           </div>
         </div>
       )}

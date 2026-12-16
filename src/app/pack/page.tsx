@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { FloorButton } from "@/components/floor-button";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
 import { getLastBasketBarcode, setLastBasketBarcode } from "@/lib/prefs";
@@ -38,12 +38,7 @@ export default function PackPage() {
 
   return (
     <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-10">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">עמדת אריזה</h1>
-        <Link href="/" className="text-sm text-zinc-500 hover:text-zinc-800">
-          בית
-        </Link>
-      </div>
+      <h1 className="text-2xl font-semibold">עמדת אריזה</h1>
       <p className="mt-2 text-zinc-600">
         סרוק סלסלה שהושלם ליקוטה כדי לפתוח אימות ואריזה.
       </p>
@@ -65,17 +60,18 @@ export default function PackPage() {
         <input
           value={basketBarcode}
           onChange={(e) => setBasketBarcode(e.target.value)}
-          className="w-full rounded-lg border border-zinc-300 px-3 py-3 text-right"
+          className="floor-input w-full"
           autoFocus
         />
         {busy && <WaitingNotice />}
-        <button
+        <FloorButton
           type="submit"
+          icon="pack"
           disabled={busy || !basketBarcode.trim()}
-          className="w-full rounded-xl bg-zinc-900 px-4 py-4 text-lg font-medium text-white disabled:opacity-50"
+          className="w-full"
         >
-          {busy ? he.common.waiting : "טען הזמנה"}
-        </button>
+          {busy ? he.common.waiting : he.pack.load}
+        </FloorButton>
       </form>
     </main>
   );

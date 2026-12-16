@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { he } from "@/i18n/he";
 
 const ASSUMPTIONS: Array<{
@@ -104,9 +103,6 @@ export default function AssumptionsPage() {
             רשימת הנחות לאישור בעלי עניין (PoC Acceptance).
           </p>
         </div>
-        <Link href="/" className="text-sm text-zinc-500 hover:text-zinc-800">
-          {he.home}
-        </Link>
       </div>
 
       <ol className="mt-8 space-y-4">

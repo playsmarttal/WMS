@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
@@ -41,9 +40,6 @@ export default function StockPage() {
           <h1 className="text-2xl font-semibold">{he.stock.title}</h1>
           <p className="mt-1 text-zinc-600">{he.stock.subtitle}</p>
         </div>
-        <Link href="/" className="text-sm text-zinc-500 hover:text-zinc-800">
-          {he.home}
-        </Link>
       </div>
 
       {error && (

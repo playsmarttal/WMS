@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { FloorButton } from "@/components/floor-button";
 import { useFeedback } from "@/components/ui-feedback";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
@@ -74,12 +74,7 @@ export default function PickPage() {
 
   return (
     <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-10">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">תור ליקוט</h1>
-        <Link href="/" className="text-sm text-zinc-500 hover:text-zinc-800">
-          בית
-        </Link>
-      </div>
+      <h1 className="text-2xl font-semibold">תור ליקוט</h1>
       <p className="mt-2 text-zinc-600">
         הזמנות ממתינות לליקוט. אותו-יום מופיע בראש התור.
       </p>
@@ -100,30 +95,28 @@ export default function PickPage() {
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="text-lg font-medium">{order.externalId}</div>
-                <div className="text-sm text-zinc-600">
+                <div className="text-xl font-medium">{order.externalId}</div>
+                <div className="text-base text-zinc-600">
                   {order.recipientName} · {order.shipCity}
                 </div>
                 {order.notes && (
-                  <div className="mt-1 text-sm text-amber-700">{order.notes}</div>
+                  <div className="mt-1 text-base text-amber-700">{order.notes}</div>
                 )}
               </div>
-              <div className="flex flex-col items-end gap-2">
-                {order.type === "same_day" && (
-                  <span className="rounded-full bg-orange-100 px-3 py-1 text-xs font-medium text-orange-800">
-                    אותו יום
-                  </span>
-                )}
-                <button
-                  type="button"
-                  disabled={startingId === order.id}
-                  onClick={() => void startOrder(order.id)}
-                  className="rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
-                >
-                  {startingId === order.id ? he.common.waiting : "התחל ליקוט"}
-                </button>
-              </div>
+              {order.type === "same_day" && (
+                <span className="rounded-full bg-orange-100 px-3 py-1 text-sm font-medium text-orange-800">
+                  אותו יום
+                </span>
+              )}
             </div>
+            <FloorButton
+              icon="pick"
+              disabled={startingId === order.id}
+              onClick={() => void startOrder(order.id)}
+              className="mt-4 w-full"
+            >
+              {startingId === order.id ? he.common.waiting : he.pick.start}
+            </FloorButton>
           </li>
         ))}
       </ul>

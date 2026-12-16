@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { FloorButton } from "@/components/floor-button";
 
 type ToastTone = "info" | "success" | "error";
 
@@ -146,25 +147,23 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
                 {confirmState.options.body}
               </p>
             )}
-            <div className="mt-5 flex flex-row-reverse gap-2">
-              <button
-                type="button"
-                className={`rounded-lg px-4 py-2.5 text-sm font-medium text-white ${
-                  confirmState.options.danger
-                    ? "bg-red-700"
-                    : "bg-zinc-900"
-                }`}
+            <div className="mt-5 flex flex-col gap-3">
+              <FloorButton
+                icon="check"
+                tone={confirmState.options.danger ? "danger" : "dark"}
+                className="w-full"
                 onClick={() => closeConfirm(true)}
               >
                 {confirmState.options.confirmLabel ?? "אישור"}
-              </button>
-              <button
-                type="button"
-                className="rounded-lg border border-zinc-300 px-4 py-2.5 text-sm text-zinc-700"
+              </FloorButton>
+              <FloorButton
+                icon="cancel"
+                tone="light"
+                className="w-full"
                 onClick={() => closeConfirm(false)}
               >
                 {confirmState.options.cancelLabel ?? "ביטול"}
-              </button>
+              </FloorButton>
             </div>
           </div>
         </div>
@@ -203,24 +202,26 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
                 ref={promptInputRef}
                 value={promptValue}
                 onChange={(e) => setPromptValue(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-3 text-right"
+                className="floor-input mt-1 w-full"
               />
             </label>
-            <div className="mt-5 flex flex-row-reverse gap-2">
-              <button
+            <div className="mt-5 flex flex-col gap-3">
+              <FloorButton
                 type="submit"
+                icon="check"
                 disabled={!promptValue.trim()}
-                className="rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50"
+                className="w-full"
               >
                 {promptState.options.confirmLabel ?? "המשך"}
-              </button>
-              <button
-                type="button"
-                className="rounded-lg border border-zinc-300 px-4 py-2.5 text-sm text-zinc-700"
+              </FloorButton>
+              <FloorButton
+                icon="cancel"
+                tone="light"
+                className="w-full"
                 onClick={() => closePrompt(null)}
               >
                 {promptState.options.cancelLabel ?? "ביטול"}
-              </button>
+              </FloorButton>
             </div>
           </form>
         </div>

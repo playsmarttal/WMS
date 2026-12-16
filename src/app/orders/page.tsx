@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
+import { FloorButton } from "@/components/floor-button";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
 import { getCatalog, type CatalogProduct } from "@/lib/catalog-cache";
@@ -78,12 +78,7 @@ export default function OrdersPage() {
 
   return (
     <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-10">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">{he.orders.title}</h1>
-        <Link href="/" className="text-sm text-zinc-500 hover:text-zinc-800">
-          {he.home}
-        </Link>
-      </div>
+      <h1 className="text-2xl font-semibold">{he.orders.title}</h1>
 
       {error && (
         <p className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-red-700">
@@ -229,14 +224,14 @@ export default function OrdersPage() {
 
         {busy && <WaitingNotice />}
 
-        <button
-          type="button"
+        <FloorButton
+          icon="plus"
           disabled={busy || !productId}
           onClick={() => void submit()}
-          className="w-full rounded-xl bg-zinc-900 px-4 py-4 text-lg font-medium text-white disabled:opacity-50"
+          className="w-full"
         >
           {busy ? he.common.waiting : he.orders.submit}
-        </button>
+        </FloorButton>
       </div>
     </main>
   );

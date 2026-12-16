@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { FloorButton, FloorLink } from "@/components/floor-button";
 import { useFeedback } from "@/components/ui-feedback";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
@@ -201,9 +201,9 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
     <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-10">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">ליקוט {task.externalId}</h1>
-        <Link href="/pick" className="text-sm text-zinc-500 hover:text-zinc-800">
+        <FloorLink href="/pick" icon="back" tone="light">
           {he.pick.back}
-        </Link>
+        </FloorLink>
       </div>
       <p className="mt-2 text-zinc-600">
         סלסלה {task.basketBarcode ?? "—"}
@@ -243,16 +243,16 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
               line.pickedQty < line.expectedQty && (
                 <div className="mt-2 flex flex-wrap items-center gap-3">
                   {activeLineId !== line.id && (
-                    <button
-                      type="button"
-                      className="text-sm text-zinc-700 underline"
+                    <FloorButton
+                      icon="select"
+                      tone="light"
                       onClick={() => {
                         setActiveLineId(line.id);
                         setFoundQty(String(line.pickedQty));
                       }}
                     >
                       בחר שורה
-                    </button>
+                    </FloorButton>
                   )}
                   {activeLineId === line.id && (
                     <label className="flex items-center gap-2 text-sm text-zinc-600">
@@ -266,14 +266,14 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
                       />
                     </label>
                   )}
-                  <button
-                    type="button"
+                  <FloorButton
+                    icon="alert"
+                    tone="amber"
                     disabled={busy}
-                    className="text-sm text-amber-800 underline"
                     onClick={() => void shortLine(line.id)}
                   >
                     {he.pick.short}
-                  </button>
+                  </FloorButton>
                 </div>
               )}
           </li>
@@ -282,7 +282,7 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
 
       {task.status === "in_progress" && !done && (
         <form
-          className="mt-6 flex gap-2"
+          className="mt-6 space-y-3"
           onSubmit={(e) => {
             e.preventDefault();
             void scan();
@@ -296,39 +296,42 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
                 ? he.pick.scanProduct
                 : he.pick.scanLocation
             }
-            className="flex-1 rounded-lg border border-zinc-300 px-3 py-3 text-right"
+            className="floor-input w-full"
             autoFocus
           />
-          <button
+          <FloorButton
             type="submit"
+            icon="scan"
             disabled={busy || !activeLineId}
-            className="rounded-lg bg-zinc-900 px-4 py-3 font-medium text-white disabled:opacity-50"
+            className="w-full"
           >
             {busy ? he.common.waiting : he.pick.scan}
-          </button>
+          </FloorButton>
         </form>
       )}
 
       {task.status === "in_progress" && done && (
-        <button
-          type="button"
+        <FloorButton
+          icon="check"
+          tone="green"
           disabled={busy}
           onClick={() => void complete()}
-          className="mt-6 w-full rounded-xl bg-emerald-700 px-4 py-4 text-lg font-medium text-white disabled:opacity-50"
+          className="mt-6 w-full"
         >
           {busy ? he.common.waiting : he.pick.complete}
-        </button>
+        </FloorButton>
       )}
 
       {task.status === "in_progress" && (
-        <button
-          type="button"
+        <FloorButton
+          icon="cancel"
+          tone="danger"
           disabled={busy}
           onClick={() => void cancel()}
-          className="mt-3 w-full rounded-xl border border-red-300 px-4 py-3 text-red-700 disabled:opacity-50"
+          className="mt-3 w-full"
         >
           {he.pick.cancel}
-        </button>
+        </FloorButton>
       )}
 
       {task.status === "completed" && (

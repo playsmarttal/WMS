@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { FloorButton } from "@/components/floor-button";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
 
@@ -64,9 +64,6 @@ export default function HandoverPage() {
           <h1 className="text-2xl font-semibold">{he.handover.title}</h1>
           <p className="mt-1 text-zinc-600">{he.handover.subtitle}</p>
         </div>
-        <Link href="/" className="text-sm text-zinc-500 hover:text-zinc-800">
-          {he.home}
-        </Link>
       </div>
 
       {error && (
@@ -76,7 +73,7 @@ export default function HandoverPage() {
       )}
 
       <form
-        className="mt-6 flex gap-2"
+        className="mt-6 space-y-3"
         onSubmit={(e) => {
           e.preventDefault();
           void scan();
@@ -86,16 +83,12 @@ export default function HandoverPage() {
           value={tracking}
           onChange={(e) => setTracking(e.target.value)}
           placeholder="PS-SIM-…"
-          className="flex-1 rounded-lg border border-zinc-300 px-3 py-3 font-mono text-right"
+          className="floor-input w-full font-mono"
           autoFocus
         />
-        <button
-          type="submit"
-          disabled={busy}
-          className="rounded-lg bg-zinc-900 px-4 py-3 font-medium text-white disabled:opacity-50"
-        >
+        <FloorButton type="submit" icon="handover" disabled={busy} className="w-full">
           {busy ? he.common.waiting : he.handover.scan}
-        </button>
+        </FloorButton>
       </form>
 
       {loading && <WaitingNotice />}

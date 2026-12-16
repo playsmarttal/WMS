@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
@@ -71,9 +70,6 @@ export default function OpsPage() {
           <h1 className="text-2xl font-semibold">{he.ops.title}</h1>
           <p className="mt-2 text-zinc-600">{he.ops.subtitle}</p>
         </div>
-        <Link href="/" className="text-sm text-zinc-500 hover:text-zinc-800">
-          {he.home}
-        </Link>
       </div>
 
       {counts === null && <WaitingNotice />}
