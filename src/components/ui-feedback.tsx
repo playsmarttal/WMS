@@ -375,7 +375,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
             )}
             <div className="mt-5 flex flex-col gap-3">
               <FloorButton
-                icon="check"
+                icon={confirmState.options.danger ? "cancel" : "check"}
                 tone={confirmState.options.danger ? "danger" : "green"}
                 className="w-full"
                 onClick={() => closeConfirm(true)}

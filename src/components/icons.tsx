@@ -39,7 +39,6 @@ const PICTORIAL = new Set<IconName>([
   "audit",
   "user",
   "scan",
-  "back",
   "check",
   "cancel",
   "close",
@@ -66,7 +65,7 @@ const INK = "#3c546c";
  * Warehouse pictures.
  * The eight floor pictures (pick, pack, handover, orders, stock, ops, audit, user)
  * stay as drawn. Navigation, actions, and sign-in roles are full color on the
- * same light tile so they stay visible on a solid button.
+ * same light tile so they stay visible on a solid button. Back stays the plain arrow.
  */
 export function Icon({
   name,
@@ -75,6 +74,20 @@ export function Icon({
   name: IconName;
   size?: number;
 }) {
+  if (name === "back") {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 48 48"
+        fill="currentColor"
+        aria-hidden="true"
+        className="shrink-0"
+      >
+        <path d="M18 6l18 18-18 18-6-6 12-12L12 12l6-6Z" />
+      </svg>
+    );
+  }
   return (
     <svg
       width={size}
@@ -113,7 +126,7 @@ function gear(cx: number, cy: number, r = 5.5, fill = "#94a3b8") {
   );
 }
 
-const sheet: Record<IconName, ReactNode> = {
+const sheet: Record<Exclude<IconName, "back">, ReactNode> = {
   pick: outlined(
     <>
       <rect x="5" y="14" width="31" height="28" rx="2" fill="#e4b56e" />
@@ -339,31 +352,6 @@ const sheet: Record<IconName, ReactNode> = {
       <path d="M38.8 43.4v5.8" strokeWidth="0.95" />
     </>,
   ),
-  back: outlined(
-    <>
-      <path
-        d="M24 34c0-10 10-16 20-12 7 3 9 12 4 18-4 5-12 6-17 2"
-        fill="none"
-        stroke="#8aa0b4"
-        strokeWidth="6.4"
-        strokeLinecap="round"
-      />
-      <path
-        d="M24 26 11 34l14 8"
-        fill="none"
-        stroke="#8aa0b4"
-        strokeWidth="6.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <rect x="16" y="46" width="4.2" height="4.2" rx="1" fill="#f97316" stroke="none" />
-      <path d="M22.4 48.1h14" stroke="#cbd5e1" strokeWidth="2.1" fill="none" />
-      <rect x="16" y="52" width="4.2" height="4.2" rx="1" fill="#3b82f6" stroke="none" />
-      <path d="M22.4 54.1h12" stroke="#cbd5e1" strokeWidth="2.1" fill="none" />
-      <rect x="16" y="58" width="4.2" height="4.2" rx="1" fill="#fb923c" stroke="none" />
-      <path d="M22.4 60.1h10" stroke="#cbd5e1" strokeWidth="2.1" fill="none" />
-    </>,
-  ),
   close: outlined(
     <>
       <circle cx="32" cy="32" r="16.5" fill="#fff" />
@@ -427,14 +415,6 @@ const sheet: Record<IconName, ReactNode> = {
         d="M19 20 35 40M35 20 19 40"
         stroke="#ef4444"
         strokeWidth="3.8"
-        strokeLinecap="round"
-        fill="none"
-      />
-      <circle cx="44" cy="46" r="8.2" fill="#ef4444" />
-      <path
-        d="M40.4 42.4 47.6 49.6M47.6 42.4 40.4 49.6"
-        stroke="#fff"
-        strokeWidth="2.2"
         strokeLinecap="round"
         fill="none"
       />

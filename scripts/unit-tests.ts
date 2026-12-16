@@ -22,6 +22,8 @@ import { formatWarehouseStamp } from "../src/lib/warehouse-time";
 import { auditUserOptions } from "../src/domain/audit-filters";
 import { matchesTableFilters } from "../src/domain/table-filters";
 import { he } from "../src/i18n/he";
+import { matchOpenPickLine, type ScannablePickLine } from "../src/domain/pick";
+import { canUndoAudit, reversibleAuditAction } from "../src/domain/audit-privilege";
 import {
   freshToastClock,
   pauseToastClock,
@@ -80,6 +82,78 @@ test("parseBody accepts valid pick scan", () => {
     clientScanId: "pick-scan-abcdef",
   });
   assert.equal(body.barcode, "7290001001001");
+});
+
+test("parseBody accepts a pick scan identified by the task", () => {
+  const body = parseBody(pickScanSchema, {
+    pickTaskId: "550e8400-e29b-41d4-a716-446655440000",
+    barcode: "7290001001001",
+    clientScanId: "pick-scan-abcdef",
+  });
+  assert.equal(body.pickTaskId, "550e8400-e29b-41d4-a716-446655440000");
+});
+
+test("parseBody rejects a pick scan with no task or line", () => {
+  assert.throws(() =>
+    parseBody(pickScanSchema, {
+      barcode: "7290001001001",
+      clientScanId: "pick-scan-abcdef",
+    }),
+  );
+});
+
+const scanLines: ScannablePickLine[] = [
+  {
+    id: "line-a",
+    expectedQty: 2,
+    pickedQty: 0,
+    status: "pending",
+    locationScanned: false,
+    sku: "PS-1001",
+    barcode: "7290001001001",
+    location: "A-01-01",
+  },
+  {
+    id: "line-b",
+    expectedQty: 1,
+    pickedQty: 0,
+    status: "pending",
+    locationScanned: false,
+    sku: "PS-1003",
+    barcode: "7290001001003",
+    location: "A-01-01",
+  },
+];
+
+test("a product scan finds the only open line with that barcode", () => {
+  assert.equal(matchOpenPickLine(scanLines, "7290001001003"), "line-b");
+  assert.equal(matchOpenPickLine(scanLines, "PS-1001"), "line-a");
+});
+
+test("a shared location needs the product when both lines are still open", () => {
+  assert.throws(() => matchOpenPickLine(scanLines, "A-01-01"), /יותר משורה אחת/);
+});
+
+test("a repeated product uses the line whose location was already scanned", () => {
+  const lines = [
+    { ...scanLines[0], location: "A-01-01", locationScanned: true },
+    { ...scanLines[0], id: "line-c", location: "B-02-01", locationScanned: false },
+  ];
+  assert.equal(matchOpenPickLine(lines, "7290001001001"), "line-a");
+});
+
+test("an unknown scan does not match a line", () => {
+  assert.throws(() => matchOpenPickLine(scanLines, "nope"), /לא תואם/);
+});
+
+test("only the CEO and the developer can undo an audit row", () => {
+  assert.equal(canUndoAudit("tal@playsmart.local"), true);
+  assert.equal(canUndoAudit("ben@playsmart.local"), true);
+  assert.equal(canUndoAudit("ofir@playsmart.local"), false);
+  assert.equal(canUndoAudit("rotem@playsmart.local"), false);
+  assert.equal(reversibleAuditAction("pick_start"), true);
+  assert.equal(reversibleAuditAction("login"), false);
+  assert.equal(reversibleAuditAction("audit_undo"), false);
 });
 
 test("orderCreateSchema requires lines and phone", () => {

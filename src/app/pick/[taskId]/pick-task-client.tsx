@@ -32,19 +32,13 @@ type PickTask = {
   lines: PickLine[];
 };
 
-function nextOpenLine(lines: PickLine[]) {
-  return lines.find(
-    (l) => l.status !== "short" && l.pickedQty < l.expectedQty,
-  );
-}
-
 export function PickTaskClient({ taskId }: { taskId: string }) {
   const router = useRouter();
   const { confirm, toast } = useFeedback();
   const [task, setTask] = useState<PickTask | null>(null);
   const [activeLineId, setActiveLineId] = useState<string | null>(null);
   const [barcode, setBarcode] = useState("");
-  const [foundQty, setFoundQty] = useState("0");
+  const [foundQty, setFoundQty] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -53,20 +47,32 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error ?? "Failed to load task");
     setTask(data.task);
-    setActiveLineId(nextOpenLine(data.task.lines)?.id ?? null);
   }, [taskId]);
 
   useEffect(() => {
     load().catch((err: Error) => setError(humanError(err.message)));
   }, [load]);
 
+  function noteTouched(before: PickTask | null, nextTask: PickTask) {
+    const touched = nextTask.lines.find((line) => {
+      const prev = before?.lines.find((item) => item.id === line.id);
+      if (!prev) return false;
+      return (
+        prev.pickedQty !== line.pickedQty ||
+        prev.locationScanned !== line.locationScanned ||
+        prev.status !== line.status
+      );
+    });
+    setActiveLineId(touched?.id ?? null);
+  }
+
   async function scan() {
-    if (!activeLineId || !barcode.trim()) return;
+    if (!barcode.trim()) return;
     setBusy(true);
     setError(null);
     const clientScanId = newScanId("pick");
     const body = {
-      pickTaskLineId: activeLineId,
+      pickTaskId: taskId,
       barcode: barcode.trim(),
       clientScanId,
     };
@@ -78,11 +84,9 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Scan failed");
+      noteTouched(task, data.task);
       setTask(data.task);
       setBarcode("");
-      const next = nextOpenLine(data.task.lines);
-      setActiveLineId(next?.id ?? null);
-      if (next) setFoundQty(String(next.pickedQty));
     } catch (err) {
       if (isNetworkError(err)) {
         await enqueueScan({ id: clientScanId, url: "/api/pick/scan", body });
@@ -107,15 +111,17 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           pickTaskLineId: lineId,
-          foundQty: Number(foundQty),
+          foundQty: Number(
+            foundQty[lineId] ??
+              task?.lines.find((line) => line.id === lineId)?.pickedQty ??
+              0,
+          ),
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Short failed");
+      noteTouched(task, data.task);
       setTask(data.task);
-      const next = nextOpenLine(data.task.lines);
-      setActiveLineId(next?.id ?? null);
-      if (next) setFoundQty(String(next.pickedQty));
       toast("סומן כחסר במדף", "info");
     } catch (err) {
       const message = humanError(err instanceof Error ? err.message : "Short failed");
@@ -243,30 +249,21 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
               line.status !== "short" &&
               line.pickedQty < line.expectedQty && (
                 <div className="mt-2 flex flex-wrap items-center gap-3">
-                  {activeLineId !== line.id && (
-                    <FloorButton
-                      icon="select"
-                      tone="light"
-                      onClick={() => {
-                        setActiveLineId(line.id);
-                        setFoundQty(String(line.pickedQty));
-                      }}
-                    >
-                      בחר שורה
-                    </FloorButton>
-                  )}
-                  {activeLineId === line.id && (
-                    <label className="flex items-center gap-2 text-sm text-zinc-600">
-                      {he.pick.foundQty}
-                      <input
-                        type="number"
-                        min={0}
-                        value={foundQty}
-                        onChange={(e) => setFoundQty(e.target.value)}
-                        className="w-16 rounded border border-zinc-300 px-2 py-1 text-right"
-                      />
-                    </label>
-                  )}
+                  <label className="flex items-center gap-2 text-sm text-zinc-600">
+                    {he.pick.foundQty}
+                    <input
+                      type="number"
+                      min={0}
+                      value={foundQty[line.id] ?? String(line.pickedQty)}
+                      onChange={(e) =>
+                        setFoundQty((current) => ({
+                          ...current,
+                          [line.id]: e.target.value,
+                        }))
+                      }
+                      className="w-16 rounded border border-zinc-300 px-2 py-1 text-right"
+                    />
+                  </label>
                   <FloorButton
                     icon="alert"
                     tone="amber"
@@ -292,11 +289,7 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
           <input
             value={barcode}
             onChange={(e) => setBarcode(e.target.value)}
-            placeholder={
-              task.lines.find((line) => line.id === activeLineId)?.locationScanned
-                ? he.pick.scanProduct
-                : he.pick.scanLocation
-            }
+            placeholder={he.pick.scanAny}
             className="floor-input w-full"
             autoFocus
           />
@@ -304,7 +297,7 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
             type="submit"
             icon="scan"
             tone="orange"
-            disabled={busy || !activeLineId}
+            disabled={busy || !barcode.trim()}
             className="w-full"
           >
             {busy ? he.common.waiting : he.pick.scan}

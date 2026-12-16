@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { FloorButton, FloorLink } from "@/components/floor-button";
+import { Icon } from "@/components/icons";
 import { useSession } from "@/components/session-context";
 import { roleLabel } from "@/domain/access";
+import { signInIcon } from "@/domain/sign-in-icon";
 import { he } from "@/i18n/he";
 
 export function AppHeader() {
@@ -28,10 +30,11 @@ export function AppHeader() {
           )}
         </div>
         <Link href="/login" className="header-user">
-          <span className="text-center text-sm font-bold text-blue-800">
-            {he.login.switchUser}
-          </span>
+          <Icon name={signInIcon(user?.email)} size={56} />
           <span className="min-w-0">
+            <span className="block text-sm font-bold text-blue-800">
+              {he.login.switchUser}
+            </span>
             <span className="block truncate text-lg font-bold text-zinc-900">
               {user?.name}
             </span>

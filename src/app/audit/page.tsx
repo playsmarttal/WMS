@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import { FilterBar, useTableFilters } from "@/components/filter-bar";
 import { ScreenGate } from "@/components/screen-gate";
+import { useFeedback } from "@/components/ui-feedback";
 import { WaitingNotice } from "@/components/waiting-notice";
+import { reversibleAuditAction } from "@/domain/audit-privilege";
 import { he } from "@/i18n/he";
 import { humanError } from "@/lib/human-error";
 import { formatWarehouseStamp } from "@/lib/warehouse-time";
@@ -16,6 +18,7 @@ type Event = {
   detail: string | null;
   createdAt: string;
   userName: string | null;
+  undone?: boolean;
 };
 
 type Options = {
@@ -74,6 +77,10 @@ function AuditTable() {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [canUndo, setCanUndo] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const { confirm, toast } = useFeedback();
   const { search, setSearch, values, setValue } = useTableFilters();
   const [query, setQuery] = useState("");
   const action = values.action ?? "";
@@ -102,6 +109,7 @@ function AuditTable() {
           if (stop) return;
           setEvents(d.events);
           setOptions(d.options);
+          setCanUndo(Boolean(d.canUndo));
           setError(null);
         })
         .catch((e: Error) => {
@@ -115,12 +123,43 @@ function AuditTable() {
       stop = true;
       window.clearTimeout(timer);
     };
-  }, [query, action, entity, userId]);
+  }, [query, action, entity, userId, reloadKey]);
+
+  async function undo(event: Event) {
+    const ok = await confirm({
+      title: he.audit.undoTitle,
+      body: he.audit.undoBody,
+      confirmLabel: he.audit.undo,
+      cancelLabel: he.audit.undoKeep,
+      danger: true,
+    });
+    if (!ok) return;
+    setBusyId(event.id);
+    setError(null);
+    try {
+      const res = await fetch("/api/audit/undo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ eventId: event.id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error ?? he.common.error);
+      toast(he.audit.undoDone, "success");
+      setReloadKey((value) => value + 1);
+    } catch (err) {
+      const message = humanError(err instanceof Error ? err.message : he.common.error);
+      setError(message);
+      toast(message, "error");
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   return (
     <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
       <h1 className="text-2xl font-semibold">{he.audit.title}</h1>
       <p className="mt-1 text-zinc-600">{he.audit.subtitle}</p>
+      {canUndo && <p className="mt-2 text-sm text-zinc-500">{he.audit.undoNote}</p>}
 
       <FilterBar
         search={search}
@@ -181,6 +220,9 @@ function AuditTable() {
                 <th className="px-4 py-3 font-semibold">{he.audit.action}</th>
                 <th className="px-4 py-3 font-semibold">{he.audit.entity}</th>
                 <th className="px-4 py-3 font-semibold">{he.audit.detail}</th>
+                {(canUndo || events.some((event) => event.undone)) && (
+                  <th className="px-4 py-3 font-semibold">{he.audit.undo}</th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -204,6 +246,24 @@ function AuditTable() {
                     <td className="max-w-xs px-4 py-3 break-words text-zinc-700">
                       {event.detail || "—"}
                     </td>
+                    {(canUndo || events.some((item) => item.undone)) && (
+                      <td className="px-4 py-3">
+                        {event.undone ? (
+                          <span className="inline-block rounded-full bg-zinc-200 px-3 py-1 text-sm font-bold text-zinc-700">
+                            {he.audit.undone}
+                          </span>
+                        ) : canUndo && reversibleAuditAction(event.action) ? (
+                          <button
+                            type="button"
+                            disabled={busyId !== null}
+                            onClick={() => void undo(event)}
+                            className="rounded-lg border border-red-300 bg-white px-3 py-2 text-sm font-bold text-red-700 disabled:opacity-50"
+                          >
+                            {busyId === event.id ? he.common.waiting : he.audit.undo}
+                          </button>
+                        ) : null}
+                      </td>
+                    )}
                   </tr>
                 );
               })}

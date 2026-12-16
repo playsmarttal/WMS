@@ -49,7 +49,7 @@ export async function listAudit(filters: AuditFilters = {}) {
     );
   }
 
-  return db
+  const rows = await db
     .select({
       id: auditEvents.id,
       action: auditEvents.action,
@@ -66,6 +66,15 @@ export async function listAudit(filters: AuditFilters = {}) {
     .where(conditions.length ? and(...conditions) : undefined)
     .orderBy(desc(auditEvents.createdAt))
     .limit(Math.min(filters.limit ?? 200, 500));
+
+  const undoneRows = await db
+    .select({ entityId: auditEvents.entityId })
+    .from(auditEvents)
+    .where(eq(auditEvents.action, "audit_undo"));
+  const undoneIds = new Set(
+    undoneRows.map((row) => row.entityId).filter((id): id is string => Boolean(id)),
+  );
+  return rows.map((row) => ({ ...row, undone: undoneIds.has(row.id) }));
 }
 
 export async function auditFilterOptions() {

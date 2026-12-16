@@ -18,7 +18,7 @@ export async function POST(req: Request) {
       clientScanId: body.clientScanId,
       durationMs: Date.now() - started,
       userId: auth.user.id,
-      entityId: body.pickTaskLineId,
+      entityId: body.pickTaskLineId ?? body.pickTaskId,
     });
     return NextResponse.json({ task });
   } catch (error) {
