@@ -18,4 +18,4 @@ Each row has an owner and a status (`open`, `confirmed`, `corrected`) and points
 | A11 | Tal | open | QA10 | Receiving, returns, cycle count, purchasing, and influencer commissions are later phases. |
 | A12 | Ofir | open | QA11 | On-hand stock is the append-only ledger. Reservations reduce availability. The database rejects ledger updates and deletes. |
 
-Also shown in the app at `/assumptions`.
+Kept in this file. It is not a screen in the app.

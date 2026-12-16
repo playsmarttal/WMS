@@ -150,7 +150,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
             <div className="mt-5 flex flex-col gap-3">
               <FloorButton
                 icon="check"
-                tone={confirmState.options.danger ? "danger" : "dark"}
+                tone={confirmState.options.danger ? "danger" : "green"}
                 className="w-full"
                 onClick={() => closeConfirm(true)}
               >
@@ -158,7 +158,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
               </FloorButton>
               <FloorButton
                 icon="cancel"
-                tone="light"
+                tone="slate"
                 className="w-full"
                 onClick={() => closeConfirm(false)}
               >
@@ -216,7 +216,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
               </FloorButton>
               <FloorButton
                 icon="cancel"
-                tone="light"
+                tone="slate"
                 className="w-full"
                 onClick={() => closePrompt(null)}
               >

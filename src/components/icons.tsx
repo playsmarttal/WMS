@@ -9,7 +9,6 @@ export type IconName =
   | "stock"
   | "ops"
   | "audit"
-  | "assumptions"
   | "scan"
   | "back"
   | "check"
@@ -99,12 +98,6 @@ const paths: Record<IconName, ReactNode> = {
     <path
       fillRule="evenodd"
       d="M8 6h32a3 3 0 0 1 3 3v30a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3Zm6 8h20v4H14v-4Zm0 8h16v4H14v-4Zm0 8h12v4H14v-4Z"
-    />
-  ),
-  assumptions: (
-    <path
-      fillRule="evenodd"
-      d="M10 6h20l8 8v28H10V6Zm20 2.4V14h5.6L30 8.4ZM16 20h16v4H16v-4Zm0 8h12v4H16v-4Z"
     />
   ),
   scan: (

@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, or } from "drizzle-orm";
 import { getDb } from "@/db";
 import { auditEvents, users } from "@/db/schema";
 
@@ -19,8 +19,34 @@ export async function recordAudit(input: {
   });
 }
 
-export async function listRecentAudit(limit = 50) {
+export type AuditFilters = {
+  action?: string;
+  entityType?: string;
+  userId?: string;
+  q?: string;
+  limit?: number;
+};
+
+export async function listAudit(filters: AuditFilters = {}) {
   const db = getDb();
+  const conditions = [];
+  if (filters.action) conditions.push(eq(auditEvents.action, filters.action));
+  if (filters.entityType) {
+    conditions.push(eq(auditEvents.entityType, filters.entityType));
+  }
+  if (filters.userId) conditions.push(eq(auditEvents.userId, filters.userId));
+  const q = filters.q?.trim();
+  if (q) {
+    const term = `%${q.slice(0, 80)}%`;
+    conditions.push(
+      or(
+        ilike(auditEvents.detail, term),
+        ilike(auditEvents.action, term),
+        ilike(users.name, term),
+      ),
+    );
+  }
+
   return db
     .select({
       id: auditEvents.id,
@@ -29,11 +55,37 @@ export async function listRecentAudit(limit = 50) {
       entityId: auditEvents.entityId,
       detail: auditEvents.detail,
       createdAt: auditEvents.createdAt,
+      userId: users.id,
       userName: users.name,
       userEmail: users.email,
     })
     .from(auditEvents)
     .leftJoin(users, eq(auditEvents.userId, users.id))
+    .where(conditions.length ? and(...conditions) : undefined)
     .orderBy(desc(auditEvents.createdAt))
-    .limit(limit);
+    .limit(Math.min(filters.limit ?? 200, 500));
+}
+
+export async function auditFilterOptions() {
+  const db = getDb();
+  const actions = await db
+    .selectDistinct({ action: auditEvents.action })
+    .from(auditEvents)
+    .orderBy(asc(auditEvents.action));
+  const entities = await db
+    .selectDistinct({ entityType: auditEvents.entityType })
+    .from(auditEvents)
+    .orderBy(asc(auditEvents.entityType));
+  const people = await db
+    .selectDistinct({ id: users.id, name: users.name })
+    .from(auditEvents)
+    .innerJoin(users, eq(auditEvents.userId, users.id))
+    .orderBy(asc(users.name));
+  return {
+    actions: actions.map((row) => row.action),
+    entities: entities
+      .map((row) => row.entityType)
+      .filter((value): value is string => Boolean(value)),
+    people,
+  };
 }

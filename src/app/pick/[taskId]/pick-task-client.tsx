@@ -201,7 +201,7 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
     <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-10">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">ליקוט {task.externalId}</h1>
-        <FloorLink href="/pick" icon="back" tone="light">
+        <FloorLink href="/pick" icon="back">
           {he.pick.back}
         </FloorLink>
       </div>
@@ -302,6 +302,7 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
           <FloorButton
             type="submit"
             icon="scan"
+            tone="orange"
             disabled={busy || !activeLineId}
             className="w-full"
           >

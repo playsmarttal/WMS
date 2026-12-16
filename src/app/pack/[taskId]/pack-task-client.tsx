@@ -243,6 +243,7 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
           <FloorButton
             type="submit"
             icon="scan"
+            tone="violet"
             disabled={busy || !activeLineId}
             className="w-full"
           >
@@ -291,7 +292,7 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
             </FloorAnchor>
           )}
           <div className="flex flex-col gap-3">
-            <FloorLink href="/handover" icon="handover" tone="dark" className="w-full">
+            <FloorLink href="/handover" icon="handover" className="w-full">
               {he.nav.handover}
             </FloorLink>
             <FloorLink href="/ops" icon="ops" className="w-full">

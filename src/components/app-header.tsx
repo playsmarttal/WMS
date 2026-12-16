@@ -14,11 +14,11 @@ export function AppHeader() {
     <header className="border-b border-zinc-200 bg-white px-4 py-3">
       <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          <FloorLink href="/" icon="home" tone={atHome ? "dark" : "light"}>
+          <FloorLink href="/" icon="home">
             {he.home}
           </FloorLink>
           {!atHome && (
-            <FloorButton icon="back" tone="light" onClick={() => router.back()}>
+            <FloorButton icon="back" onClick={() => router.back()}>
               {he.back}
             </FloorButton>
           )}

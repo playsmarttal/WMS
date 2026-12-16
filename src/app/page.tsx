@@ -10,7 +10,6 @@ const links: Array<{ href: string; label: string; en: string; icon: IconName }> 
   { href: "/stock", label: he.nav.stock, en: "Stock / ledger", icon: "stock" },
   { href: "/ops", label: he.nav.ops, en: "Ops dashboard", icon: "ops" },
   { href: "/audit", label: he.nav.audit, en: "Audit trail", icon: "audit" },
-  { href: "/assumptions", label: he.nav.assumptions, en: "Assumptions register", icon: "assumptions" },
 ];
 
 export default function HomePage() {
@@ -37,7 +36,7 @@ export default function HomePage() {
           >
             <span className="block text-right">
               <span className="block">{link.label}</span>
-              <span className="block text-base font-medium text-zinc-500">{link.en}</span>
+              <span className="block text-base font-medium opacity-80">{link.en}</span>
             </span>
           </FloorLink>
         ))}
