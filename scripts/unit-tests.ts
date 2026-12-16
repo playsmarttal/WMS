@@ -121,8 +121,8 @@ test("isCatalogStale respects TTL", () => {
 test("admin role passes every screen check", () => {
   const user: SessionUser = {
     id: "1",
-    name: "אופיר",
-    email: "ofir@playsmart.local",
+    name: "בן",
+    email: "ben@playsmart.local",
     roles: ["admin"],
   };
   requireRole(user, ["picker"]);

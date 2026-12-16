@@ -33,11 +33,11 @@ export default function HomePage() {
             href={link.href}
             icon={link.icon}
             iconSize={56}
-            className="min-h-32 w-full justify-between"
+            className="min-h-32 w-full"
           >
-            <span className="flex flex-col items-end gap-1">
-              <span>{link.label}</span>
-              <span className="text-base font-medium text-zinc-500">{link.en}</span>
+            <span className="block text-right">
+              <span className="block">{link.label}</span>
+              <span className="block text-base font-medium text-zinc-500">{link.en}</span>
             </span>
           </FloorLink>
         ))}

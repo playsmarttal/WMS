@@ -7,7 +7,7 @@ import { withUser } from "@/lib/api-auth";
 
 export async function GET(req: Request) {
   await connection();
-  const auth = await withUser(req, ["ops", "picker", "packer"]);
+  const auth = await withUser(req, ["ops", "picker", "packer", "sales", "marketing"]);
   if (auth instanceof NextResponse) return auth;
   try {
     const db = getDb();

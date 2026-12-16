@@ -2,7 +2,8 @@
 export const he = {
   brand: "PlaySmart WMS",
   brandSub: "מחסן · PoC",
-  home: "בית",
+  home: "דף הבית",
+  back: "חזרה",
   nav: {
     pick: "תור ליקוט",
     pack: "עמדת אריזה",
@@ -76,8 +77,9 @@ export const he = {
   },
   common: {
     loading: "טוען…",
-    waiting: "ממתין לתשובה מהמסד. הנתונים עדיין לא כאן.",
-    updating: "מעדכן מהמסד. המספרים על המסך הם מהתשובה הקודמת.",
+    waitingTitle: "מחכים לתשובה",
+    waiting: "הנתונים עדיין בדרך מהמסד.",
+    updating: "מעדכנים. מה שעל המסך הוא מהתשובה הקודמת.",
     error: "שגיאה",
     user: "משתמש",
   },

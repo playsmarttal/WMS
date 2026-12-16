@@ -4,6 +4,20 @@ import { useEffect, useState } from "react";
 
 type User = { id: string; name: string; email: string; roles: string[] };
 
+const USER_ORDER = [
+  "tal@playsmart.local",
+  "shelly@playsmart.local",
+  "ofir@playsmart.local",
+  "or@playsmart.local",
+  "rotem@playsmart.local",
+  "ben@playsmart.local",
+];
+
+function userOrder(email: string) {
+  const index = USER_ORDER.indexOf(email);
+  return index === -1 ? USER_ORDER.length : index;
+}
+
 export function SessionSwitcher() {
   const [user, setUser] = useState<User | null>(null);
   const [users, setUsers] = useState<User[]>([]);
@@ -38,11 +52,17 @@ export function SessionSwitcher() {
         value={user?.email ?? ""}
         onChange={(e) => void switchTo(e.target.value)}
       >
-        {users.map((u) => (
-          <option key={u.id} value={u.email}>
-            {u.name} ({u.roles.join(", ") || "—"})
-          </option>
-        ))}
+        {[...users]
+          .sort(
+            (a, b) =>
+              userOrder(a.email) - userOrder(b.email) ||
+              a.name.localeCompare(b.name, "he"),
+          )
+          .map((u) => (
+            <option key={u.id} value={u.email}>
+              {u.name}
+            </option>
+          ))}
       </select>
     </div>
   );

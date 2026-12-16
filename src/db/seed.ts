@@ -31,9 +31,40 @@ async function ensureRole(name: string, permissions: string[]) {
 async function ensureUser(name: string, email: string, phone: string) {
   const db = getDb();
   const existing = await db.select().from(users).where(eq(users.email, email)).limit(1);
-  if (existing[0]) return existing[0];
+  if (existing[0]) {
+    if (existing[0].name !== name) {
+      await db
+        .update(users)
+        .set({ name, updatedAt: new Date() })
+        .where(eq(users.id, existing[0].id));
+    }
+    return { ...existing[0], name };
+  }
   const [row] = await db.insert(users).values({ name, email, phone }).returning();
   return row;
+}
+
+async function setUserRoles(
+  userId: string,
+  roleIds: string[],
+) {
+  const db = getDb();
+  const existing = await db
+    .select()
+    .from(userRoles)
+    .where(eq(userRoles.userId, userId));
+  const want = new Set(roleIds);
+  for (const link of existing) {
+    if (!want.has(link.roleId)) {
+      await db.delete(userRoles).where(eq(userRoles.id, link.id));
+    }
+  }
+  const have = new Set(existing.map((link) => link.roleId));
+  for (const roleId of roleIds) {
+    if (!have.has(roleId)) {
+      await db.insert(userRoles).values({ userId, roleId });
+    }
+  }
 }
 
 async function ensureChannel(name: string) {
@@ -79,30 +110,24 @@ async function main() {
 
   const pickerRole = await ensureRole("picker", ["pick", "view_queue"]);
   const packerRole = await ensureRole("packer", ["pack", "handover"]);
-  const opsRole = await ensureRole("ops", ["ops", "audit", "stock"]);
-  const salesRole = await ensureRole("sales", ["order_entry"]);
+  const opsRole = await ensureRole("ops", ["ops", "audit", "stock", "handover"]);
+  const salesRole = await ensureRole("sales", ["order_entry", "dashboard"]);
+  const marketingRole = await ensureRole("marketing", ["dashboard", "stock"]);
   const adminRole = await ensureRole("admin", ["admin"]);
 
-  const picker = await ensureUser("רוחם", "rotem@playsmart.local", "0500000001");
-  const sales = await ensureUser("אור", "or@playsmart.local", "0500000002");
-  const admin = await ensureUser("אופיר", "ofir@playsmart.local", "0500000003");
+  const tal = await ensureUser("טל · מנכ״ל", "tal@playsmart.local", "0500000010");
+  const shelly = await ensureUser("שלי · שיווק", "shelly@playsmart.local", "0500000011");
+  const ofir = await ensureUser("אופיר · לוגיסטיקה ואופרציה", "ofir@playsmart.local", "0500000003");
+  const or = await ensureUser("אור · מכירות", "or@playsmart.local", "0500000002");
+  const rotem = await ensureUser("רותם · מחסן", "rotem@playsmart.local", "0500000001");
+  const ben = await ensureUser("בן · מפתח", "ben@playsmart.local", "0500000012");
 
-  for (const [user, role] of [
-    [picker, pickerRole],
-    [picker, packerRole],
-    [picker, opsRole],
-    [sales, salesRole],
-    [admin, adminRole],
-  ] as const) {
-    const existingLink = await db
-      .select()
-      .from(userRoles)
-      .where(eq(userRoles.userId, user.id))
-      .limit(5);
-    if (!existingLink.some((l) => l.roleId === role.id)) {
-      await db.insert(userRoles).values({ userId: user.id, roleId: role.id });
-    }
-  }
+  await setUserRoles(tal.id, [adminRole.id]);
+  await setUserRoles(shelly.id, [marketingRole.id]);
+  await setUserRoles(ofir.id, [opsRole.id]);
+  await setUserRoles(or.id, [salesRole.id]);
+  await setUserRoles(rotem.id, [pickerRole.id, packerRole.id]);
+  await setUserRoles(ben.id, [adminRole.id]);
 
   for (const box of [
     { name: "S", lengthCm: "20", widthCm: "15", heightCm: "10" },
