@@ -97,9 +97,6 @@ export const he = {
   ops: {
     title: "לוח בקרה",
     subtitle: "ספירות הזמנות לפי סטטוס",
-    scans: "זמני סריקה",
-    median: "חציון",
-    p95: "אחוזון 95",
   },
   filters: {
     search: "חיפוש",
