@@ -1,12 +1,13 @@
 import { connection } from "next/server";
 import { NextResponse } from "next/server";
 import { startPack } from "@/domain/pack";
+import { SCREEN_ROLES } from "@/domain/access";
 import { withUser } from "@/lib/api-auth";
 import { parseBody, packStartSchema } from "@/lib/validators";
 
 export async function POST(req: Request) {
   await connection();
-  const auth = await withUser(req, ["packer", "ops", "picker"]);
+  const auth = await withUser(req, [...SCREEN_ROLES.pack]);
   if (auth instanceof NextResponse) return auth;
   try {
     const body = parseBody(packStartSchema, await req.json());

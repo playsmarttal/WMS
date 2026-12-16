@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, type ReactNode } from "react";
+import { SessionProvider } from "@/components/session-context";
 import { FeedbackProvider, useFeedback } from "@/components/ui-feedback";
 import { prefetchCatalog } from "@/lib/catalog-cache";
 import { bindScanOutboxFlush } from "@/lib/scan-outbox";
@@ -28,7 +29,9 @@ function LocalPersistenceBootstrap({ children }: { children: ReactNode }) {
 export function Providers({ children }: { children: ReactNode }) {
   return (
     <FeedbackProvider>
-      <LocalPersistenceBootstrap>{children}</LocalPersistenceBootstrap>
+      <SessionProvider>
+        <LocalPersistenceBootstrap>{children}</LocalPersistenceBootstrap>
+      </SessionProvider>
     </FeedbackProvider>
   );
 }

@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   baskets,
@@ -38,6 +38,30 @@ async function defaultStationId() {
 
 async function actorId(userId?: string) {
   return userId ?? (await defaultPackerId());
+}
+
+export async function listPackQueue() {
+  const db = getDb();
+  return db
+    .select({
+      id: orders.id,
+      externalId: orders.externalId,
+      type: orders.type,
+      recipientName: orders.recipientName,
+      shipCity: orders.shipCity,
+      notes: orders.notes,
+      basketBarcode: baskets.barcode,
+    })
+    .from(orders)
+    .innerJoin(pickTasks, eq(pickTasks.orderId, orders.id))
+    .innerJoin(baskets, eq(pickTasks.basketId, baskets.id))
+    .where(
+      and(eq(orders.status, "waiting_for_packing"), eq(pickTasks.status, "completed")),
+    )
+    .orderBy(
+      sql`case when ${orders.type} = 'same_day' then 0 else 1 end`,
+      asc(orders.createdAt),
+    );
 }
 
 export async function startPack(basketBarcode: string, userId?: string) {

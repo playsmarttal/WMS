@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ScreenGate } from "@/components/screen-gate";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
+import { humanError } from "@/lib/human-error";
 
 type Event = {
   id: string;
@@ -52,6 +54,14 @@ function actionTone(action: string) {
 }
 
 export default function AuditPage() {
+  return (
+    <ScreenGate screen="audit">
+      <AuditTable />
+    </ScreenGate>
+  );
+}
+
+function AuditTable() {
   const [events, setEvents] = useState<Event[]>([]);
   const [options, setOptions] = useState<Options>({
     actions: [],
@@ -90,7 +100,7 @@ export default function AuditPage() {
         setError(null);
       })
       .catch((e: Error) => {
-        if (!stop) setError(e.message);
+        if (!stop) setError(humanError(e.message));
       })
       .finally(() => {
         if (!stop) setLoading(false);

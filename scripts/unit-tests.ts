@@ -10,6 +10,8 @@ import {
   sessionSwitchSchema,
 } from "../src/lib/validators";
 import { percentile, winningClaimIds, type Claim } from "../src/domain/claim";
+import { canAccess } from "../src/domain/access";
+import { humanError } from "../src/lib/human-error";
 import { requireRole, type SessionUser } from "../src/domain/session";
 import {
   CATALOG_TTL_MS,
@@ -108,7 +110,36 @@ test("requireRole rejects missing role", () => {
     email: "x@y.z",
     roles: ["sales"],
   };
-  assert.throws(() => requireRole(user, ["picker"]));
+  assert.throws(
+    () => requireRole(user, ["ops", "picker", "packer"]),
+    (err: unknown) => {
+      assert.ok(err instanceof Error);
+      assert.equal(err.message.includes("Role required"), false);
+      assert.match(err.message, /מכירות/);
+      assert.match(err.message, /ליקוט/);
+      return true;
+    },
+  );
+});
+
+test("warehouse roles stay off the price list", () => {
+  const roles = ["picker", "packer"];
+  assert.equal(canAccess(roles, "orders"), false);
+  assert.equal(canAccess(roles, "stock"), false);
+  assert.equal(canAccess(roles, "ops"), false);
+  assert.equal(canAccess(roles, "audit"), false);
+  assert.equal(canAccess(roles, "pick"), true);
+  assert.equal(canAccess(roles, "pack"), true);
+  assert.equal(canAccess(roles, "handover"), true);
+  assert.equal(canAccess(["sales"], "orders"), true);
+  assert.equal(canAccess(["sales"], "pick"), false);
+  assert.equal(canAccess(["admin"], "orders"), true);
+});
+
+test("legacy role errors become Hebrew", () => {
+  const text = humanError("Role required: ops|picker|packer (user has sales)");
+  assert.equal(text.includes("Role required"), false);
+  assert.match(text, /מכירות/);
 });
 
 test("isCatalogStale respects TTL", () => {

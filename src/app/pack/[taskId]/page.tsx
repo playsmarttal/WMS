@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { ScreenGate } from "@/components/screen-gate";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { PackTaskClient } from "./pack-task-client";
 
@@ -18,7 +19,9 @@ export default async function PackTaskPage({
         </main>
       }
     >
-      <PackTaskClient taskId={taskId} />
+      <ScreenGate screen="pack">
+        <PackTaskClient taskId={taskId} />
+      </ScreenGate>
     </Suspense>
   );
 }

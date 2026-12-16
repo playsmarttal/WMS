@@ -1,18 +1,33 @@
+"use client";
+
 import { FloorLink } from "@/components/floor-button";
 import type { IconName } from "@/components/icons";
+import { useSession } from "@/components/session-context";
+import { WaitingNotice } from "@/components/waiting-notice";
+import { canAccess, type Screen } from "@/domain/access";
 import { he } from "@/i18n/he";
 
-const links: Array<{ href: string; label: string; en: string; icon: IconName }> = [
-  { href: "/pick", label: he.nav.pick, en: "Pick queue", icon: "pick" },
-  { href: "/pack", label: he.nav.pack, en: "Pack station", icon: "pack" },
-  { href: "/handover", label: he.nav.handover, en: "Carrier handover", icon: "handover" },
-  { href: "/orders", label: he.nav.orders, en: "Simulated order entry", icon: "orders" },
-  { href: "/stock", label: he.nav.stock, en: "Stock / ledger", icon: "stock" },
-  { href: "/ops", label: he.nav.ops, en: "Ops dashboard", icon: "ops" },
-  { href: "/audit", label: he.nav.audit, en: "Audit trail", icon: "audit" },
+const links: Array<{
+  href: string;
+  screen: Screen;
+  label: string;
+  en: string;
+  icon: IconName;
+}> = [
+  { href: "/pick", screen: "pick", label: he.nav.pick, en: "Pick queue", icon: "pick" },
+  { href: "/pack", screen: "pack", label: he.nav.pack, en: "Pack station", icon: "pack" },
+  { href: "/handover", screen: "handover", label: he.nav.handover, en: "Carrier handover", icon: "handover" },
+  { href: "/orders", screen: "orders", label: he.nav.orders, en: "Coupon and price list", icon: "orders" },
+  { href: "/stock", screen: "stock", label: he.nav.stock, en: "Stock / ledger", icon: "stock" },
+  { href: "/ops", screen: "ops", label: he.nav.ops, en: "Ops dashboard", icon: "ops" },
+  { href: "/audit", screen: "audit", label: he.nav.audit, en: "Audit trail", icon: "audit" },
 ];
 
 export default function HomePage() {
+  const { user, ready } = useSession();
+  const roles = user?.roles ?? [];
+  const visible = links.filter((link) => canAccess(roles, link.screen));
+
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-8 px-6 py-10">
       <header className="space-y-2">
@@ -25,22 +40,26 @@ export default function HomePage() {
         </p>
       </header>
 
-      <nav className="grid gap-4 sm:grid-cols-2">
-        {links.map((link) => (
-          <FloorLink
-            key={link.href}
-            href={link.href}
-            icon={link.icon}
-            iconSize={56}
-            className="min-h-32 w-full"
-          >
-            <span className="block text-right">
-              <span className="block">{link.label}</span>
-              <span className="block text-base font-medium opacity-80">{link.en}</span>
-            </span>
-          </FloorLink>
-        ))}
-      </nav>
+      {!ready && <WaitingNotice />}
+
+      {ready && (
+        <nav className="grid gap-4 sm:grid-cols-2">
+          {visible.map((link) => (
+            <FloorLink
+              key={link.href}
+              href={link.href}
+              icon={link.icon}
+              iconSize={56}
+              className="min-h-32 w-full"
+            >
+              <span className="block text-right">
+                <span className="block">{link.label}</span>
+                <span className="block text-base font-medium opacity-80">{link.en}</span>
+              </span>
+            </FloorLink>
+          ))}
+        </nav>
+      )}
     </main>
   );
 }

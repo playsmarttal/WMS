@@ -2,10 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { FloorButton } from "@/components/floor-button";
+import { DataTable, RowButton } from "@/components/data-table";
+import { ScreenGate } from "@/components/screen-gate";
 import { useFeedback } from "@/components/ui-feedback";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
+import { humanError } from "@/lib/human-error";
 import { getLastBasketBarcode, setLastBasketBarcode } from "@/lib/prefs";
 
 type QueueOrder = {
@@ -19,22 +21,30 @@ type QueueOrder = {
 };
 
 export default function PickPage() {
+  return (
+    <ScreenGate screen="pick">
+      <PickQueue />
+    </ScreenGate>
+  );
+}
+
+function PickQueue() {
   const router = useRouter();
   const { prompt, toast } = useFeedback();
   const [orders, setOrders] = useState<QueueOrder[]>([]);
-  const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [startingId, setStartingId] = useState<string | null>(null);
+  const [q, setQ] = useState("");
 
   function load() {
     setLoading(true);
     fetch("/api/pick/queue")
       .then(async (res) => {
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? "Failed to load queue");
+        if (!res.ok) throw new Error(data.error ?? he.common.error);
         setOrders(data.orders);
       })
-      .catch((err: Error) => setError(err.message))
+      .catch((err: Error) => toast(humanError(err.message), "error"))
       .finally(() => setLoading(false));
   }
 
@@ -46,14 +56,13 @@ export default function PickPage() {
     const basketBarcode = await prompt({
       title: "סריקת סלסלה",
       body: "סרוק או הזן את ברקוד הסלסלה להתחלת ליקוט.",
-      label: "ברקוד סלסלה",
+      label: he.pick.basket,
       defaultValue: getLastBasketBarcode(),
-      confirmLabel: "התחל",
+      confirmLabel: he.pick.start,
     });
     if (!basketBarcode) return;
     setLastBasketBarcode(basketBarcode);
     setStartingId(orderId);
-    setError(null);
     try {
       const res = await fetch("/api/pick/start", {
         method: "POST",
@@ -61,68 +70,74 @@ export default function PickPage() {
         body: JSON.stringify({ orderId, basketBarcode }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Start failed");
-      toast("ליקוט התחיל", "success");
+      if (!res.ok) throw new Error(data.error ?? he.common.error);
+      toast(he.pick.done, "success");
       router.push(`/pick/${data.task.id}`);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Start failed";
-      setError(message);
-      toast(message, "error");
+      toast(humanError(err instanceof Error ? err.message : he.common.error), "error");
       setStartingId(null);
     }
   }
 
+  const query = q.trim();
+  const rows = orders.filter((order) => {
+    if (!query) return true;
+    const haystack = `${order.externalId} ${order.recipientName} ${order.shipCity} ${order.notes ?? ""}`;
+    return haystack.includes(query);
+  });
+
   return (
-    <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-10">
-      <h1 className="text-2xl font-semibold">תור ליקוט</h1>
-      <p className="mt-2 text-zinc-600">
-        הזמנות ממתינות לליקוט. אותו-יום מופיע בראש התור.
-      </p>
+    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
+      <h1 className="text-2xl font-semibold">{he.pick.title}</h1>
+      <p className="mt-2 text-zinc-600">{he.pick.subtitle}</p>
+
+      <label className="mt-5 block text-sm font-medium text-zinc-700">
+        {he.pick.search}
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          className="mt-1 min-h-14 w-full max-w-md rounded-xl border-2 border-zinc-300 px-3 text-lg"
+        />
+      </label>
 
       {loading && <WaitingNotice />}
       {startingId && <WaitingNotice />}
-      {error && (
-        <p className="mt-6 rounded-lg border border-red-200 bg-red-50 p-3 text-red-700">
-          {error}
-        </p>
-      )}
 
-      <ul className="mt-6 space-y-3">
-        {orders.map((order) => (
-          <li
-            key={order.id}
-            className="rounded-xl border border-zinc-200 bg-white p-4 text-right shadow-sm"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="text-xl font-medium">{order.externalId}</div>
-                <div className="text-base text-zinc-600">
-                  {order.recipientName} · {order.shipCity}
-                </div>
-                {order.notes && (
-                  <div className="mt-1 text-base text-amber-700">{order.notes}</div>
-                )}
-              </div>
-              {order.type === "same_day" && (
-                <span className="rounded-full bg-orange-100 px-3 py-1 text-sm font-medium text-orange-800">
-                  אותו יום
-                </span>
-              )}
-            </div>
-            <FloorButton
-              icon="pick"
-              disabled={startingId === order.id}
-              onClick={() => void startOrder(order.id)}
-              className="mt-4 w-full"
-            >
-              {startingId === order.id ? he.common.waiting : he.pick.start}
-            </FloorButton>
-          </li>
-        ))}
-      </ul>
-
-      {!loading && !error && orders.length === 0 && (
-        <p className="mt-6 text-zinc-500">אין הזמנות ממתינות.</p>
+      {!loading && (
+        <DataTable
+          rows={rows}
+          empty={he.pick.empty}
+          columns={[
+            { header: he.pick.order, cell: (order) => order.externalId, className: "font-semibold" },
+            { header: he.pick.customer, cell: (order) => order.recipientName },
+            { header: he.pick.city, cell: (order) => order.shipCity },
+            {
+              header: he.pick.kind,
+              cell: (order) =>
+                order.type === "same_day" ? (
+                  <span className="rounded-full bg-orange-100 px-3 py-1 text-sm font-bold text-orange-900">
+                    {he.pick.sameDay}
+                  </span>
+                ) : (
+                  he.pick.standard
+                ),
+            },
+            { header: he.pick.notes, cell: (order) => order.notes || "—" },
+            {
+              header: he.pick.start,
+              cell: (order) => (
+                <RowButton
+                  icon="pick"
+                  tone="orange"
+                  disabled={startingId === order.id}
+                  onClick={() => void startOrder(order.id)}
+                >
+                  {startingId === order.id ? he.common.waitingTitle : he.pick.start}
+                </RowButton>
+              ),
+            },
+          ]}
+        />
       )}
     </main>
   );

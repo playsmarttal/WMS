@@ -3,9 +3,13 @@ import { connection } from "next/server";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { orders } from "@/db/schema";
+import { SCREEN_ROLES } from "@/domain/access";
+import { withUser } from "@/lib/api-auth";
 
-export async function GET() {
+export async function GET(req: Request) {
   await connection();
+  const auth = await withUser(req, [...SCREEN_ROLES.pick]);
+  if (auth instanceof NextResponse) return auth;
   try {
     const db = getDb();
     const rows = await db

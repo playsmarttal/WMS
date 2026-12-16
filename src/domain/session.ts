@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { getDb } from "@/db";
 import { roles, userRoles, users } from "@/db/schema";
+import { deniedText } from "@/domain/access";
 import { allowHeaderAuth } from "@/lib/security";
 
 export type SessionUser = {
@@ -75,9 +76,9 @@ export async function userFromRequest(req: Request): Promise<SessionUser> {
 export function requireRole(user: SessionUser, allowed: string[]) {
   if (user.roles.includes("admin")) return;
   if (user.roles.some((r) => allowed.includes(r))) return;
-  throw new Error(
-    `Role required: ${allowed.join("|")} (user has ${user.roles.join(",") || "none"})`,
-  );
+  const error = new Error(deniedText(allowed, user.roles));
+  error.name = "RoleDeniedError";
+  throw error;
 }
 
 export { COOKIE as SESSION_COOKIE };

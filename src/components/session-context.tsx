@@ -1,0 +1,90 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
+import { he } from "@/i18n/he";
+import { humanError } from "@/lib/human-error";
+import { useFeedback } from "./ui-feedback";
+
+export type SessionUser = {
+  id: string;
+  name: string;
+  email: string;
+  roles: string[];
+};
+
+type SessionApi = {
+  user: SessionUser | null;
+  users: SessionUser[];
+  ready: boolean;
+  switchTo: (email: string) => Promise<void>;
+};
+
+const SessionContext = createContext<SessionApi | null>(null);
+
+export function useSession() {
+  const ctx = useContext(SessionContext);
+  if (!ctx) throw new Error("useSession must be used within SessionProvider");
+  return ctx;
+}
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const { toast } = useFeedback();
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [users, setUsers] = useState<SessionUser[]>([]);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    let stop = false;
+    fetch("/api/session")
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error ?? he.common.error);
+        if (stop) return;
+        setUser(data.user ?? null);
+        setUsers(data.users ?? []);
+      })
+      .catch((err: Error) => {
+        if (!stop) toast(humanError(err.message), "error");
+      })
+      .finally(() => {
+        if (!stop) setReady(true);
+      });
+    return () => {
+      stop = true;
+    };
+  }, [toast]);
+
+  const switchTo = useCallback(
+    async (email: string) => {
+      const res = await fetch("/api/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast(humanError(data.error ?? he.common.error), "error");
+        return;
+      }
+      setUser(data.user);
+      toast(`${he.access.switched} ${data.user.name}`, "success");
+      router.refresh();
+    },
+    [router, toast],
+  );
+
+  return (
+    <SessionContext.Provider value={{ user, users, ready, switchTo }}>
+      {children}
+    </SessionContext.Provider>
+  );
+}

@@ -2,77 +2,133 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { DataTable, RowButton } from "@/components/data-table";
 import { FloorButton } from "@/components/floor-button";
+import { ScreenGate } from "@/components/screen-gate";
+import { useFeedback } from "@/components/ui-feedback";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
+import { humanError } from "@/lib/human-error";
 import { getLastBasketBarcode, setLastBasketBarcode } from "@/lib/prefs";
 
+type PackRow = {
+  id: string;
+  externalId: string;
+  type: "standard" | "same_day";
+  recipientName: string;
+  shipCity: string;
+  notes: string | null;
+  basketBarcode: string;
+};
+
 export default function PackPage() {
+  return (
+    <ScreenGate screen="pack">
+      <PackStation />
+    </ScreenGate>
+  );
+}
+
+function PackStation() {
   const router = useRouter();
+  const { toast } = useFeedback();
+  const [rows, setRows] = useState<PackRow[]>([]);
   const [basketBarcode, setBasketBarcode] = useState(getLastBasketBarcode);
-  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     setBasketBarcode(getLastBasketBarcode());
-  }, []);
+    fetch("/api/pack/queue")
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error ?? he.common.error);
+        setRows(data.orders);
+      })
+      .catch((err: Error) => toast(humanError(err.message), "error"))
+      .finally(() => setLoading(false));
+  }, [toast]);
 
-  async function start() {
+  async function start(barcode: string) {
+    const code = barcode.trim();
+    if (!code) return;
     setBusy(true);
-    setError(null);
     try {
-      setLastBasketBarcode(basketBarcode);
+      setLastBasketBarcode(code);
       const res = await fetch("/api/pack/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ basketBarcode }),
+        body: JSON.stringify({ basketBarcode: code }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Start failed");
+      if (!res.ok) throw new Error(data.error ?? he.common.error);
+      toast(he.pack.load, "success");
       router.push(`/pack/${data.task.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Start failed");
+      toast(humanError(err instanceof Error ? err.message : he.common.error), "error");
       setBusy(false);
     }
   }
 
   return (
-    <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-10">
-      <h1 className="text-2xl font-semibold">עמדת אריזה</h1>
-      <p className="mt-2 text-zinc-600">
-        סרוק סלסלה שהושלם ליקוטה כדי לפתוח אימות ואריזה.
-      </p>
-
-      {error && (
-        <p className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-red-700">
-          {error}
-        </p>
-      )}
+    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
+      <h1 className="text-2xl font-semibold">{he.pack.title}</h1>
+      <p className="mt-2 text-zinc-600">{he.pack.subtitle}</p>
 
       <form
-        className="mt-8 space-y-3"
+        className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-end"
         onSubmit={(e) => {
           e.preventDefault();
-          void start();
+          void start(basketBarcode);
         }}
       >
-        <label className="block text-sm text-zinc-600">ברקוד סלסלה</label>
-        <input
-          value={basketBarcode}
-          onChange={(e) => setBasketBarcode(e.target.value)}
-          className="floor-input w-full"
-          autoFocus
-        />
-        {busy && <WaitingNotice />}
+        <label className="block flex-1 text-sm font-medium text-zinc-700">
+          {he.pack.basket}
+          <input
+            value={basketBarcode}
+            onChange={(e) => setBasketBarcode(e.target.value)}
+            className="floor-input mt-1 w-full"
+            autoFocus
+          />
+        </label>
         <FloorButton
           type="submit"
           icon="pack"
+          tone="violet"
           disabled={busy || !basketBarcode.trim()}
-          className="w-full"
         >
-          {busy ? he.common.waiting : he.pack.load}
+          {busy ? he.common.waitingTitle : he.pack.load}
         </FloorButton>
       </form>
+
+      {(loading || busy) && <WaitingNotice />}
+
+      <h2 className="mt-8 text-xl font-semibold">{he.pack.queue}</h2>
+      {!loading && (
+        <DataTable
+          rows={rows}
+          empty={he.pack.empty}
+          columns={[
+            { header: he.pack.order, cell: (row) => row.externalId, className: "font-semibold" },
+            { header: he.pack.basket, cell: (row) => row.basketBarcode, className: "font-mono" },
+            { header: he.pack.customer, cell: (row) => row.recipientName },
+            { header: he.pack.city, cell: (row) => row.shipCity },
+            {
+              header: he.pack.open,
+              cell: (row) => (
+                <RowButton
+                  icon="pack"
+                  tone="violet"
+                  disabled={busy}
+                  onClick={() => void start(row.basketBarcode)}
+                >
+                  {he.pack.open}
+                </RowButton>
+              ),
+            },
+          ]}
+        />
+      )}
     </main>
   );
 }

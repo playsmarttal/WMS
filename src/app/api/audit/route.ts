@@ -1,11 +1,12 @@
 import { connection } from "next/server";
 import { NextResponse } from "next/server";
+import { SCREEN_ROLES } from "@/domain/access";
 import { auditFilterOptions, listAudit } from "@/domain/audit";
 import { withUser } from "@/lib/api-auth";
 
 export async function GET(req: Request) {
   await connection();
-  const auth = await withUser(req, ["ops", "picker", "packer", "marketing", "sales"]);
+  const auth = await withUser(req, [...SCREEN_ROLES.audit]);
   if (auth instanceof NextResponse) return auth;
   try {
     const url = new URL(req.url);

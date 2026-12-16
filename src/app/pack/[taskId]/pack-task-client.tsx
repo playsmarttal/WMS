@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { FloorAnchor, FloorButton, FloorLink } from "@/components/floor-button";
 import { useFeedback } from "@/components/ui-feedback";
 import { he } from "@/i18n/he";
+import { humanError } from "@/lib/human-error";
 import { newScanId } from "@/lib/scan-id";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { enqueueScan, isNetworkError } from "@/lib/scan-outbox";
@@ -52,7 +53,7 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
   }, [taskId]);
 
   useEffect(() => {
-    load().catch((err: Error) => setError(err.message));
+    load().catch((err: Error) => setError(humanError(err.message)));
   }, [load]);
 
   async function scan() {
@@ -85,7 +86,7 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
         setBarcode("");
         toast("אין רשת · הסריקה נשמרה לסנכרון", "info");
       } else {
-        const message = err instanceof Error ? err.message : "Scan failed";
+        const message = humanError(err instanceof Error ? err.message : "Scan failed");
         setError(message);
         toast(message, "error");
       }
@@ -111,7 +112,7 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
         window.open(data.task.parcel.labelUrl, "_blank");
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Complete failed";
+      const message = humanError(err instanceof Error ? err.message : "Complete failed");
       setError(message);
       toast(message, "error");
     } finally {
@@ -140,7 +141,7 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
       setTask(data.task);
       toast("חריגה נרשמה", "info");
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Exception failed";
+      const message = humanError(err instanceof Error ? err.message : "Exception failed");
       setError(message);
       toast(message, "error");
     } finally {

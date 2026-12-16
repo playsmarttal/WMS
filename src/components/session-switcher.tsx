@@ -1,8 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
-
-type User = { id: string; name: string; email: string; roles: string[] };
+import { useSession } from "@/components/session-context";
 
 const USER_ORDER = [
   "tal@playsmart.local",
@@ -19,28 +17,7 @@ function userOrder(email: string) {
 }
 
 export function SessionSwitcher() {
-  const [user, setUser] = useState<User | null>(null);
-  const [users, setUsers] = useState<User[]>([]);
-
-  useEffect(() => {
-    fetch("/api/session")
-      .then((r) => r.json())
-      .then((d) => {
-        setUser(d.user ?? null);
-        setUsers(d.users ?? []);
-      })
-      .catch(() => undefined);
-  }, []);
-
-  async function switchTo(email: string) {
-    const res = await fetch("/api/session", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email }),
-    });
-    const data = await res.json();
-    if (res.ok) setUser(data.user);
-  }
+  const { user, users, switchTo } = useSession();
 
   if (!users.length) return null;
 

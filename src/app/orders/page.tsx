@@ -2,11 +2,22 @@
 
 import { useEffect, useState } from "react";
 import { FloorButton } from "@/components/floor-button";
+import { ScreenGate } from "@/components/screen-gate";
+import { useFeedback } from "@/components/ui-feedback";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
+import { humanError } from "@/lib/human-error";
 import { getCatalog, type CatalogProduct } from "@/lib/catalog-cache";
 
 export default function OrdersPage() {
+  return (
+    <ScreenGate screen="orders">
+      <OrderForm />
+    </ScreenGate>
+  );
+}
+
+function OrderForm() {
   const [products, setProducts] = useState<CatalogProduct[]>([]);
   const [productId, setProductId] = useState("");
   const [qty, setQty] = useState(1);
@@ -22,7 +33,7 @@ export default function OrdersPage() {
   const [giftProductId, setGiftProductId] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { toast } = useFeedback();
 
   useEffect(() => {
     getCatalog()
@@ -30,12 +41,11 @@ export default function OrdersPage() {
         setProducts(items);
         if (items[0]) setProductId(items[0].id);
       })
-      .catch((e: Error) => setError(e.message));
+      .catch((e: Error) => toast(humanError(e.message), "error"));
   }, []);
 
   async function submit() {
     setBusy(true);
-    setError(null);
     setResult(null);
     try {
       const lines: Array<{ productId: string; quantity: number; type?: "purchased" | "gift" }> = [
@@ -62,7 +72,8 @@ export default function OrdersPage() {
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Create failed");
+      if (!res.ok) throw new Error(data.error ?? he.common.error);
+      toast(he.orders.created, "success");
       setResult(
         `${data.order.externalId} → ${data.allocation?.status ?? data.order.status}` +
           (data.allocation?.shortages?.length
@@ -70,7 +81,7 @@ export default function OrdersPage() {
             : ""),
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed");
+      toast(humanError(err instanceof Error ? err.message : he.common.error), "error");
     } finally {
       setBusy(false);
     }
@@ -79,12 +90,8 @@ export default function OrdersPage() {
   return (
     <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-10">
       <h1 className="text-2xl font-semibold">{he.orders.title}</h1>
+      <p className="mt-1 text-zinc-600">{he.orders.subtitle}</p>
 
-      {error && (
-        <p className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-red-700">
-          {error}
-        </p>
-      )}
       {result && (
         <p className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-800">
           {result}

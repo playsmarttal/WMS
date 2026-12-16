@@ -1,9 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { DataTable, RowButton } from "@/components/data-table";
 import { FloorButton } from "@/components/floor-button";
+import { ScreenGate } from "@/components/screen-gate";
+import { useFeedback } from "@/components/ui-feedback";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
+import { humanError } from "@/lib/human-error";
 
 type Parcel = {
   id: string;
@@ -15,111 +19,126 @@ type Parcel = {
 };
 
 export default function HandoverPage() {
+  return (
+    <ScreenGate screen="handover">
+      <HandoverDesk />
+    </ScreenGate>
+  );
+}
+
+function HandoverDesk() {
+  const { toast } = useFeedback();
   const [parcels, setParcels] = useState<Parcel[]>([]);
   const [tracking, setTracking] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(() => {
     fetch("/api/handover/list")
-      .then(async (r) => {
-        const d = await r.json();
-        if (!r.ok) throw new Error(d.error ?? "Failed");
-        setParcels(d.parcels);
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error ?? he.common.error);
+        setParcels(data.parcels);
       })
-      .catch((e: Error) => setError(e.message))
+      .catch((err: Error) => toast(humanError(err.message), "error"))
       .finally(() => setLoading(false));
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  async function scan() {
-    if (!tracking.trim()) return;
+  async function scan(code: string) {
+    const value = code.trim();
+    if (!value) return;
     setBusy(true);
-    setError(null);
     try {
       const res = await fetch("/api/handover/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tracking }),
+        body: JSON.stringify({ tracking: value }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Handover failed");
+      if (!res.ok) throw new Error(data.error ?? he.common.error);
+      toast(he.handover.handed, "success");
       setTracking("");
       load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed");
+      toast(humanError(err instanceof Error ? err.message : he.common.error), "error");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-10">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">{he.handover.title}</h1>
-          <p className="mt-1 text-zinc-600">{he.handover.subtitle}</p>
-        </div>
-      </div>
-
-      {error && (
-        <p className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-red-700">
-          {error}
-        </p>
-      )}
+    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
+      <h1 className="text-2xl font-semibold">{he.handover.title}</h1>
+      <p className="mt-1 text-zinc-600">{he.handover.subtitle}</p>
 
       <form
-        className="mt-6 space-y-3"
+        className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-end"
         onSubmit={(e) => {
           e.preventDefault();
-          void scan();
+          void scan(tracking);
         }}
       >
-        <input
-          value={tracking}
-          onChange={(e) => setTracking(e.target.value)}
-          placeholder="PS-SIM-…"
-          className="floor-input w-full font-mono"
-          autoFocus
-        />
-        <FloorButton type="submit" icon="handover" disabled={busy} className="w-full">
-          {busy ? he.common.waiting : he.handover.scan}
+        <label className="block flex-1 text-sm font-medium text-zinc-700">
+          {he.handover.tracking}
+          <input
+            value={tracking}
+            onChange={(e) => setTracking(e.target.value)}
+            placeholder="PS-SIM-…"
+            className="floor-input mt-1 w-full font-mono"
+            autoFocus
+          />
+        </label>
+        <FloorButton type="submit" icon="handover" disabled={busy}>
+          {busy ? he.common.waitingTitle : he.handover.scan}
         </FloorButton>
       </form>
 
-      {loading && <WaitingNotice />}
-      {busy && <WaitingNotice />}
+      {(loading || busy) && <WaitingNotice />}
 
-      <ul className="mt-6 space-y-3">
-        {!loading && parcels.length === 0 && (
-          <li className="text-zinc-500">{he.handover.empty}</li>
-        )}
-        {parcels.map((p) => (
-          <li
-            key={p.id}
-            className="rounded-xl border border-zinc-200 bg-white p-4 text-right shadow-sm"
-          >
-            <div className="font-mono text-lg">{p.tracking}</div>
-            <div className="text-sm text-zinc-600">
-              {p.externalId} · {p.recipientName} · {p.shipCity}
-            </div>
-            {p.labelUrl && (
-              <a
-                href={p.labelUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-1 inline-block text-sm underline"
-              >
-                תווית
-              </a>
-            )}
-          </li>
-        ))}
-      </ul>
+      {!loading && (
+        <DataTable
+          rows={parcels}
+          empty={he.handover.empty}
+          columns={[
+            {
+              header: he.handover.tracking,
+              cell: (parcel) => parcel.tracking ?? "—",
+              className: "font-mono font-semibold",
+            },
+            { header: he.handover.order, cell: (parcel) => parcel.externalId },
+            { header: he.handover.recipient, cell: (parcel) => parcel.recipientName },
+            { header: he.handover.city, cell: (parcel) => parcel.shipCity },
+            {
+              header: he.handover.label,
+              cell: (parcel) =>
+                parcel.labelUrl ? (
+                  <a href={parcel.labelUrl} target="_blank" rel="noreferrer" className="font-semibold underline">
+                    {he.handover.label}
+                  </a>
+                ) : (
+                  "—"
+                ),
+            },
+            {
+              header: he.handover.hand,
+              cell: (parcel) => (
+                <RowButton
+                  icon="handover"
+                  tone="green"
+                  disabled={busy || !parcel.tracking}
+                  onClick={() => void scan(parcel.tracking ?? "")}
+                >
+                  {he.handover.hand}
+                </RowButton>
+              ),
+            },
+          ]}
+        />
+      )}
     </main>
   );
 }

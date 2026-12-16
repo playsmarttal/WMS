@@ -1,17 +1,22 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ScreenGate } from "@/components/screen-gate";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
+import { humanError } from "@/lib/human-error";
 
 const LABELS = he.status;
 
-function visibleError(message: string) {
-  if (message.includes("Failed query")) return he.common.error;
-  return message;
+export default function OpsPage() {
+  return (
+    <ScreenGate screen="ops">
+      <OpsDashboard />
+    </ScreenGate>
+  );
 }
 
-export default function OpsPage() {
+function OpsDashboard() {
   const [counts, setCounts] = useState<Record<string, number> | null>(null);
   const [scans, setScans] = useState<{
     count: number;
@@ -36,7 +41,7 @@ export default function OpsPage() {
         const scanBody = await scanRes.json().catch(() => ({}));
         if (stop) return;
         if (!countsRes.ok) {
-          setError(visibleError(countsBody.error ?? he.common.error));
+          setError(humanError(countsBody.error ?? he.common.error));
         } else {
           setCounts(countsBody.counts ?? {});
           setError(null);
@@ -44,11 +49,11 @@ export default function OpsPage() {
         if (scanRes.ok) {
           setScans(scanBody);
         } else if (countsRes.ok) {
-          setError(visibleError(scanBody.error ?? he.common.error));
+          setError(humanError(scanBody.error ?? he.common.error));
         }
       } catch (err) {
         if (!stop) {
-          setError(visibleError(err instanceof Error ? err.message : he.common.error));
+          setError(humanError(err instanceof Error ? err.message : he.common.error));
         }
       } finally {
         window.clearTimeout(slow);

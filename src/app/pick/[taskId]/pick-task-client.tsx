@@ -6,6 +6,7 @@ import { FloorButton, FloorLink } from "@/components/floor-button";
 import { useFeedback } from "@/components/ui-feedback";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
+import { humanError } from "@/lib/human-error";
 import { newScanId } from "@/lib/scan-id";
 import { enqueueScan, isNetworkError } from "@/lib/scan-outbox";
 
@@ -56,7 +57,7 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
   }, [taskId]);
 
   useEffect(() => {
-    load().catch((err: Error) => setError(err.message));
+    load().catch((err: Error) => setError(humanError(err.message)));
   }, [load]);
 
   async function scan() {
@@ -88,7 +89,7 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
         setBarcode("");
         toast("אין רשת · הסריקה נשמרה לסנכרון", "info");
       } else {
-        const message = err instanceof Error ? err.message : "Scan failed";
+        const message = humanError(err instanceof Error ? err.message : "Scan failed");
         setError(message);
         toast(message, "error");
       }
@@ -117,7 +118,7 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
       if (next) setFoundQty(String(next.pickedQty));
       toast("סומן כחסר במדף", "info");
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Short failed";
+      const message = humanError(err instanceof Error ? err.message : "Short failed");
       setError(message);
       toast(message, "error");
     } finally {
@@ -145,7 +146,7 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
         router.push("/pack");
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Complete failed";
+      const message = humanError(err instanceof Error ? err.message : "Complete failed");
       setError(message);
       toast(message, "error");
       setBusy(false);
@@ -174,7 +175,7 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
       toast("הליקוט בוטל", "info");
       router.push("/pick");
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Cancel failed";
+      const message = humanError(err instanceof Error ? err.message : "Cancel failed");
       setError(message);
       toast(message, "error");
       setBusy(false);

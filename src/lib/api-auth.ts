@@ -18,6 +18,7 @@ export async function withUser(
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unauthorized";
     const status = message.includes("API token") ? 401 : 403;
-    return NextResponse.json({ error: message }, { status });
+    const code = error instanceof Error && error.name === "RoleDeniedError" ? "forbidden" : undefined;
+    return NextResponse.json({ error: message, code }, { status });
   }
 }

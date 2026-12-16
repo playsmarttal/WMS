@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { ScreenGate } from "@/components/screen-gate";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { PickTaskClient } from "./pick-task-client";
 
@@ -18,7 +19,9 @@ export default async function PickTaskPage({
         </main>
       }
     >
-      <PickTaskClient taskId={taskId} />
+      <ScreenGate screen="pick">
+        <PickTaskClient taskId={taskId} />
+      </ScreenGate>
     </Suspense>
   );
 }

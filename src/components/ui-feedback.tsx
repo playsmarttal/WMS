@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { FloorButton } from "@/components/floor-button";
+import { Icon } from "@/components/icons";
 
 type ToastTone = "info" | "success" | "error";
 
@@ -70,7 +71,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
     setToasts((prev) => [...prev, { id, message, tone }]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4000);
+    }, 5000);
   }, []);
 
   const confirm = useCallback((options: ConfirmOptions) => {
@@ -107,21 +108,34 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
       {children}
 
       <div
-        className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex flex-col items-center gap-2 px-4"
+        className="pointer-events-none fixed inset-x-0 top-24 z-[70] flex flex-col items-center gap-2 px-4"
         aria-live="polite"
       >
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`pointer-events-auto w-full max-w-md rounded-xl px-4 py-3 text-right text-sm shadow-lg ${
+            role="status"
+            className={`pointer-events-auto flex w-full max-w-xl items-center gap-3 rounded-2xl px-4 py-4 text-right text-lg font-bold shadow-lg ${
               t.tone === "error"
                 ? "bg-red-700 text-white"
                 : t.tone === "success"
                   ? "bg-emerald-700 text-white"
-                  : "bg-zinc-900 text-white"
+                  : "bg-slate-800 text-white"
             }`}
           >
-            {t.message}
+            <Icon
+              name={t.tone === "error" ? "alert" : t.tone === "success" ? "check" : "select"}
+              size={28}
+            />
+            <span className="min-w-0 flex-1">{t.message}</span>
+            <button
+              type="button"
+              className="rounded-lg px-2 text-2xl leading-none"
+              aria-label="סגור"
+              onClick={() => setToasts((prev) => prev.filter((item) => item.id !== t.id))}
+            >
+              ×
+            </button>
           </div>
         ))}
       </div>

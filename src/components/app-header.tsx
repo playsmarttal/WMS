@@ -12,7 +12,7 @@ export function AppHeader() {
 
   return (
     <header className="border-b border-zinc-200 bg-white px-4 py-3">
-      <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-3">
+      <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <FloorLink href="/" icon="home">
             {he.home}
