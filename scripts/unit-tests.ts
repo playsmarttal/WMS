@@ -18,6 +18,7 @@ import {
   isCatalogStale,
 } from "../src/lib/catalog-cache";
 import { isNetworkError } from "../src/lib/scan-outbox";
+import { formatWarehouseStamp } from "../src/lib/warehouse-time";
 
 let passed = 0;
 let failed = 0;
@@ -229,6 +230,35 @@ test("percentile uses nearest rank", () => {
   assert.equal(percentile(sample, 50), 20);
   assert.equal(percentile(sample, 95), 40);
   assert.equal(percentile([], 95), null);
+});
+
+test("audit stamp is Jerusalem DD/MM/YY and 24-hour HH:MM", () => {
+  // 16 Dec 2026 15:14:44 UTC is 17:14 in Asia/Jerusalem (UTC+2 in December).
+  const winter = formatWarehouseStamp("2026-12-16T15:14:44.000Z");
+  assert.equal(winter.date, "16/12/26");
+  assert.equal(winter.time, "17:14");
+
+  const afternoon = formatWarehouseStamp("2026-12-16T10:05:00.000Z");
+  assert.equal(afternoon.date, "16/12/26");
+  assert.equal(afternoon.time, "12:05");
+
+  const morning = formatWarehouseStamp("2026-12-16T06:07:59.000Z");
+  assert.equal(morning.time, "08:07");
+
+  const midnight = formatWarehouseStamp("2026-12-15T22:00:00.000Z");
+  assert.equal(midnight.date, "16/12/26");
+  assert.equal(midnight.time, "00:00");
+
+  // July is IDT (UTC+3), so the same clock time is three hours ahead of UTC.
+  const summer = formatWarehouseStamp("2026-07-16T14:14:00.000Z");
+  assert.equal(summer.date, "16/07/26");
+  assert.equal(summer.time, "17:14");
+
+  const nextYear = formatWarehouseStamp("2026-12-31T22:30:00.000Z");
+  assert.equal(nextYear.date, "01/01/27");
+  assert.equal(nextYear.time, "00:30");
+
+  assert.deepEqual(formatWarehouseStamp("not-a-date"), { date: "—", time: "—" });
 });
 
 test("isNetworkError detects fetch failures", () => {

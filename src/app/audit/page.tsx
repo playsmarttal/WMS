@@ -5,6 +5,7 @@ import { ScreenGate } from "@/components/screen-gate";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
 import { humanError } from "@/lib/human-error";
+import { formatWarehouseStamp } from "@/lib/warehouse-time";
 
 type Event = {
   id: string;
@@ -173,6 +174,7 @@ function AuditTable() {
           <table className="w-full min-w-[760px] border-collapse text-right text-base">
             <thead className="sticky top-0 bg-zinc-100 text-zinc-700">
               <tr>
+                <th className="px-4 py-3 font-semibold">{he.audit.date}</th>
                 <th className="px-4 py-3 font-semibold">{he.audit.time}</th>
                 <th className="px-4 py-3 font-semibold">{he.audit.user}</th>
                 <th className="px-4 py-3 font-semibold">{he.audit.action}</th>
@@ -181,23 +183,29 @@ function AuditTable() {
               </tr>
             </thead>
             <tbody>
-              {events.map((event) => (
-                <tr key={event.id} className="border-t border-zinc-100 odd:bg-white even:bg-zinc-50">
-                  <td className="whitespace-nowrap px-4 py-3 text-zinc-700">
-                    {new Date(event.createdAt).toLocaleString("he-IL")}
-                  </td>
-                  <td className="px-4 py-3 font-medium">{event.userName ?? "—"}</td>
-                  <td className="px-4 py-3">
-                    <span className={`inline-block rounded-full px-3 py-1 text-sm font-bold ${actionTone(event.action)}`}>
-                      {labelOf(actionLabels, event.action)}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">{labelOf(entityLabels, event.entityType)}</td>
-                  <td className="max-w-xs px-4 py-3 break-words text-zinc-700">
-                    {event.detail || "—"}
-                  </td>
-                </tr>
-              ))}
+              {events.map((event) => {
+                const stamp = formatWarehouseStamp(event.createdAt);
+                return (
+                  <tr key={event.id} className="border-t border-zinc-100 odd:bg-white even:bg-zinc-50">
+                    <td className="whitespace-nowrap px-4 py-3 text-zinc-700" dir="ltr">
+                      {stamp.date}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-zinc-700" dir="ltr">
+                      {stamp.time}
+                    </td>
+                    <td className="px-4 py-3 font-medium">{event.userName ?? "—"}</td>
+                    <td className="px-4 py-3">
+                      <span className={`inline-block rounded-full px-3 py-1 text-sm font-bold ${actionTone(event.action)}`}>
+                        {labelOf(actionLabels, event.action)}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">{labelOf(entityLabels, event.entityType)}</td>
+                    <td className="max-w-xs px-4 py-3 break-words text-zinc-700">
+                      {event.detail || "—"}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

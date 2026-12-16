@@ -105,7 +105,8 @@ export const he = {
   audit: {
     title: "יומן פעולות",
     subtitle: "טבלה לסינון לפי אדם, פעולה או טקסט",
-    time: "זמן",
+    date: "תאריך",
+    time: "שעה",
     user: "משתמש",
     action: "פעולה",
     entity: "ישות",
