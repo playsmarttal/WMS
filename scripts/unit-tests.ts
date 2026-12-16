@@ -19,6 +19,12 @@ import {
 } from "../src/lib/catalog-cache";
 import { isNetworkError } from "../src/lib/scan-outbox";
 import { formatWarehouseStamp } from "../src/lib/warehouse-time";
+import {
+  auditUserOptions,
+  parseCustomAuditParam,
+  timeMatchNeedle,
+} from "../src/domain/audit-filters";
+import { he } from "../src/i18n/he";
 
 let passed = 0;
 let failed = 0;
@@ -259,6 +265,40 @@ test("audit stamp is Jerusalem DD/MM/YY and 24-hour HH:MM", () => {
   assert.equal(nextYear.time, "00:30");
 
   assert.deepEqual(formatWarehouseStamp("not-a-date"), { date: "—", time: "—" });
+});
+
+test("audit user options keep people with no events", () => {
+  const people = auditUserOptions([
+    { id: "2", name: "רותם · מחסן" },
+    { id: "1", name: "טל · מנכ״ל" },
+    { id: "3", name: "בן · מפתח" },
+  ]);
+  assert.deepEqual(
+    people.map((person) => person.id),
+    ["3", "1", "2"],
+  );
+});
+
+test("parcel entity label is Hebrew", () => {
+  assert.equal(he.audit.entities.parcel, "חבילה");
+  assert.equal(he.audit.actions["handover.scan"], "מסירה לשליח");
+  assert.equal(he.audit.entities.pack_task_line, "שורת אריזה");
+});
+
+test("custom audit filter rejects predefined fields", () => {
+  assert.deepEqual(parseCustomAuditParam("detail:חסר"), {
+    field: "detail",
+    value: "חסר",
+  });
+  assert.deepEqual(parseCustomAuditParam("entityId:seed-audit-0"), {
+    field: "entityId",
+    value: "seed-audit-0",
+  });
+  assert.equal(parseCustomAuditParam("user:טל"), null);
+  assert.equal(parseCustomAuditParam("entity:parcel"), null);
+  assert.equal(parseCustomAuditParam("detail:"), null);
+  assert.equal(timeMatchNeedle("16.12.2026"), "2026-12-16");
+  assert.equal(timeMatchNeedle("2026-12-16"), "2026-12-16");
 });
 
 test("isNetworkError detects fetch failures", () => {

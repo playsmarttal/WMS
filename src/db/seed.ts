@@ -1,5 +1,5 @@
 import { config } from "dotenv";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { applyGuards } from "./guards";
 import { getDb } from "./index";
 import {
@@ -64,6 +64,49 @@ async function ensureUser(name: string, email: string, phone: string) {
   }
   const [row] = await db.insert(users).values({ name, email, phone }).returning();
   return row;
+}
+
+/** Drop a person who is not on the floor. Their rows move to the warehouse worker. */
+async function removeUser(email: string, replacementId: string) {
+  const db = getDb();
+  const existing = await db.select().from(users).where(eq(users.email, email)).limit(1);
+  const person = existing[0];
+  if (!person) return;
+  await db
+    .update(pickTasks)
+    .set({ pickerId: replacementId, updatedAt: new Date() })
+    .where(eq(pickTasks.pickerId, person.id));
+  await db
+    .update(packTasks)
+    .set({ packerId: replacementId, updatedAt: new Date() })
+    .where(eq(packTasks.packerId, person.id));
+  await db.execute(
+    sql`ALTER TABLE inventory_transactions DISABLE TRIGGER inventory_transactions_no_update`,
+  );
+  try {
+    await db
+      .update(inventoryTransactions)
+      .set({ userId: replacementId })
+      .where(eq(inventoryTransactions.userId, person.id));
+  } finally {
+    await db.execute(
+      sql`ALTER TABLE inventory_transactions ENABLE TRIGGER inventory_transactions_no_update`,
+    );
+  }
+  await db
+    .update(scanEvents)
+    .set({ userId: replacementId })
+    .where(eq(scanEvents.userId, person.id));
+  await db
+    .update(auditEvents)
+    .set({ userId: replacementId })
+    .where(eq(auditEvents.userId, person.id));
+  await db
+    .update(orderStatusHistory)
+    .set({ userId: replacementId })
+    .where(eq(orderStatusHistory.userId, person.id));
+  await db.delete(userRoles).where(eq(userRoles.userId, person.id));
+  await db.delete(users).where(eq(users.id, person.id));
 }
 
 async function setUserRoles(userId: string, roleIds: string[]) {
@@ -332,15 +375,14 @@ async function main() {
   const or = await ensureUser("אור · מכירות", "or@playsmart.local", "0500000002");
   const rotem = await ensureUser("רותם · מחסן", "rotem@playsmart.local", "0500000001");
   const ben = await ensureUser("בן · מפתח", "ben@playsmart.local", "0500000012");
-  const dana = await ensureUser("דנה · אריזה", "dana@playsmart.local", "0500000013");
 
   await setUserRoles(tal.id, [adminRole.id]);
   await setUserRoles(shelly.id, [marketingRole.id]);
   await setUserRoles(ofir.id, [opsRole.id]);
   await setUserRoles(or.id, [salesRole.id]);
   await setUserRoles(rotem.id, [pickerRole.id, packerRole.id]);
-  await setUserRoles(dana.id, [packerRole.id, pickerRole.id]);
   await setUserRoles(ben.id, [adminRole.id]);
+  await removeUser("dana@playsmart.local", rotem.id);
 
   for (const box of [
     { name: "S", lengthCm: "20", widthCm: "15", heightCm: "10" },
@@ -773,7 +815,7 @@ async function main() {
         .values({
           orderId: demo.order.id,
           basketId: basketRows[2].id,
-          pickerId: dana.id,
+          pickerId: rotem.id,
           status: "completed",
           startedAt: new Date(Date.now() - 3 * 60 * 60 * 1000),
           completedAt: new Date(Date.now() - 2 * 60 * 60 * 1000),
@@ -841,7 +883,7 @@ async function main() {
         .values({
           orderId: demo.order.id,
           basketId: basketRows[3].id,
-          packerId: dana.id,
+          packerId: rotem.id,
           stationId: packStation1.id,
           status: "in_progress",
           startedAt: new Date(Date.now() - 20 * 60 * 1000),
@@ -906,7 +948,7 @@ async function main() {
         .values({
           orderId: demo.order.id,
           basketId: basketRows[4].id,
-          packerId: dana.id,
+          packerId: rotem.id,
           stationId: packStation1.id,
           status: "completed",
           startedAt: new Date(Date.now() - 4 * 60 * 60 * 1000),
@@ -957,7 +999,7 @@ async function main() {
         .values({
           orderId: demo.order.id,
           basketId: basketRows[5].id,
-          pickerId: dana.id,
+          pickerId: rotem.id,
           status: "completed",
           startedAt: new Date(Date.now() - 8 * 60 * 60 * 1000),
           completedAt: new Date(Date.now() - 7 * 60 * 60 * 1000),
@@ -980,7 +1022,7 @@ async function main() {
         .values({
           orderId: demo.order.id,
           basketId: basketRows[5].id,
-          packerId: dana.id,
+          packerId: rotem.id,
           stationId: packStation1.id,
           status: "completed",
           startedAt: new Date(Date.now() - 6 * 60 * 60 * 1000),
@@ -1029,7 +1071,7 @@ async function main() {
         .values({
           orderId: demo.order.id,
           basketId: basketRows[0].id,
-          packerId: dana.id,
+          packerId: rotem.id,
           stationId: packStation1.id,
           status: "completed",
           startedAt: new Date(Date.now() - 26 * 60 * 60 * 1000),
@@ -1060,7 +1102,7 @@ async function main() {
         productId: demo.lines[0].productId,
         fromLocationId: locA.id,
         quantity: 1,
-        userId: dana.id,
+        userId: rotem.id,
         reason: "customer order",
         sourceType: "parcel",
         sourceId: demo.order.id,
@@ -1090,13 +1132,13 @@ async function main() {
       detail: "ליקוט הושלם · SEED-PACK-Q-1",
     },
     {
-      userId: dana.id,
+      userId: rotem.id,
       action: "pack.start",
       entityType: "pack_task",
       detail: "אריזה התחילה · SEED-PACKING-1",
     },
     {
-      userId: dana.id,
+      userId: rotem.id,
       action: "pack.complete",
       entityType: "pack_task",
       detail: "תווית PS-SIM-SEEDLABEL1",
@@ -1155,7 +1197,7 @@ async function main() {
       kind: sample.kind,
       clientScanId,
       durationMs: sample.ms,
-      userId: sample.kind === "pick" ? rotem.id : dana.id,
+      userId: rotem.id,
       entityId: "seed",
       createdAt: new Date(Date.now() - i * 12 * 60 * 1000),
     });

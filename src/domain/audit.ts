@@ -1,6 +1,15 @@
-import { and, asc, desc, eq, ilike, or } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { auditEvents, users } from "@/db/schema";
+import {
+  auditUserOptions,
+  timeMatchNeedle,
+  type CustomAuditFilter,
+} from "@/domain/audit-filters";
+import { listActiveUsers } from "@/domain/session";
+
+export type { CustomAuditFilter } from "@/domain/audit-filters";
+export { parseCustomAuditParam } from "@/domain/audit-filters";
 
 export async function recordAudit(input: {
   userId?: string | null;
@@ -24,6 +33,7 @@ export type AuditFilters = {
   entityType?: string;
   userId?: string;
   q?: string;
+  custom?: CustomAuditFilter[];
   limit?: number;
 };
 
@@ -35,6 +45,18 @@ export async function listAudit(filters: AuditFilters = {}) {
     conditions.push(eq(auditEvents.entityType, filters.entityType));
   }
   if (filters.userId) conditions.push(eq(auditEvents.userId, filters.userId));
+  for (const custom of filters.custom ?? []) {
+    const term = `%${custom.value}%`;
+    if (custom.field === "detail") {
+      conditions.push(ilike(auditEvents.detail, term));
+    } else if (custom.field === "entityId") {
+      conditions.push(ilike(auditEvents.entityId, term));
+    } else {
+      conditions.push(
+        sql`${auditEvents.createdAt}::text ILIKE ${`%${timeMatchNeedle(custom.value)}%`}`,
+      );
+    }
+  }
   const q = filters.q?.trim();
   if (q) {
     const term = `%${q.slice(0, 80)}%`;
@@ -76,16 +98,12 @@ export async function auditFilterOptions() {
     .selectDistinct({ entityType: auditEvents.entityType })
     .from(auditEvents)
     .orderBy(asc(auditEvents.entityType));
-  const people = await db
-    .selectDistinct({ id: users.id, name: users.name })
-    .from(auditEvents)
-    .innerJoin(users, eq(auditEvents.userId, users.id))
-    .orderBy(asc(users.name));
+  const directory = await listActiveUsers();
   return {
     actions: actions.map((row) => row.action),
     entities: entities
       .map((row) => row.entityType)
       .filter((value): value is string => Boolean(value)),
-    people,
+    people: auditUserOptions(directory),
   };
 }
