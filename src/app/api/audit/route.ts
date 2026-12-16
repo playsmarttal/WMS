@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { NextResponse } from "next/server";
 import { SCREEN_ROLES } from "@/domain/access";
 import { auditFilterOptions, listAudit } from "@/domain/audit";
+import { canUndoAudit } from "@/domain/audit-privilege";
 import { withUser } from "@/lib/api-auth";
 
 export async function GET(req: Request) {
@@ -19,7 +20,11 @@ export async function GET(req: Request) {
       }),
       auditFilterOptions(),
     ]);
-    return NextResponse.json({ events, options });
+    return NextResponse.json({
+      events,
+      options,
+      canUndo: canUndoAudit(auth.user.email),
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
     return NextResponse.json({ error: message }, { status: 500 });

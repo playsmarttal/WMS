@@ -1,6 +1,8 @@
 import { and, asc, desc, eq, ilike, or } from "drizzle-orm";
 import { getDb } from "@/db";
 import { auditEvents, users } from "@/db/schema";
+import { auditUserOptions } from "@/domain/audit-filters";
+import { listActiveUsers } from "@/domain/session";
 
 export async function recordAudit(input: {
   userId?: string | null;
@@ -47,7 +49,7 @@ export async function listAudit(filters: AuditFilters = {}) {
     );
   }
 
-  return db
+  const rows = await db
     .select({
       id: auditEvents.id,
       action: auditEvents.action,
@@ -64,6 +66,15 @@ export async function listAudit(filters: AuditFilters = {}) {
     .where(conditions.length ? and(...conditions) : undefined)
     .orderBy(desc(auditEvents.createdAt))
     .limit(Math.min(filters.limit ?? 200, 500));
+
+  const undoneRows = await db
+    .select({ entityId: auditEvents.entityId })
+    .from(auditEvents)
+    .where(eq(auditEvents.action, "audit_undo"));
+  const undoneIds = new Set(
+    undoneRows.map((row) => row.entityId).filter((id): id is string => Boolean(id)),
+  );
+  return rows.map((row) => ({ ...row, undone: undoneIds.has(row.id) }));
 }
 
 export async function auditFilterOptions() {
@@ -76,16 +87,12 @@ export async function auditFilterOptions() {
     .selectDistinct({ entityType: auditEvents.entityType })
     .from(auditEvents)
     .orderBy(asc(auditEvents.entityType));
-  const people = await db
-    .selectDistinct({ id: users.id, name: users.name })
-    .from(auditEvents)
-    .innerJoin(users, eq(auditEvents.userId, users.id))
-    .orderBy(asc(users.name));
+  const directory = await listActiveUsers();
   return {
     actions: actions.map((row) => row.action),
     entities: entities
       .map((row) => row.entityType)
       .filter((value): value is string => Boolean(value)),
-    people,
+    people: auditUserOptions(directory),
   };
 }

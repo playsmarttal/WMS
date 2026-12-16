@@ -7,11 +7,17 @@ export const pickStartSchema = z.object({
   basketBarcode: z.string().trim().min(1).max(64),
 });
 
-export const pickScanSchema = z.object({
-  pickTaskLineId: uuid,
-  barcode: z.string().trim().min(1).max(64),
-  clientScanId: z.string().trim().min(8).max(128),
-});
+export const pickScanSchema = z
+  .object({
+    pickTaskLineId: uuid.optional(),
+    pickTaskId: uuid.optional(),
+    barcode: z.string().trim().min(1).max(64),
+    clientScanId: z.string().trim().min(8).max(128),
+  })
+  .refine((value) => Boolean(value.pickTaskLineId || value.pickTaskId), {
+    message: "pick target required",
+    path: ["pickTaskId"],
+  });
 
 export const pickTaskIdSchema = z.object({
   pickTaskId: uuid,
@@ -78,6 +84,10 @@ export const orderCreateSchema = z.object({
   shipPostalCode: z.string().trim().max(16).optional(),
   lines: z.array(orderLineSchema).min(1).max(50),
   allocate: z.boolean().optional(),
+});
+
+export const auditUndoSchema = z.object({
+  eventId: uuid,
 });
 
 export const sessionSwitchSchema = z.object({

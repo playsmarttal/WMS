@@ -18,6 +18,17 @@ import {
   isCatalogStale,
 } from "../src/lib/catalog-cache";
 import { isNetworkError } from "../src/lib/scan-outbox";
+import { formatWarehouseStamp } from "../src/lib/warehouse-time";
+import { auditUserOptions } from "../src/domain/audit-filters";
+import { matchesTableFilters } from "../src/domain/table-filters";
+import { he } from "../src/i18n/he";
+import { matchOpenPickLine, type ScannablePickLine } from "../src/domain/pick";
+import { canUndoAudit, reversibleAuditAction } from "../src/domain/audit-privilege";
+import {
+  freshToastClock,
+  pauseToastClock,
+  toastWait,
+} from "../src/lib/toast-clock";
 
 let passed = 0;
 let failed = 0;
@@ -71,6 +82,78 @@ test("parseBody accepts valid pick scan", () => {
     clientScanId: "pick-scan-abcdef",
   });
   assert.equal(body.barcode, "7290001001001");
+});
+
+test("parseBody accepts a pick scan identified by the task", () => {
+  const body = parseBody(pickScanSchema, {
+    pickTaskId: "550e8400-e29b-41d4-a716-446655440000",
+    barcode: "7290001001001",
+    clientScanId: "pick-scan-abcdef",
+  });
+  assert.equal(body.pickTaskId, "550e8400-e29b-41d4-a716-446655440000");
+});
+
+test("parseBody rejects a pick scan with no task or line", () => {
+  assert.throws(() =>
+    parseBody(pickScanSchema, {
+      barcode: "7290001001001",
+      clientScanId: "pick-scan-abcdef",
+    }),
+  );
+});
+
+const scanLines: ScannablePickLine[] = [
+  {
+    id: "line-a",
+    expectedQty: 2,
+    pickedQty: 0,
+    status: "pending",
+    locationScanned: false,
+    sku: "PS-1001",
+    barcode: "7290001001001",
+    location: "A-01-01",
+  },
+  {
+    id: "line-b",
+    expectedQty: 1,
+    pickedQty: 0,
+    status: "pending",
+    locationScanned: false,
+    sku: "PS-1003",
+    barcode: "7290001001003",
+    location: "A-01-01",
+  },
+];
+
+test("a product scan finds the only open line with that barcode", () => {
+  assert.equal(matchOpenPickLine(scanLines, "7290001001003"), "line-b");
+  assert.equal(matchOpenPickLine(scanLines, "PS-1001"), "line-a");
+});
+
+test("a shared location needs the product when both lines are still open", () => {
+  assert.throws(() => matchOpenPickLine(scanLines, "A-01-01"), /יותר משורה אחת/);
+});
+
+test("a repeated product uses the line whose location was already scanned", () => {
+  const lines = [
+    { ...scanLines[0], location: "A-01-01", locationScanned: true },
+    { ...scanLines[0], id: "line-c", location: "B-02-01", locationScanned: false },
+  ];
+  assert.equal(matchOpenPickLine(lines, "7290001001001"), "line-a");
+});
+
+test("an unknown scan does not match a line", () => {
+  assert.throws(() => matchOpenPickLine(scanLines, "nope"), /לא תואם/);
+});
+
+test("only the CEO and the developer can undo an audit row", () => {
+  assert.equal(canUndoAudit("tal@playsmart.local"), true);
+  assert.equal(canUndoAudit("ben@playsmart.local"), true);
+  assert.equal(canUndoAudit("ofir@playsmart.local"), false);
+  assert.equal(canUndoAudit("rotem@playsmart.local"), false);
+  assert.equal(reversibleAuditAction("pick_start"), true);
+  assert.equal(reversibleAuditAction("login"), false);
+  assert.equal(reversibleAuditAction("audit_undo"), false);
 });
 
 test("orderCreateSchema requires lines and phone", () => {
@@ -229,6 +312,97 @@ test("percentile uses nearest rank", () => {
   assert.equal(percentile(sample, 50), 20);
   assert.equal(percentile(sample, 95), 40);
   assert.equal(percentile([], 95), null);
+});
+
+test("audit stamp is Jerusalem DD/MM/YY and 24-hour HH:MM", () => {
+  // 16 Dec 2026 15:14:44 UTC is 17:14 in Asia/Jerusalem (UTC+2 in December).
+  const winter = formatWarehouseStamp("2026-12-16T15:14:44.000Z");
+  assert.equal(winter.date, "16/12/26");
+  assert.equal(winter.time, "17:14");
+
+  const afternoon = formatWarehouseStamp("2026-12-16T10:05:00.000Z");
+  assert.equal(afternoon.date, "16/12/26");
+  assert.equal(afternoon.time, "12:05");
+
+  const morning = formatWarehouseStamp("2026-12-16T06:07:59.000Z");
+  assert.equal(morning.time, "08:07");
+
+  const midnight = formatWarehouseStamp("2026-12-15T22:00:00.000Z");
+  assert.equal(midnight.date, "16/12/26");
+  assert.equal(midnight.time, "00:00");
+
+  // July is IDT (UTC+3), so the same clock time is three hours ahead of UTC.
+  const summer = formatWarehouseStamp("2026-07-16T14:14:00.000Z");
+  assert.equal(summer.date, "16/07/26");
+  assert.equal(summer.time, "17:14");
+
+  const nextYear = formatWarehouseStamp("2026-12-31T22:30:00.000Z");
+  assert.equal(nextYear.date, "01/01/27");
+  assert.equal(nextYear.time, "00:30");
+
+  assert.deepEqual(formatWarehouseStamp("not-a-date"), { date: "—", time: "—" });
+});
+
+test("audit user options keep people with no events", () => {
+  const people = auditUserOptions([
+    { id: "2", name: "רותם · מחסן" },
+    { id: "1", name: "טל · מנכ״ל" },
+    { id: "3", name: "בן · מפתח" },
+  ]);
+  assert.deepEqual(
+    people.map((person) => person.id),
+    ["3", "1", "2"],
+  );
+});
+
+test("parcel entity label is Hebrew", () => {
+  assert.equal(he.audit.entities.parcel, "חבילה");
+  assert.equal(he.audit.actions["handover.scan"], "מסירה לשליח");
+  assert.equal(he.audit.entities.pack_task_line, "שורת אריזה");
+});
+
+test("table filters combine search and column filters", () => {
+  const searchText = "PS-100 דנה תל אביב אותו יום";
+  assert.equal(matchesTableFilters(searchText, "", []), true);
+  assert.equal(matchesTableFilters(searchText, "דנה", []), true);
+  assert.equal(matchesTableFilters(searchText, "חיפה", []), false);
+  assert.equal(
+    matchesTableFilters(searchText, "דנה", [{ query: "ps-100", text: "PS-100" }]),
+    true,
+  );
+  assert.equal(
+    matchesTableFilters(searchText, "דנה", [{ query: "חיפה", text: "תל אביב" }]),
+    false,
+  );
+  assert.equal(
+    matchesTableFilters(searchText, "", [{ query: "same_day", text: "same_day", exact: true }]),
+    true,
+  );
+  assert.equal(
+    matchesTableFilters(searchText, "", [{ query: "standard", text: "same_day", exact: true }]),
+    false,
+  );
+  assert.equal(
+    matchesTableFilters(searchText, "  ", [{ query: "   ", text: "PS-100" }]),
+    true,
+  );
+});
+
+test("filter chrome keeps add-filter and drops the custom filter", () => {
+  assert.equal(he.filters.add, "הוסף מסנן");
+  assert.equal(he.filters.search, "חיפוש");
+  assert.equal("customFilter" in he.audit, false);
+});
+
+test("an expanded toast keeps its remaining time until collapse", () => {
+  const started = freshToastClock(1_000, false);
+  const paused = pauseToastClock(started, 2_500);
+  assert.equal(paused.deadline, null);
+  assert.equal(paused.remaining, 3500);
+  assert.equal(toastWait(paused, 9_000), 3500);
+  const opened = freshToastClock(9_000, true);
+  assert.equal(opened.deadline, null);
+  assert.equal(toastWait(opened, 20_000), 5000);
 });
 
 test("isNetworkError detects fetch failures", () => {

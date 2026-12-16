@@ -18,11 +18,6 @@ export default function OpsPage() {
 
 function OpsDashboard() {
   const [counts, setCounts] = useState<Record<string, number> | null>(null);
-  const [scans, setScans] = useState<{
-    count: number;
-    medianMs: number | null;
-    p95Ms: number | null;
-  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -33,23 +28,14 @@ function OpsDashboard() {
         if (!stop) setRefreshing(true);
       }, 300);
       try {
-        const [countsRes, scanRes] = await Promise.all([
-          fetch("/api/ops/counts"),
-          fetch("/api/ops/scan-metrics"),
-        ]);
+        const countsRes = await fetch("/api/ops/counts");
         const countsBody = await countsRes.json().catch(() => ({}));
-        const scanBody = await scanRes.json().catch(() => ({}));
         if (stop) return;
         if (!countsRes.ok) {
           setError(humanError(countsBody.error ?? he.common.error));
         } else {
           setCounts(countsBody.counts ?? {});
           setError(null);
-        }
-        if (scanRes.ok) {
-          setScans(scanBody);
-        } else if (countsRes.ok) {
-          setError(humanError(scanBody.error ?? he.common.error));
         }
       } catch (err) {
         if (!stop) {
@@ -86,13 +72,6 @@ function OpsDashboard() {
       {error && (
         <p className="mt-6 rounded-lg border border-red-200 bg-red-50 p-3 text-red-700">
           {error}
-        </p>
-      )}
-
-      {scans && counts !== null && (
-        <p className="mt-6 text-sm text-zinc-600">
-          {he.ops.scans}: {scans.count} · {he.ops.median}{" "}
-          {scans.medianMs ?? "—"} ms · {he.ops.p95} {scans.p95Ms ?? "—"} ms
         </p>
       )}
 

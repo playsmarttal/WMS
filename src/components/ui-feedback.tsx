@@ -8,10 +8,18 @@ import {
   useId,
   useRef,
   useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import { FloorButton } from "@/components/floor-button";
 import { Icon } from "@/components/icons";
+import {
+  freshToastClock,
+  pauseToastClock,
+  toastWait,
+} from "@/lib/toast-clock";
 
 type ToastTone = "info" | "success" | "error";
 
@@ -46,6 +54,156 @@ type FeedbackApi = {
 
 const FeedbackContext = createContext<FeedbackApi | null>(null);
 
+const PEEK_PX = 14;
+
+const toastPileCss = `
+.toast-pile { padding-top: var(--toast-pad); }
+.toast-peek {
+  transform: translateY(calc(var(--toast-peek) * -1)) scale(var(--toast-scale));
+  transform-origin: top center;
+}
+@media (min-width: 640px) {
+  .toast-pile { padding-top: 0; padding-bottom: var(--toast-pad); }
+  .toast-peek {
+    transform: translateY(var(--toast-peek)) scale(var(--toast-scale));
+    transform-origin: bottom center;
+  }
+}
+`;
+
+function toneClass(tone: ToastTone): string {
+  if (tone === "error") return "bg-red-700 text-white";
+  if (tone === "success") return "bg-emerald-700 text-white";
+  return "bg-slate-800 text-white";
+}
+
+function ToastCard({
+  toast,
+  onDismiss,
+}: {
+  toast: Toast;
+  onDismiss: () => void;
+}) {
+  return (
+    <div
+      role="status"
+      className={`flex w-full items-center gap-3 rounded-2xl px-4 py-4 text-right text-lg font-bold shadow-lg ${toneClass(toast.tone)}`}
+    >
+      <Icon
+        name={toast.tone === "error" ? "alert" : toast.tone === "success" ? "check" : "select"}
+        size={28}
+      />
+      <span className="min-w-0 flex-1">{toast.message}</span>
+      <button
+        type="button"
+        className="rounded-lg px-2 text-2xl leading-none"
+        aria-label="סגור"
+        onClick={(event) => {
+          event.stopPropagation();
+          onDismiss();
+        }}
+      >
+        ×
+      </button>
+    </div>
+  );
+}
+
+function ToastStack({
+  toasts,
+  expanded,
+  onToggle,
+  onCollapse,
+  onDismiss,
+}: {
+  toasts: Toast[];
+  expanded: boolean;
+  onToggle: () => void;
+  onCollapse: () => void;
+  onDismiss: (id: string) => void;
+}) {
+  const count = toasts.length;
+  if (count === 0) return null;
+
+  const piled = !expanded && count > 1;
+  const front = toasts[count - 1];
+  const behind = toasts.slice(0, -1).slice(-2);
+
+  function onStackClick(event: MouseEvent<HTMLDivElement>) {
+    if (count < 2) return;
+    if ((event.target as HTMLElement).closest("button")) return;
+    onToggle();
+  }
+
+  function onStackKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (count < 2) return;
+    if (event.target !== event.currentTarget) return;
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    onToggle();
+  }
+
+  return (
+    <div
+      className={`pointer-events-auto relative w-full max-w-xl ${count > 1 ? "cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-amber-500" : ""}`}
+      role="group"
+      aria-label="התראות"
+      aria-expanded={count > 1 ? expanded : undefined}
+      tabIndex={count > 1 ? 0 : undefined}
+      onClick={onStackClick}
+      onKeyDown={onStackKeyDown}
+    >
+      <style>{toastPileCss}</style>
+      {count > 1 && (
+        <button
+          type="button"
+          dir="ltr"
+          className={`absolute left-1/2 z-30 flex h-7 min-w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-amber-400 px-2 text-sm font-black leading-none text-zinc-950 shadow-md ring-2 ring-white ${piled ? "top-[var(--toast-pad)] sm:top-0" : "top-0"}`}
+          style={piled ? ({ "--toast-pad": `${behind.length * PEEK_PX}px` } as CSSProperties) : undefined}
+          aria-label={`${count} התראות, כווץ`}
+          onClick={(event) => {
+            event.stopPropagation();
+            onCollapse();
+          }}
+        >
+          {count}
+        </button>
+      )}
+      {piled ? (
+        <div
+          className="toast-pile grid"
+          style={{ "--toast-pad": `${behind.length * PEEK_PX}px` } as CSSProperties}
+        >
+          {behind.map((item, index) => {
+            const depth = behind.length - index;
+            return (
+              <div
+                key={item.id}
+                aria-hidden
+                className={`toast-peek col-start-1 row-start-1 rounded-2xl shadow-lg ring-1 ring-inset ring-white/30 ${toneClass(item.tone)}`}
+                style={{
+                  "--toast-peek": `${depth * PEEK_PX}px`,
+                  "--toast-scale": `${1 - depth * 0.05}`,
+                  zIndex: index,
+                } as CSSProperties}
+              />
+            );
+          })}
+          <div className="z-10 col-start-1 row-start-1">
+            <ToastCard toast={front} onDismiss={() => onDismiss(front.id)} />
+          </div>
+        </div>
+      ) : (
+        <div className="relative z-10 flex flex-col gap-2">
+          {[...toasts].reverse().map((item) => (
+            <ToastCard key={item.id} toast={item} onDismiss={() => onDismiss(item.id)} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function useFeedback(): FeedbackApi {
   const ctx = useContext(FeedbackContext);
   if (!ctx) throw new Error("useFeedback must be used within FeedbackProvider");
@@ -54,6 +212,12 @@ export function useFeedback(): FeedbackApi {
 
 export function FeedbackProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [expanded, setExpanded] = useState(false);
+  const [hadToasts, setHadToasts] = useState(false);
+  if ((toasts.length > 0) !== hadToasts) {
+    setHadToasts(toasts.length > 0);
+    if (toasts.length === 0) setExpanded(false);
+  }
   const [confirmState, setConfirmState] = useState<{
     options: ConfirmOptions;
     resolve: (value: boolean) => void;
@@ -65,14 +229,82 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const [promptValue, setPromptValue] = useState("");
   const promptInputRef = useRef<HTMLInputElement>(null);
   const titleId = useId();
+  const expandedRef = useRef(false);
+  const timersRef = useRef(new Map<string, number>());
+  const clocksRef = useRef(
+    new Map<string, { remaining: number; deadline: number | null }>(),
+  );
 
-  const toast = useCallback((message: string, tone: ToastTone = "info") => {
-    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    setToasts((prev) => [...prev, { id, message, tone }]);
-    window.setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 5000);
+  const clearTimer = useCallback((id: string) => {
+    const handle = timersRef.current.get(id);
+    if (handle !== undefined) window.clearTimeout(handle);
+    timersRef.current.delete(id);
   }, []);
+
+  const dismissToast = useCallback(
+    (id: string) => {
+      clearTimer(id);
+      clocksRef.current.delete(id);
+      setToasts((prev) => prev.filter((item) => item.id !== id));
+    },
+    [clearTimer],
+  );
+
+  const armTimer = useCallback(
+    (id: string) => {
+      const clock = clocksRef.current.get(id);
+      if (!clock || expandedRef.current) return;
+      clearTimer(id);
+      const now = Date.now();
+      const wait = toastWait(clock, now);
+      clock.remaining = wait;
+      clock.deadline = now + wait;
+      const handle = window.setTimeout(() => dismissToast(id), wait);
+      timersRef.current.set(id, handle);
+    },
+    [clearTimer, dismissToast],
+  );
+
+  const pauseTimers = useCallback(() => {
+    const now = Date.now();
+    for (const [id, clock] of clocksRef.current) {
+      const paused = pauseToastClock(clock, now);
+      clock.remaining = paused.remaining;
+      clock.deadline = paused.deadline;
+      clearTimer(id);
+    }
+  }, [clearTimer]);
+
+  const resumeTimers = useCallback(() => {
+    for (const id of clocksRef.current.keys()) armTimer(id);
+  }, [armTimer]);
+
+  useEffect(() => {
+    expandedRef.current = expanded;
+    if (expanded) pauseTimers();
+    else resumeTimers();
+  }, [expanded, pauseTimers, resumeTimers]);
+
+  useEffect(() => {
+    const timers = timersRef.current;
+    const clocks = clocksRef.current;
+    return () => {
+      for (const handle of timers.values()) window.clearTimeout(handle);
+      timers.clear();
+      clocks.clear();
+    };
+  }, []);
+
+  const toast = useCallback(
+    (message: string, tone: ToastTone = "info") => {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const paused = expandedRef.current;
+      clocksRef.current.set(id, freshToastClock(Date.now(), paused));
+      setToasts((prev) => [...prev, { id, message, tone }]);
+      if (!paused) armTimer(id);
+    },
+    [armTimer],
+  );
 
   const confirm = useCallback((options: ConfirmOptions) => {
     return new Promise<boolean>((resolve) => {
@@ -108,36 +340,16 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
       {children}
 
       <div
-        className="pointer-events-none fixed inset-x-0 bottom-4 z-[70] flex flex-col items-center gap-2 px-4 sm:bottom-auto sm:top-24"
+        className="pointer-events-none fixed inset-x-0 bottom-4 z-[70] flex flex-col items-center px-4 sm:bottom-auto sm:top-24"
         aria-live="polite"
       >
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            role="status"
-            className={`pointer-events-auto flex w-full max-w-xl items-center gap-3 rounded-2xl px-4 py-4 text-right text-lg font-bold shadow-lg ${
-              t.tone === "error"
-                ? "bg-red-700 text-white"
-                : t.tone === "success"
-                  ? "bg-emerald-700 text-white"
-                  : "bg-slate-800 text-white"
-            }`}
-          >
-            <Icon
-              name={t.tone === "error" ? "alert" : t.tone === "success" ? "check" : "select"}
-              size={28}
-            />
-            <span className="min-w-0 flex-1">{t.message}</span>
-            <button
-              type="button"
-              className="rounded-lg px-2 text-2xl leading-none"
-              aria-label="סגור"
-              onClick={() => setToasts((prev) => prev.filter((item) => item.id !== t.id))}
-            >
-              ×
-            </button>
-          </div>
-        ))}
+        <ToastStack
+          toasts={toasts}
+          expanded={expanded}
+          onToggle={() => setExpanded((open) => !open)}
+          onCollapse={() => setExpanded(false)}
+          onDismiss={dismissToast}
+        />
       </div>
 
       {confirmState && (
@@ -163,7 +375,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
             )}
             <div className="mt-5 flex flex-col gap-3">
               <FloorButton
-                icon="check"
+                icon={confirmState.options.danger ? "cancel" : "check"}
                 tone={confirmState.options.danger ? "danger" : "green"}
                 className="w-full"
                 onClick={() => closeConfirm(true)}
@@ -171,7 +383,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
                 {confirmState.options.confirmLabel ?? "אישור"}
               </FloorButton>
               <FloorButton
-                icon="cancel"
+                icon="close"
                 tone="slate"
                 className="w-full"
                 onClick={() => closeConfirm(false)}
@@ -229,7 +441,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
                 {promptState.options.confirmLabel ?? "המשך"}
               </FloorButton>
               <FloorButton
-                icon="cancel"
+                icon="close"
                 tone="slate"
                 className="w-full"
                 onClick={() => closePrompt(null)}

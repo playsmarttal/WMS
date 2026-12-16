@@ -3,11 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { FloorButton } from "@/components/floor-button";
-import type { IconName } from "@/components/icons";
 import type { Tone } from "@/components/floor-button";
 import { useSession } from "@/components/session-context";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { roleLabel } from "@/domain/access";
+import { signInIcon } from "@/domain/sign-in-icon";
 import { he } from "@/i18n/he";
 
 const USER_ORDER = [
@@ -34,15 +34,6 @@ function toneFor(roles: string[]): Tone {
   return "slate";
 }
 
-function iconFor(roles: string[]): IconName {
-  if (roles.includes("admin") || roles.includes("ops")) return "ops";
-  if (roles.includes("sales")) return "orders";
-  if (roles.includes("marketing")) return "stock";
-  if (roles.includes("picker")) return "pick";
-  if (roles.includes("packer")) return "pack";
-  return "select";
-}
-
 export default function LoginPage() {
   const router = useRouter();
   const { user, users, ready, switchTo } = useSession();
@@ -53,9 +44,16 @@ export default function LoginPage() {
 
   async function signIn(email: string) {
     setBusy(email);
-    const ok = await switchTo(email);
-    if (ok) router.push("/");
-    else setBusy(null);
+    try {
+      const ok = await switchTo(email);
+      // Move home only after the session write. switchTo must not refresh
+      // first: that refresh is a navigation to this URL and can replace the push.
+      if (ok) router.push("/");
+    } finally {
+      // Cache Components keeps this page mounted. Leaving busy set disables
+      // every person the next time the page is shown.
+      setBusy(null);
+    }
   }
 
   return (
@@ -72,7 +70,7 @@ export default function LoginPage() {
         {people.map((person) => (
           <FloorButton
             key={person.id}
-            icon={iconFor(person.roles)}
+            icon={signInIcon(person.email)}
             tone={toneFor(person.roles)}
             disabled={busy !== null}
             onClick={() => void signIn(person.email)}

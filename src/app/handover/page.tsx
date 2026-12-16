@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { DataTable, RowButton } from "@/components/data-table";
+import { FilterBar, useTableFilters, type ColumnFilter } from "@/components/filter-bar";
 import { FloorButton } from "@/components/floor-button";
 import { ScreenGate } from "@/components/screen-gate";
 import { useFeedback } from "@/components/ui-feedback";
 import { WaitingNotice } from "@/components/waiting-notice";
+import { matchesTableFilters } from "@/domain/table-filters";
 import { he } from "@/i18n/he";
 import { humanError } from "@/lib/human-error";
 
@@ -17,6 +19,13 @@ type Parcel = {
   shipCity: string;
   labelUrl: string | null;
 };
+
+const handoverFilters: ColumnFilter[] = [
+  { id: "tracking", label: he.handover.tracking },
+  { id: "order", label: he.handover.order },
+  { id: "recipient", label: he.handover.recipient },
+  { id: "city", label: he.handover.city },
+];
 
 export default function HandoverPage() {
   return (
@@ -32,6 +41,7 @@ function HandoverDesk() {
   const [tracking, setTracking] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const { search, setSearch, values, setValue } = useTableFilters();
 
   const load = useCallback(() => {
     fetch("/api/handover/list")
@@ -70,6 +80,19 @@ function HandoverDesk() {
     }
   }
 
+  const visible = parcels.filter((parcel) =>
+    matchesTableFilters(
+      `${parcel.tracking ?? ""} ${parcel.externalId} ${parcel.recipientName} ${parcel.shipCity}`,
+      search,
+      [
+        { query: values.tracking ?? "", text: parcel.tracking ?? "" },
+        { query: values.order ?? "", text: parcel.externalId },
+        { query: values.recipient ?? "", text: parcel.recipientName },
+        { query: values.city ?? "", text: parcel.shipCity },
+      ],
+    ),
+  );
+
   return (
     <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
       <h1 className="text-2xl font-semibold">{he.handover.title}</h1>
@@ -99,9 +122,17 @@ function HandoverDesk() {
 
       {(loading || busy) && <WaitingNotice />}
 
+      <FilterBar
+        search={search}
+        onSearchChange={setSearch}
+        fields={handoverFilters}
+        values={values}
+        onValueChange={setValue}
+      />
+
       {!loading && (
         <DataTable
-          rows={parcels}
+          rows={visible}
           empty={he.handover.empty}
           columns={[
             {

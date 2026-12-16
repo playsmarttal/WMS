@@ -188,8 +188,45 @@ export async function getPickTask(pickTaskId: string) {
   };
 }
 
+export type ScannablePickLine = {
+  id: string;
+  expectedQty: number;
+  pickedQty: number;
+  status: string;
+  locationScanned?: boolean;
+  sku: string;
+  barcode: string;
+  location: string;
+};
+
+/** The open line a scan belongs to. A product barcode or a location code is enough. */
+export function matchOpenPickLine(lines: ScannablePickLine[], barcode: string): string {
+  const scanned = barcode.trim();
+  const open = lines.filter(
+    (line) => line.status !== "short" && line.pickedQty < line.expectedQty,
+  );
+  const byProduct = open.filter(
+    (line) => line.barcode === scanned || line.sku === scanned,
+  );
+  const byLocation = open.filter((line) => line.location === scanned);
+  if (byProduct.length === 1) return byProduct[0].id;
+  if (byProduct.length > 1) {
+    const located = byProduct.filter((line) => line.locationScanned);
+    if (located.length === 1) return located[0].id;
+    throw new Error("יותר משורה אחת עם המוצר הזה. סרוק את המיקום.");
+  }
+  if (byLocation.length === 1) return byLocation[0].id;
+  if (byLocation.length > 1) {
+    const waiting = byLocation.filter((line) => !line.locationScanned);
+    if (waiting.length === 1) return waiting[0].id;
+    throw new Error("יותר משורה אחת במיקום הזה.");
+  }
+  throw new Error("הברקוד לא תואם שורה בליקוט");
+}
+
 export async function scanPickLine(input: {
-  pickTaskLineId: string;
+  pickTaskLineId?: string;
+  pickTaskId?: string;
   barcode: string;
   clientScanId: string;
   userId?: string;
@@ -211,12 +248,26 @@ export async function scanPickLine(input: {
         .where(eq(scanEvents.clientScanId, input.clientScanId))
         .limit(1);
   if (prior || priorScan) {
-    const [line] = await db
-      .select({ taskId: pickTaskLines.pickTaskId })
-      .from(pickTaskLines)
-      .where(eq(pickTaskLines.id, input.pickTaskLineId))
-      .limit(1);
-    if (line) return getPickTask(line.taskId);
+    const replayLineId =
+      (prior?.sourceType === "pick_task_line" ? prior.sourceId : null) ??
+      priorScan?.entityId ??
+      input.pickTaskLineId;
+    if (replayLineId) {
+      const [line] = await db
+        .select({ taskId: pickTaskLines.pickTaskId })
+        .from(pickTaskLines)
+        .where(eq(pickTaskLines.id, replayLineId))
+        .limit(1);
+      if (line) return getPickTask(line.taskId);
+    }
+    if (input.pickTaskId) return getPickTask(input.pickTaskId);
+  }
+
+  let lineId = input.pickTaskLineId;
+  if (!lineId) {
+    if (!input.pickTaskId) throw new Error("Pick line not found");
+    const current = await getPickTask(input.pickTaskId);
+    lineId = matchOpenPickLine(current.lines, input.barcode);
   }
 
   const [line] = await db
@@ -230,7 +281,7 @@ export async function scanPickLine(input: {
     .innerJoin(products, eq(pickTaskLines.productId, products.id))
     .innerJoin(pickTasks, eq(pickTaskLines.pickTaskId, pickTasks.id))
     .innerJoin(locations, eq(pickTaskLines.locationId, locations.id))
-    .where(eq(pickTaskLines.id, input.pickTaskLineId))
+    .where(eq(pickTaskLines.id, lineId))
     .limit(1);
 
   if (!line) throw new Error("Pick line not found");
@@ -242,12 +293,12 @@ export async function scanPickLine(input: {
   const locationCode = `${line.location.row}-${line.location.column}-${line.location.bin}`;
   if (!line.line.locationScanned) {
     if (scanned !== locationCode) {
-      throw new Error("סרוק את המיקום לפני המוצר");
+      throw new Error(`סרוק את המיקום ${locationCode} לפני המוצר`);
     }
     await db
       .update(pickTaskLines)
       .set({ locationScanned: true, updatedAt: new Date() })
-      .where(eq(pickTaskLines.id, input.pickTaskLineId));
+      .where(eq(pickTaskLines.id, lineId));
     return getPickTask(line.task.id);
   }
   if (scanned === locationCode) {
@@ -271,7 +322,7 @@ export async function scanPickLine(input: {
       status: nextStatus,
       updatedAt: new Date(),
     })
-    .where(eq(pickTaskLines.id, input.pickTaskLineId));
+    .where(eq(pickTaskLines.id, lineId));
 
   await db.insert(inventoryTransactions).values({
     type: "pick",
@@ -281,7 +332,7 @@ export async function scanPickLine(input: {
     userId: pickerId,
     reason: "customer order",
     sourceType: "pick_task_line",
-    sourceId: input.pickTaskLineId,
+    sourceId: lineId,
     clientScanId: input.clientScanId,
   });
 

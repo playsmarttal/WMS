@@ -1,11 +1,12 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -37,10 +38,15 @@ export function useSession() {
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const { toast } = useFeedback();
   const [user, setUser] = useState<SessionUser | null>(null);
   const [users, setUsers] = useState<SessionUser[]>([]);
   const [ready, setReady] = useState(false);
+  // router.refresh() navigates to the current URL. Calling it before the
+  // login page's router.push("/") lets that refresh commit in place of the
+  // move home. Refresh only after the path has actually changed.
+  const refreshAfterLeave = useRef(false);
 
   useEffect(() => {
     let stop = false;
@@ -65,23 +71,35 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const switchTo = useCallback(
     async (email: string) => {
-      const res = await fetch("/api/session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast(humanError(data.error ?? he.common.error), "error");
+      try {
+        const res = await fetch("/api/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.user) {
+          toast(humanError(data.error ?? he.common.error), "error");
+          return false;
+        }
+        setUser(data.user);
+        toast(`${he.access.switched} ${data.user.name}`, "success");
+        refreshAfterLeave.current = true;
+        return true;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : he.common.error;
+        toast(humanError(message), "error");
         return false;
       }
-      setUser(data.user);
-      toast(`${he.access.switched} ${data.user.name}`, "success");
-      router.refresh();
-      return true;
     },
-    [router, toast],
+    [toast],
   );
+
+  useEffect(() => {
+    if (!refreshAfterLeave.current || pathname === "/login") return;
+    refreshAfterLeave.current = false;
+    router.refresh();
+  }, [pathname, router]);
 
   return (
     <SessionContext.Provider value={{ user, users, ready, switchTo }}>
