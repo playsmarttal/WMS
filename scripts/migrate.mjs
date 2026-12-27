@@ -32,8 +32,9 @@ try {
     )
   `;
   const done = new Set((await sql`select name from public.schema_migrations`).map((row) => row.name));
-  // CI creates the schema with drizzle-kit push before build. Replaying the dump
-  // would fail because the enum types already exist, so record that migration instead.
+  // An existing database already has the PoC or CI schema. Replaying the dump
+  // would fail because the enum types already exist, so record that migration
+  // and let later files add the missing MVP columns and tables.
   const existing = await sql`
     select 1
     from information_schema.tables
