@@ -2,10 +2,14 @@ import { eq } from "drizzle-orm";
 import { connection, NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { orderLines, orders, packTasks, products } from "@/db/schema";
+import { SCREEN_ROLES } from "@/domain/access";
+import { withUser } from "@/lib/api-auth";
 import { escapeHtml } from "@/lib/security";
 
-export async function GET(_req: Request, context: { params: Promise<{ id: string }> }) {
+export async function GET(req: Request, context: { params: Promise<{ id: string }> }) {
   await connection();
+  const auth = await withUser(req, [...SCREEN_ROLES.pack]);
+  if (auth instanceof NextResponse) return auth;
   const { id } = await context.params;
   const db = getDb();
   const [task] = await db.select().from(packTasks).where(eq(packTasks.id, id)).limit(1);
