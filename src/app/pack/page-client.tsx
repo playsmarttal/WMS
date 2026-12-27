@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { DataTable, RowButton } from "@/components/data-table";
 import { FilterBar, useTableFilters, type ColumnFilter } from "@/components/filter-bar";
 import { FloorButton } from "@/components/floor-button";
+import { OrderDetailOverlay } from "@/components/order-detail";
 import { ScreenGate } from "@/components/screen-gate";
 import { Ltr, Page, PageHeader } from "@/components/ui";
 import { useFeedback } from "@/components/ui-feedback";
@@ -22,6 +23,8 @@ type PackRow = {
   shipCity: string;
   notes: string | null;
   basketBarcode: string;
+  packTaskId: string | null;
+  packing: boolean;
 };
 
 const packFilters: ColumnFilter[] = [
@@ -41,14 +44,23 @@ export default function PackPage() {
 
 function PackStation() {
   const router = useRouter();
-  const { prompt, toast } = useFeedback();
+  const { prompt, confirm, toast } = useFeedback();
   const basketRef = useRef<HTMLInputElement>(null);
   const [rows, setRows] = useState<PackRow[]>([]);
   const [basketBarcode, setBasketBarcode] = useState(getLastBasketBarcode);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [openOrderId, setOpenOrderId] = useState<string | null>(null);
   const { search, setSearch, values, setValue } = useTableFilters();
+
+  async function loadQueue() {
+    const res = await fetch("/api/pack/queue");
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error ?? he.common.error);
+    setRows(data.orders);
+    setSelectedId((current) => current ?? data.orders[0]?.id ?? null);
+  }
 
   useEffect(() => {
     fetch("/api/pack/queue")
@@ -60,9 +72,14 @@ function PackStation() {
       })
       .catch((err: Error) => toast(humanError(err.message), "error"))
       .finally(() => setLoading(false));
+    function refresh() {
+      void loadQueue().catch((err: Error) => toast(humanError(err.message), "error"));
+    }
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
   }, [toast]);
 
-  async function start(barcode: string) {
+  async function start(barcode: string, orderId?: string) {
     const code = barcode.trim();
     if (!code) return;
     setBusy(true);
@@ -73,7 +90,7 @@ function PackStation() {
       const res = await fetch("/api/pack/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ basketBarcode: code }),
+        body: JSON.stringify({ basketBarcode: code, orderId }),
         signal: controller.signal,
       });
       const data = await res.json();
@@ -84,9 +101,34 @@ function PackStation() {
     } catch (err) {
       const aborted = err instanceof DOMException && err.name === "AbortError";
       toast(humanError(aborted ? he.common.error : err instanceof Error ? err.message : he.common.error), "error");
-      setBusy(false);
     } finally {
       window.clearTimeout(timer);
+      setBusy(false);
+    }
+  }
+
+  async function returnToQueue(taskId: string) {
+    const ok = await confirm({
+      title: he.pack.cancelTitle,
+      body: he.pack.cancelBody,
+      confirmLabel: he.pack.cancelConfirm,
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/pack/cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ packTaskId: taskId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? he.common.error);
+      toast(he.pack.cancelDone, "success");
+      await loadQueue();
+    } catch (err) {
+      toast(humanError(err instanceof Error ? err.message : he.common.error), "error");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -137,6 +179,7 @@ function PackStation() {
         <DataTable
           rows={visible}
           empty={he.pack.empty}
+          onRowClick={(row) => setOpenOrderId(row.id)}
           columns={[
             { header: he.pack.order, cell: (row) => <Ltr><span className="order-id">{row.externalId}</span></Ltr> },
             { header: he.pack.basket, cell: (row) => <Ltr>{row.basketBarcode}</Ltr> },
@@ -145,23 +188,37 @@ function PackStation() {
             {
               header: he.pack.open,
               cell: (row) => (
-                <RowButton
-                  icon="pack"
-                  tone="violet"
-                  disabled={busy}
-                  onClick={() => {
-                    setSelectedId(row.id);
-                    setBasketBarcode(row.basketBarcode);
-                    void start(row.basketBarcode);
-                  }}
-                >
-                  {he.pack.open}
-                </RowButton>
+                <div className="flex flex-wrap gap-2" onClick={(event) => event.stopPropagation()}>
+                  <RowButton
+                    icon="pack"
+                    tone="violet"
+                    disabled={busy}
+                    onClick={() => {
+                      setSelectedId(row.id);
+                      setBasketBarcode(row.basketBarcode);
+                      if (row.packing && row.packTaskId) router.push(`/pack/${row.packTaskId}`);
+                      else void start(row.basketBarcode, row.id);
+                    }}
+                  >
+                    {row.packing ? he.pack.continuePack : he.pack.open}
+                  </RowButton>
+                  {row.packing && row.packTaskId && (
+                    <RowButton
+                      icon="cancel"
+                      tone="orange"
+                      disabled={busy}
+                      onClick={() => void returnToQueue(row.packTaskId!)}
+                    >
+                      {he.pack.cancel}
+                    </RowButton>
+                  )}
+                </div>
               ),
             },
           ]}
         />
       )}
+      <OrderDetailOverlay orderId={openOrderId} onClose={() => setOpenOrderId(null)} />
 
       <div className="pack-station-scan handheld-actions">
         <label className="block text-sm font-medium">

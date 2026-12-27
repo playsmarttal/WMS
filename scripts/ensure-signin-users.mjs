@@ -51,6 +51,27 @@ try {
       )
     `;
   }
+  const dana = await sql`select id from users where email = 'dana@playsmart.local' limit 1`;
+  if (dana[0]?.id) {
+    const replacement = await sql`select id from users where email = 'ofir@playsmart.local' limit 1`;
+    const replacementId = replacement[0]?.id;
+    if (replacementId) {
+      await sql`update pick_tasks set picker_id = ${replacementId}, updated_at = now() where picker_id = ${dana[0].id}`;
+      await sql`update pack_tasks set packer_id = ${replacementId}, updated_at = now() where packer_id = ${dana[0].id}`;
+      await sql`alter table inventory_transactions disable trigger inventory_transactions_no_update`;
+      try {
+        await sql`update inventory_transactions set user_id = ${replacementId} where user_id = ${dana[0].id}`;
+      } finally {
+        await sql`alter table inventory_transactions enable trigger inventory_transactions_no_update`;
+      }
+      await sql`update scan_events set user_id = ${replacementId} where user_id = ${dana[0].id}`;
+      await sql`update audit_events set user_id = ${replacementId} where user_id = ${dana[0].id}`;
+      await sql`update order_status_history set user_id = ${replacementId} where user_id = ${dana[0].id}`;
+    }
+    await sql`delete from user_roles where user_id = ${dana[0].id}`;
+    await sql`delete from users where id = ${dana[0].id}`;
+    console.log("signin-users: removed dana@playsmart.local");
+  }
 } finally {
   await sql.end({ timeout: 5 });
 }

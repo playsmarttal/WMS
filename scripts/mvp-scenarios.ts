@@ -341,8 +341,10 @@ async function main() {
   });
 
   await scenario("seeded users exist", async () => {
+    const [ofir] = await db.select().from(users).where(eq(users.email, "ofir@playsmart.local")).limit(1);
+    if (!ofir) throw new Error("operations user missing");
     const [dana] = await db.select().from(users).where(eq(users.email, "dana@playsmart.local")).limit(1);
-    if (!dana) throw new Error("receiving user missing");
+    if (dana) throw new Error("removed receiving user is still present");
   });
 
   console.log(`\n${passed} passed, ${failed} failed`);

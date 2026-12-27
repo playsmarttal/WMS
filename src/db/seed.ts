@@ -1229,14 +1229,14 @@ async function main() {
   const purchasingRole = await ensureRole("purchasing", ["purchasing"]);
   const developerRole = await ensureRole("developer", ["audit"]);
   const operationsRole = await ensureRole("operations", ["ops"]);
-  const dana = await ensureUser("דנה · קבלה", "dana@playsmart.local", "0500000020");
   const noa = await ensureUser("נועה · רכש", "noa@playsmart.local", "0500000021");
   const yael = await ensureUser("יעל · אריזה", "yael@playsmart.local", "0500000022");
-  await setUserRoles(dana.id, [receivingRole.id]);
+  await removeUser("dana@playsmart.local", ofir.id);
+  await setUserRoles(ofir.id, [operationsRole.id, opsRole.id, receivingRole.id]);
   await setUserRoles(noa.id, [purchasingRole.id]);
   await setUserRoles(yael.id, [packerRole.id]);
   await setUserRoles(ben.id, [developerRole.id]);
-  await setUserRoles(ofir.id, [operationsRole.id, opsRole.id]);
+  await setUserRoles(ofir.id, [operationsRole.id, opsRole.id, receivingRole.id]);
   console.log(
     "Seed complete: catalog, locations, baskets, pipeline orders (pick/pack/handover/ops), audit, scan metrics.",
   );

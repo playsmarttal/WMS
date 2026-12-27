@@ -40,8 +40,9 @@ import {
   withNotifyRetry,
   type NotifyChannel,
 } from "@/domain/notify";
-import { presentCatalogRow } from "@/domain/settings-catalog";
+import { presentCatalogRow, SETTING_CATALOG } from "@/domain/settings-catalog";
 import { listStockOnHand } from "@/domain/stock";
+import { he } from "@/i18n/he";
 
 const PICKING_STARTED = new Set([
   "in_picking",
@@ -783,6 +784,53 @@ export async function listOrders() {
   }));
 }
 
+export async function getOrderDetail(orderId: string) {
+  const db = getDb();
+  const [order] = await db
+    .select({
+      id: orders.id,
+      externalId: orders.externalId,
+      status: orders.status,
+      type: orders.type,
+      recipientName: orders.recipientName,
+      recipientPhone: orders.recipientPhone,
+      shipStreet: orders.shipStreet,
+      shipHouseNumber: orders.shipHouseNumber,
+      shipCity: orders.shipCity,
+      notes: orders.notes,
+      deliveryMethod: orders.deliveryMethod,
+      deliveryInstruction: orders.deliveryInstruction,
+      couponCodeSnapshot: orders.couponCodeSnapshot,
+      channelName: channels.name,
+      createdAt: orders.createdAt,
+    })
+    .from(orders)
+    .innerJoin(channels, eq(channels.id, orders.channelId))
+    .where(eq(orders.id, orderId))
+    .limit(1);
+  if (!order) throw new Error(he.ops.holdMissing);
+  const lines = await db
+    .select({
+      id: orderLines.id,
+      sku: products.sku,
+      description: products.description,
+      quantity: orderLines.quantity,
+      type: orderLines.type,
+    })
+    .from(orderLines)
+    .innerJoin(products, eq(products.id, orderLines.productId))
+    .where(eq(orderLines.orderId, orderId));
+  const history = await db
+    .select({
+      status: orderStatusHistory.status,
+      createdAt: orderStatusHistory.createdAt,
+    })
+    .from(orderStatusHistory)
+    .where(eq(orderStatusHistory.orderId, orderId))
+    .orderBy(orderStatusHistory.createdAt);
+  return { ...order, lines, history };
+}
+
 export async function requestOrderChange(input: {
   orderId: string;
   kind: "cancel" | "edit";
@@ -1094,7 +1142,7 @@ export async function listSettings() {
   const db = getDb();
   const rows = await db.select().from(settings);
   return rows
-    .filter((row) => row.key !== "session_signing_secret")
+    .filter((row) => row.key !== "session_signing_secret" && SETTING_CATALOG.some((entry) => entry.key === row.key))
     .map((row) => presentCatalogRow("settings", row));
 }
 
@@ -1286,15 +1334,65 @@ export async function reports(filters: { status?: string; productId?: string; fr
     })
     .from(orderLines)
     .innerJoin(products, eq(products.id, orderLines.productId))
+    .innerJoin(orders, eq(orders.id, orderLines.orderId))
+    .where(sql`${orders.status} <> 'cancelled' and ${orderLines.type} <> 'gift'`)
     .groupBy(orderLines.productId, products.sku);
   const ranked = sold
     .filter((row) => !filters.productId || row.productId === filters.productId)
     .map((row) => ({ sku: row.sku, qty: Number(row.qty) }))
     .sort((a, b) => b.qty - a.qty);
+  const stock = (await listStockOnHand())
+    .map((row) => ({ sku: row.sku, onHand: row.onHand, available: row.available }))
+    .sort((a, b) => b.onHand - a.onHand)
+    .slice(0, 8);
+  let cashIn = 0;
+  const cashByDay = new Map<string, number>();
+  for (const order of orderRows) {
+    if (order.status === "cancelled") continue;
+    if (filters.from && order.createdAt < new Date(filters.from)) continue;
+    if (filters.to && order.createdAt > new Date(filters.to)) continue;
+    const day = order.createdAt.toISOString().slice(0, 10);
+    cashByDay.set(day, cashByDay.get(day) ?? 0);
+  }
+  const priced = await db
+    .select({
+      orderId: orderLines.orderId,
+      qty: orderLines.quantity,
+      price: orderLines.unitPrice,
+      type: orderLines.type,
+      status: orders.status,
+      createdAt: orders.createdAt,
+      discount: orders.discountAmount,
+    })
+    .from(orderLines)
+    .innerJoin(orders, eq(orders.id, orderLines.orderId));
+  const seenDiscount = new Set<string>();
+  for (const row of priced) {
+    if (row.status === "cancelled" || row.type === "gift") continue;
+    if (filters.from && row.createdAt < new Date(filters.from)) continue;
+    if (filters.to && row.createdAt > new Date(filters.to)) continue;
+    const amount = Number(row.price) * row.qty;
+    cashIn += amount;
+    const day = row.createdAt.toISOString().slice(0, 10);
+    cashByDay.set(day, (cashByDay.get(day) ?? 0) + amount);
+    if (!seenDiscount.has(row.orderId)) {
+      seenDiscount.add(row.orderId);
+      cashIn -= Number(row.discount ?? 0);
+      cashByDay.set(day, (cashByDay.get(day) ?? 0) - Number(row.discount ?? 0));
+    }
+  }
   return {
     counts: [...counts.entries()].map(([status, count]) => ({ status, count })),
     bestSellers: ranked.slice(0, 5),
     slowMovers: [...ranked].reverse().slice(0, 5),
+    stock,
+    cashFlow: {
+      total: Math.round(cashIn),
+      days: [...cashByDay.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .slice(-8)
+        .map(([day, amount]) => ({ day, amount: Math.round(amount) })),
+    },
   };
 }
 

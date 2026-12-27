@@ -29,9 +29,5 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   if (onLogin) return children;
 
-  return (
-    <div className="app-shell">
-      <AppHeader>{children}</AppHeader>
-    </div>
-  );
+  return <AppHeader>{children}</AppHeader>;
 }
