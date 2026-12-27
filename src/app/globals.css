@@ -1,0 +1,108 @@
+@import "tailwindcss";
+
+:root {
+  --background: #fafafa;
+  --foreground: #18181b;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-heebo), ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}
+
+.floor-btn {
+  display: grid;
+  grid-template-columns: 3.75rem max-content;
+  align-items: center;
+  column-gap: 0.75rem;
+  min-height: 5.25rem;
+  padding: 0.7rem 1rem;
+  border-radius: 1rem;
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.15;
+  box-shadow: 0 6px 0 var(--floor-edge, #18181b);
+  transform: translateY(0);
+  transition: transform 70ms ease, box-shadow 70ms ease;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+  text-align: right;
+}
+
+.floor-btn > svg {
+  justify-self: center;
+}
+
+.floor-btn > span {
+  min-width: 0;
+  text-align: right;
+}
+
+.floor-btn:active:not(:disabled) {
+  transform: translateY(6px);
+  box-shadow: 0 0 0 var(--floor-edge, #18181b);
+}
+
+.floor-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  transform: none;
+}
+
+.floor-btn:focus-visible {
+  outline: 3px solid #d97706;
+  outline-offset: 3px;
+}
+
+.phone-stack .floor-btn {
+  width: 100%;
+  grid-template-columns: 3.75rem minmax(0, 1fr);
+}
+
+.header-user {
+  display: grid;
+  grid-template-columns: 3.75rem minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.75rem;
+  width: 100%;
+  min-height: 5.25rem;
+  padding: 0.7rem 1rem;
+  border-radius: 1rem;
+  border: 2px solid #d4d4d8;
+  background: white;
+  box-shadow: 0 6px 0 #a1a1aa;
+  text-align: right;
+}
+
+.header-user:active {
+  transform: translateY(6px);
+  box-shadow: 0 0 0 #a1a1aa;
+}
+
+@media (min-width: 640px) {
+  .header-actions.phone-stack .floor-btn {
+    width: auto;
+    grid-template-columns: 3.75rem max-content;
+  }
+
+  .header-user {
+    width: 18rem;
+  }
+}
+
+.floor-input {
+  min-height: 5.25rem;
+  padding: 0.75rem 1rem;
+  border-radius: 1rem;
+  border: 2px solid #d4d4d8;
+  font-size: 1.35rem;
+  text-align: right;
+}

@@ -1,0 +1,434 @@
+/**
+ * Fast unit tests (no DB). Run: npm run test:unit
+ */
+import assert from "node:assert/strict";
+import { escapeHtml, allowHeaderAuth } from "../src/lib/security";
+import {
+  parseBody,
+  pickScanSchema,
+  orderCreateSchema,
+  sessionSwitchSchema,
+} from "../src/lib/validators";
+import { percentile, winningClaimIds, type Claim } from "../src/domain/claim";
+import { canAccess } from "../src/domain/access";
+import { humanError } from "../src/lib/human-error";
+import { groupUserRoles, requireRole, type SessionUser } from "../src/domain/session";
+import {
+  CATALOG_TTL_MS,
+  isCatalogStale,
+} from "../src/lib/catalog-cache";
+import { isNetworkError } from "../src/lib/scan-outbox";
+import { formatWarehouseStamp } from "../src/lib/warehouse-time";
+import { auditUserOptions } from "../src/domain/audit-filters";
+import { matchesTableFilters } from "../src/domain/table-filters";
+import { he } from "../src/i18n/he";
+import { matchOpenPickLine, type ScannablePickLine } from "../src/domain/pick";
+import { canUndoAudit, reversibleAuditAction } from "../src/domain/audit-privilege";
+import { issueSimulatedLabel } from "../src/domain/carrier";
+import { holdKind } from "../src/domain/holds";
+import {
+  freshToastClock,
+  pauseToastClock,
+  toastWait,
+} from "../src/lib/toast-clock";
+
+let passed = 0;
+let failed = 0;
+
+function test(name: string, fn: () => void) {
+  try {
+    fn();
+    passed += 1;
+    console.log(`OK  ${name}`);
+  } catch (err) {
+    failed += 1;
+    console.error(`FAIL ${name}`);
+    console.error(err);
+  }
+}
+
+test("escapeHtml escapes XSS payloads", () => {
+  assert.equal(
+    escapeHtml(`<script>alert("x")</script>`),
+    "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;",
+  );
+  assert.equal(escapeHtml("A & B"), "A &amp; B");
+});
+
+test("allowHeaderAuth respects env", () => {
+  const prev = process.env.WMS_ALLOW_HEADER_AUTH;
+  delete process.env.WMS_ALLOW_HEADER_AUTH;
+  const prevNode = process.env.NODE_ENV;
+  process.env.NODE_ENV = "production";
+  assert.equal(allowHeaderAuth(), false);
+  process.env.WMS_ALLOW_HEADER_AUTH = "1";
+  assert.equal(allowHeaderAuth(), true);
+  process.env.WMS_ALLOW_HEADER_AUTH = prev;
+  process.env.NODE_ENV = prevNode;
+});
+
+test("parseBody rejects invalid pick scan", () => {
+  assert.throws(() =>
+    parseBody(pickScanSchema, {
+      pickTaskLineId: "not-a-uuid",
+      barcode: "",
+      clientScanId: "x",
+    }),
+  );
+});
+
+test("parseBody accepts valid pick scan", () => {
+  const body = parseBody(pickScanSchema, {
+    pickTaskLineId: "550e8400-e29b-41d4-a716-446655440000",
+    barcode: "7290001001001",
+    clientScanId: "pick-scan-abcdef",
+  });
+  assert.equal(body.barcode, "7290001001001");
+});
+
+test("parseBody accepts a pick scan identified by the task", () => {
+  const body = parseBody(pickScanSchema, {
+    pickTaskId: "550e8400-e29b-41d4-a716-446655440000",
+    barcode: "7290001001001",
+    clientScanId: "pick-scan-abcdef",
+  });
+  assert.equal(body.pickTaskId, "550e8400-e29b-41d4-a716-446655440000");
+});
+
+test("parseBody rejects a pick scan with no task or line", () => {
+  assert.throws(() =>
+    parseBody(pickScanSchema, {
+      barcode: "7290001001001",
+      clientScanId: "pick-scan-abcdef",
+    }),
+  );
+});
+
+const scanLines: ScannablePickLine[] = [
+  {
+    id: "line-a",
+    expectedQty: 2,
+    pickedQty: 0,
+    status: "pending",
+    locationScanned: false,
+    sku: "PS-1001",
+    barcode: "7290001001001",
+    location: "A-01-01",
+  },
+  {
+    id: "line-b",
+    expectedQty: 1,
+    pickedQty: 0,
+    status: "pending",
+    locationScanned: false,
+    sku: "PS-1003",
+    barcode: "7290001001003",
+    location: "A-01-01",
+  },
+];
+
+test("a product scan finds the only open line with that barcode", () => {
+  assert.equal(matchOpenPickLine(scanLines, "7290001001003"), "line-b");
+  assert.equal(matchOpenPickLine(scanLines, "PS-1001"), "line-a");
+});
+
+test("a shared location needs the product when both lines are still open", () => {
+  assert.throws(() => matchOpenPickLine(scanLines, "A-01-01"), /יותר משורה אחת/);
+});
+
+test("a repeated product uses the line whose location was already scanned", () => {
+  const lines = [
+    { ...scanLines[0], location: "A-01-01", locationScanned: true },
+    { ...scanLines[0], id: "line-c", location: "B-02-01", locationScanned: false },
+  ];
+  assert.equal(matchOpenPickLine(lines, "7290001001001"), "line-a");
+});
+
+test("an unknown scan does not match a line", () => {
+  assert.throws(() => matchOpenPickLine(scanLines, "nope"), /לא תואם/);
+});
+
+test("only the CEO and the developer can undo an audit row", () => {
+  assert.equal(canUndoAudit("tal@playsmart.local"), true);
+  assert.equal(canUndoAudit("ben@playsmart.local"), true);
+  assert.equal(canUndoAudit("ofir@playsmart.local"), false);
+  assert.equal(canUndoAudit("rotem@playsmart.local"), false);
+  assert.equal(reversibleAuditAction("pick_start"), true);
+  assert.equal(reversibleAuditAction("login"), false);
+  assert.equal(reversibleAuditAction("audit_undo"), false);
+});
+
+test("orderCreateSchema requires lines and phone", () => {
+  assert.throws(() =>
+    parseBody(orderCreateSchema, {
+      type: "standard",
+      priceTier: "consumer",
+      recipientName: "x",
+      recipientPhone: "1",
+      shipStreet: "a",
+      shipCity: "b",
+      lines: [],
+    }),
+  );
+});
+
+test("sessionSwitchSchema requires email", () => {
+  assert.throws(() => parseBody(sessionSwitchSchema, { email: "not-email" }));
+  const ok = parseBody(sessionSwitchSchema, { email: "or@playsmart.local" });
+  assert.equal(ok.email, "or@playsmart.local");
+});
+
+test("groupUserRoles folds one join into one person", () => {
+  const people = groupUserRoles([
+    { id: "1", name: "רותם · מחסן", email: "rotem@playsmart.local", role: "packer" },
+    { id: "1", name: "רותם · מחסן", email: "rotem@playsmart.local", role: "picker" },
+    { id: "1", name: "רותם · מחסן", email: "rotem@playsmart.local", role: "picker" },
+    { id: "2", name: "אור · מכירות", email: "or@playsmart.local", role: null },
+  ]);
+  assert.equal(people.length, 2);
+  assert.deepEqual(people[0].roles, ["packer", "picker"]);
+  assert.deepEqual(people[1].roles, []);
+});
+
+test("requireRole allows matching role", () => {
+  const user: SessionUser = {
+    id: "1",
+    name: "x",
+    email: "x@y.z",
+    roles: ["sales"],
+  };
+  requireRole(user, ["sales", "ops"]);
+});
+
+test("requireRole rejects missing role", () => {
+  const user: SessionUser = {
+    id: "1",
+    name: "x",
+    email: "x@y.z",
+    roles: ["sales"],
+  };
+  assert.throws(
+    () => requireRole(user, ["ops", "picker", "packer"]),
+    (err: unknown) => {
+      assert.ok(err instanceof Error);
+      assert.equal(err.message.includes("Role required"), false);
+      assert.match(err.message, /מכירות/);
+      assert.match(err.message, /ליקוט/);
+      return true;
+    },
+  );
+});
+
+test("warehouse roles stay off the price list", () => {
+  const roles = ["picker", "packer"];
+  assert.equal(canAccess(roles, "orders"), false);
+  assert.equal(canAccess(roles, "stock"), false);
+  assert.equal(canAccess(roles, "ops"), false);
+  assert.equal(canAccess(roles, "audit"), false);
+  assert.equal(canAccess(roles, "pick"), true);
+  assert.equal(canAccess(roles, "pack"), true);
+  assert.equal(canAccess(roles, "handover"), true);
+  assert.equal(canAccess(["sales"], "orders"), true);
+  assert.equal(canAccess(["sales"], "pick"), false);
+  assert.equal(canAccess(["admin"], "orders"), true);
+});
+
+test("legacy role errors become Hebrew", () => {
+  const text = humanError("Role required: ops|picker|packer (user has sales)");
+  assert.equal(text.includes("Role required"), false);
+  assert.match(text, /מכירות/);
+});
+
+test("isCatalogStale respects TTL", () => {
+  const now = 1_000_000;
+  assert.equal(isCatalogStale(undefined, now), true);
+  assert.equal(isCatalogStale(now - 1_000, now), false);
+  assert.equal(isCatalogStale(now - CATALOG_TTL_MS - 1, now), true);
+});
+
+test("admin role passes every screen check", () => {
+  const user: SessionUser = {
+    id: "1",
+    name: "בן",
+    email: "ben@playsmart.local",
+    roles: ["admin"],
+  };
+  requireRole(user, ["picker"]);
+  requireRole(user, ["packer"]);
+});
+
+test("same-day claim beats an earlier standard order for the last unit", () => {
+  const claims: Claim[] = [
+    {
+      id: "standard",
+      type: "standard",
+      createdAt: 1,
+      lines: [{ productId: "sku", qty: 1 }],
+    },
+    {
+      id: "same-day",
+      type: "same_day",
+      createdAt: 2,
+      lines: [{ productId: "sku", qty: 1 }],
+    },
+  ];
+  const won = winningClaimIds(new Map([["sku", 1]]), claims);
+  assert.equal(won.has("same-day"), true);
+  assert.equal(won.has("standard"), false);
+});
+
+test("earlier same-day claim wins when both are same-day", () => {
+  const claims: Claim[] = [
+    {
+      id: "later",
+      type: "same_day",
+      createdAt: 20,
+      lines: [{ productId: "sku", qty: 1 }],
+    },
+    {
+      id: "earlier",
+      type: "same_day",
+      createdAt: 10,
+      lines: [{ productId: "sku", qty: 1 }],
+    },
+  ];
+  const won = winningClaimIds(new Map([["sku", 1]]), claims);
+  assert.deepEqual([...won], ["earlier"]);
+});
+
+test("a claim that needs more than available waits", () => {
+  const claims: Claim[] = [
+    {
+      id: "big",
+      type: "same_day",
+      createdAt: 1,
+      lines: [{ productId: "sku", qty: 3 }],
+    },
+  ];
+  const won = winningClaimIds(new Map([["sku", 2]]), claims);
+  assert.equal(won.size, 0);
+});
+
+test("percentile uses nearest rank", () => {
+  const sample = [10, 20, 30, 40];
+  assert.equal(percentile(sample, 50), 20);
+  assert.equal(percentile(sample, 95), 40);
+  assert.equal(percentile([], 95), null);
+});
+
+test("audit stamp is Jerusalem DD/MM/YY and 24-hour HH:MM", () => {
+  // 16 Dec 2026 15:14:44 UTC is 17:14 in Asia/Jerusalem (UTC+2 in December).
+  const winter = formatWarehouseStamp("2026-12-16T15:14:44.000Z");
+  assert.equal(winter.date, "16/12/26");
+  assert.equal(winter.time, "17:14");
+
+  const afternoon = formatWarehouseStamp("2026-12-16T10:05:00.000Z");
+  assert.equal(afternoon.date, "16/12/26");
+  assert.equal(afternoon.time, "12:05");
+
+  const morning = formatWarehouseStamp("2026-12-16T06:07:59.000Z");
+  assert.equal(morning.time, "08:07");
+
+  const midnight = formatWarehouseStamp("2026-12-15T22:00:00.000Z");
+  assert.equal(midnight.date, "16/12/26");
+  assert.equal(midnight.time, "00:00");
+
+  // July is IDT (UTC+3), so the same clock time is three hours ahead of UTC.
+  const summer = formatWarehouseStamp("2026-07-16T14:14:00.000Z");
+  assert.equal(summer.date, "16/07/26");
+  assert.equal(summer.time, "17:14");
+
+  const nextYear = formatWarehouseStamp("2026-12-31T22:30:00.000Z");
+  assert.equal(nextYear.date, "01/01/27");
+  assert.equal(nextYear.time, "00:30");
+
+  assert.deepEqual(formatWarehouseStamp("not-a-date"), { date: "—", time: "—" });
+});
+
+test("audit user options keep people with no events", () => {
+  const people = auditUserOptions([
+    { id: "2", name: "רותם · מחסן" },
+    { id: "1", name: "טל · מנכ״ל" },
+    { id: "3", name: "בן · מפתח" },
+  ]);
+  assert.deepEqual(
+    people.map((person) => person.id),
+    ["3", "1", "2"],
+  );
+});
+
+test("parcel entity label is Hebrew", () => {
+  assert.equal(he.audit.entities.parcel, "חבילה");
+  assert.equal(he.audit.actions["handover.scan"], "מסירה לשליח");
+  assert.equal(he.audit.entities.pack_task_line, "שורת אריזה");
+});
+
+test("table filters combine search and column filters", () => {
+  const searchText = "PS-100 דנה תל אביב אותו יום";
+  assert.equal(matchesTableFilters(searchText, "", []), true);
+  assert.equal(matchesTableFilters(searchText, "דנה", []), true);
+  assert.equal(matchesTableFilters(searchText, "חיפה", []), false);
+  assert.equal(
+    matchesTableFilters(searchText, "דנה", [{ query: "ps-100", text: "PS-100" }]),
+    true,
+  );
+  assert.equal(
+    matchesTableFilters(searchText, "דנה", [{ query: "חיפה", text: "תל אביב" }]),
+    false,
+  );
+  assert.equal(
+    matchesTableFilters(searchText, "", [{ query: "same_day", text: "same_day", exact: true }]),
+    true,
+  );
+  assert.equal(
+    matchesTableFilters(searchText, "", [{ query: "standard", text: "same_day", exact: true }]),
+    false,
+  );
+  assert.equal(
+    matchesTableFilters(searchText, "  ", [{ query: "   ", text: "PS-100" }]),
+    true,
+  );
+});
+
+test("filter chrome keeps add-filter and drops the custom filter", () => {
+  assert.equal(he.filters.add, "הוסף מסנן");
+  assert.equal(he.filters.search, "חיפוש");
+  assert.equal("customFilter" in he.audit, false);
+});
+
+test("an expanded toast keeps its remaining time until collapse", () => {
+  const started = freshToastClock(1_000, false);
+  const paused = pauseToastClock(started, 2_500);
+  assert.equal(paused.deadline, null);
+  assert.equal(paused.remaining, 3500);
+  assert.equal(toastWait(paused, 9_000), 3500);
+  const opened = freshToastClock(9_000, true);
+  assert.equal(opened.deadline, null);
+  assert.equal(toastWait(opened, 20_000), 5000);
+});
+
+test("a simulated carrier failure creates no label", () => {
+  assert.throws(
+    () => issueSimulatedLabel("task-1", { fail: true }),
+    /השליח לא ענה/,
+  );
+  const label = issueSimulatedLabel("task-1", { fail: false, now: 1_700_000_000_000 });
+  assert.match(label.tracking, /^PS-SIM-/);
+  assert.match(label.labelUrl, /task-1/);
+});
+
+test("hold release follows the short pick, the pack exception, or the queue", () => {
+  assert.equal(holdKind({ packStatus: "exception", pickStatus: "completed" }), "pack_exception");
+  assert.equal(holdKind({ packStatus: null, pickStatus: "completed" }), "short_pick");
+  assert.equal(holdKind({ packStatus: "cancelled", pickStatus: "open" }), "queue");
+});
+
+test("isNetworkError detects fetch failures", () => {
+  assert.equal(isNetworkError(new TypeError("Failed to fetch")), true);
+  assert.equal(isNetworkError(new Error("NetworkError when attempting")), true);
+  assert.equal(isNetworkError(new Error("Scan failed")), false);
+  assert.equal(isNetworkError("x"), false);
+});
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

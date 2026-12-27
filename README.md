@@ -1,0 +1,89 @@
+# PlaySmart WMS (MVP)
+
+Hebrew-first warehouse system: users, catalog, simulated channels, receiving, locations, pick, pack, handover, returns, counts, promotions, reports, and notices.
+
+BI, MCP, agents, and WhatsApp are outside this MVP. Sales channels and the courier are simulated. One order ships as one parcel. Data is synthetic.
+
+## Stack
+
+- **App:** Next.js (App Router) + TypeScript + Tailwind
+- **DB:** Postgres via Drizzle ORM
+- **Auth:** Google sign-in when the Google email matches an active user. Local email sign-in is available only when Google is not configured, or when `WMS_LOCAL_SIGNIN=1`.
+- **Host:** Render (see `render.yaml`)
+
+## Local setup
+
+1. Create a local database and copy the env template:
+
+```bash
+createdb playsmart_mvp
+cp .env.example .env.local
+```
+
+2. Install, apply the schema, and seed synthetic data:
+
+```bash
+npm install
+npm run db:push
+npm run db:seed
+npm run dev
+```
+
+Open http://localhost:3000 and sign in with an active seeded email, for example `tal@playsmart.local`.
+
+## Checks
+
+```bash
+npm run test:unit
+npm run test:scenarios
+npm run test:mvp
+npm run build
+```
+
+CI runs the same checks and blocks deploy when they fail.
+
+## Render
+
+This app is a **Node** web service (see `render.yaml` `runtime: node`). There is **no Dockerfile**.
+
+If deploy fails with `failed to read dockerfile: open Dockerfile: no such file or directory`, the service Environment is still **Docker**.
+
+1. Open the service → **Settings**.
+2. Set **Environment** to **Node** (not Docker).
+3. Clear any **Dockerfile path** field.
+4. Confirm **Build Command**: `npm ci && npm run build`
+5. Confirm **Start Command**: `npm run start`
+6. Confirm **Health Check Path**: `/api/health`
+
+Set these on the service:
+
+| Variable | Where |
+|---|---|
+| `DATABASE_URL` | Postgres connection string |
+| `GOOGLE_CLIENT_ID` | Google OAuth client |
+| `GOOGLE_CLIENT_SECRET` | Google OAuth client |
+
+Do not set `WMS_ALLOW_HEADER_AUTH` or `WMS_LOCAL_SIGNIN` on Render.
+
+Seed demo data once after the first deploy:
+
+```bash
+npm run db:seed
+```
+
+## MVP scope
+
+The MVP keeps the PoC floor flow and adds the client warehouse path:
+
+- Admin user management, role screens, and Google sign-in against an active user
+- Product create, edit, import, and stock age
+- Simulated channel orders, idempotent external id, and channel updates for on-hand and tracking
+- Order desk cancel and edit rules, including operations approval after picking starts
+- Purchase orders, receiving with a location scan, damaged quantity, and putaway
+- Location create and stock moves
+- Courier label, or packing slip and store manifest for store-run and self-pickup
+- Unpack and relabel, handover scan, returns, cycle count, and reasoned adjustments
+- Item history, policies, gift rules, commission report, guessed reports, and email notices
+- Offline scan outbox from the PoC, using any working scanner, printer, and screen
+
+Guessed reports stay in place until the Storeman report list arrives.

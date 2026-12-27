@@ -1,0 +1,61 @@
+import { connection } from "next/server";
+import { NextResponse } from "next/server";
+import { recordAudit } from "@/domain/audit";
+import {
+  SESSION_COOKIE,
+  loadSessionView,
+  resolveUser,
+} from "@/domain/session";
+import { parseBody, sessionSwitchSchema } from "@/lib/validators";
+
+export async function GET(req: Request) {
+  await connection();
+  try {
+    const { user, users } = await loadSessionView(req);
+    return NextResponse.json({ user, users });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown error";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
+
+export async function POST(req: Request) {
+  await connection();
+  try {
+    const googleConfigured = Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+    if (googleConfigured && process.env.WMS_LOCAL_SIGNIN !== "1") {
+      return NextResponse.json({ error: "יש להתחבר עם Google" }, { status: 403 });
+    }
+    const body = parseBody(sessionSwitchSchema, await req.json());
+    let user;
+    try {
+      user = await resolveUser(body.email);
+    } catch {
+      await recordAudit({
+        action: "login_failed",
+        entityType: "user",
+        detail: body.email,
+      });
+      return NextResponse.json({ error: "התחברות נכשלה" }, { status: 401 });
+    }
+    await recordAudit({
+      userId: user.id,
+      action: "login",
+      entityType: "user",
+      entityId: user.id,
+      detail: user.email,
+    });
+    const res = NextResponse.json({ user });
+    res.cookies.set(SESSION_COOKIE, user.email, {
+      path: "/",
+      sameSite: "lax",
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      maxAge: 60 * 60 * 24 * 30,
+    });
+    return res;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown error";
+    return NextResponse.json({ error: message }, { status: 400 });
+  }
+}
