@@ -31,6 +31,8 @@ npm run dev
 
 Open http://localhost:3000 and sign in with an active seeded email, for example `tal@playsmart.local`.
 
+The demo shop is at http://localhost:3000/shop. It uses a synthetic 100-item catalog and a fake checkout. A completed demo order is written to the warehouse as a `website` channel order.
+
 ## Checks
 
 ```bash
@@ -70,6 +72,8 @@ Seed demo data once after the first deploy:
 ```bash
 npm run db:seed
 ```
+
+The build also runs `scripts/seed-storefront.mjs`, which adds any missing demo-shop products and opening stock on an existing database.
 
 ## MVP scope
 
