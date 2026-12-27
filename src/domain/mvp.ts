@@ -259,7 +259,13 @@ export async function sendNotice(input: {
       }),
     );
   }
-  void drainNotify().catch(() => undefined);
+  const fail =
+    process.env.ALLOW_TEST_OVERRIDES === "1" ? process.env.NOTIFY_FAIL : undefined;
+  if (process.env.ALLOW_TEST_OVERRIDES === "1") {
+    await drainNotify(fail).catch(() => undefined);
+  } else {
+    void drainNotify().catch(() => undefined);
+  }
   return rows[0] ?? null;
 }
 

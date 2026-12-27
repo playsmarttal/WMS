@@ -1,12 +1,13 @@
 import { spawn } from "node:child_process";
+import { serviceDir } from "./service-root.mjs";
 
 const services = [
-  ["notify", "apps/notify/src/server.ts", 3010, "playsmart-notify"],
-  ["channels", "apps/channels/src/server.ts", 3011, "playsmart-channels"],
-  ["shipping", "apps/shipping/src/server.ts", 3012, "playsmart-shipping"],
-  ["mcp", "apps/mcp/src/server.ts", 3013, "playsmart-mcp"],
-  ["agent", "apps/agent/src/server.ts", 3014, "playsmart-agent"],
-  ["bi", "apps/bi/src/server.ts", 3015, "playsmart-bi"],
+  ["notify", 3010, "playsmart-notify"],
+  ["channels", 3011, "playsmart-channels"],
+  ["shipping", 3012, "playsmart-shipping"],
+  ["mcp", 3013, "playsmart-mcp"],
+  ["agent", 3014, "playsmart-agent"],
+  ["bi", 3015, "playsmart-bi"],
 ];
 
 async function healthy(port, service) {
@@ -29,9 +30,10 @@ async function waitFor(port, service) {
 }
 
 const started = [];
-for (const [name, file, port, service] of services) {
+for (const [name, port, service] of services) {
   if (await healthy(port, service)) continue;
-  const child = spawn("npx", ["tsx", file], {
+  const child = spawn("npm", ["start"], {
+    cwd: serviceDir(name),
     stdio: "inherit",
     detached: true,
     env: {
@@ -47,7 +49,7 @@ for (const [name, file, port, service] of services) {
 }
 
 try {
-  for (const [, , port, service] of services) await waitFor(port, service);
+  for (const [, port, service] of services) await waitFor(port, service);
   const [command, ...args] = process.argv.slice(2);
   if (!command) throw new Error("command required");
   const child = spawn(command, args, { stdio: "inherit", env: process.env });

@@ -31,6 +31,9 @@ jobs:
       CHANNELS_URL: http://127.0.0.1:3011
       SHIPPING_URL: http://127.0.0.1:3012
       MCP_URL: http://127.0.0.1:3013
+      PLAYSMART_SERVICES_ROOT: ${{ github.workspace }}/.services
+      # Shop main still holds the old warehouse copy until the standalone shop PR merges.
+      SHOP_GIT_REF: cursor/standalone-shop-72bc
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,17 +41,20 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run clone:services
       - run: npm run test:unit
       - run: npx drizzle-kit push --force
       - run: npm run db:seed
       - run: npm run test:scenarios
       - run: npm run test:mvp
       - run: npm run build
-      - run: npm run build:shop
+      - name: Build shop from its own repo
+        working-directory: .services/shop
+        run: npm run build
       - name: Start warehouse and shop
         run: |
           npm run start &
-          npm run start -w @playsmart/shop &
+          npm start --prefix .services/shop &
           for i in $(seq 1 40); do
             curl -sf http://127.0.0.1:3000/api/health && curl -sf http://127.0.0.1:3001/api/health && break
             sleep 1
