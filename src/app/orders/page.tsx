@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { FloorButton } from "@/components/floor-button";
 import { ScreenGate } from "@/components/screen-gate";
+import { Banner, Page, PageHeader } from "@/components/ui";
 import { useFeedback } from "@/components/ui-feedback";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
@@ -26,11 +27,11 @@ function OrderForm() {
   const [channelName, setChannelName] = useState("website");
   const [notes, setNotes] = useState("");
   const [coupon, setCoupon] = useState("");
-  const [name, setName] = useState("לקוח בדיקה");
+  const [name, setName] = useState<string>(he.orders.sampleName);
   const [phone, setPhone] = useState("0501234567");
-  const [street, setStreet] = useState("אלנבי");
+  const [street, setStreet] = useState<string>(he.orders.sampleStreet);
   const [house, setHouse] = useState("10");
-  const [city, setCity] = useState("תל אביב");
+  const [city, setCity] = useState<string>(he.orders.sampleCity);
   const [giftProductId, setGiftProductId] = useState("");
   const [deliveryMethod, setDeliveryMethod] = useState<"courier" | "store_run" | "self_pickup">("courier");
   const [deliveryInstruction, setDeliveryInstruction] = useState("");
@@ -45,7 +46,7 @@ function OrderForm() {
         if (items[0]) setProductId(items[0].id);
       })
       .catch((e: Error) => toast(humanError(e.message), "error"));
-  }, []);
+  }, [toast]);
 
   async function submit() {
     setBusy(true);
@@ -94,22 +95,17 @@ function OrderForm() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-10">
-      <h1 className="text-2xl font-semibold">{he.orders.title}</h1>
-      <p className="mt-1 text-zinc-600">{he.orders.subtitle}</p>
+    <Page>
+      <PageHeader title={he.orders.title} subtitle={he.orders.subtitle} />
 
-      {result && (
-        <p className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-800">
-          {result}
-        </p>
-      )}
+      {result && <Banner tone="success">{result}</Banner>}
 
       <div className="mt-6 space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block text-sm">
-            סוג
+            {he.orders.kind}
             <select
-              className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2"
+              className="field mt-1"
               value={type}
               onChange={(e) => setType(e.target.value as "standard" | "same_day")}
             >
@@ -120,7 +116,7 @@ function OrderForm() {
           <label className="block text-sm">
             {he.orders.source}
             <select
-              className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2"
+              className="field mt-1"
               value={channelName}
               onChange={(e) => setChannelName(e.target.value)}
             >
@@ -131,9 +127,9 @@ function OrderForm() {
             </select>
           </label>
           <label className="block text-sm">
-            מחירון
+            {he.orders.priceList}
             <select
-              className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2"
+              className="field mt-1"
               value={priceTier}
               onChange={(e) =>
                 setPriceTier(e.target.value as "consumer" | "store")
@@ -146,9 +142,9 @@ function OrderForm() {
         </div>
 
         <label className="block text-sm">
-          מוצר
+          {he.orders.product}
           <select
-            className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2"
+            className="field mt-1"
             value={productId}
             onChange={(e) => setProductId(e.target.value)}
           >
@@ -161,24 +157,24 @@ function OrderForm() {
         </label>
 
         <label className="block text-sm">
-          כמות
+          {he.orders.quantity}
           <input
             type="number"
             min={1}
-            className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2"
+            className="field mt-1"
             value={qty}
             onChange={(e) => setQty(Number(e.target.value))}
           />
         </label>
 
         <label className="block text-sm">
-          שורת מתנה (אופציונלי)
+          {he.orders.giftLine}
           <select
-            className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2"
+            className="field mt-1"
             value={giftProductId}
             onChange={(e) => setGiftProductId(e.target.value)}
           >
-            <option value="">ללא</option>
+            <option value="">{he.orders.noGift}</option>
             {products.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.sku} — {p.description}
@@ -188,40 +184,40 @@ function OrderForm() {
         </label>
 
         <label className="block text-sm">
-          הערות (עטיפת מתנה וכו׳)
+          {he.orders.notes}
           <input
-            className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2"
+            className="field mt-1"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
           />
         </label>
 
         <label className="block text-sm">
-          שיטת מסירה
+          {he.orders.deliveryMethod}
           <select
-            className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2"
+            className="field mt-1"
             value={deliveryMethod}
             onChange={(e) => setDeliveryMethod(e.target.value as "courier" | "store_run" | "self_pickup")}
           >
-            <option value="courier">שליח</option>
-            <option value="store_run">ריצת חנות</option>
-            <option value="self_pickup">איסוף עצמי</option>
+            <option value="courier">{he.orders.courier}</option>
+            <option value="store_run">{he.orders.storeRun}</option>
+            <option value="self_pickup">{he.orders.selfPickup}</option>
           </select>
         </label>
 
         <label className="block text-sm">
-          הוראת חבילה
+          {he.orders.instruction}
           <input
-            className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2"
+            className="field mt-1"
             value={deliveryInstruction}
             onChange={(e) => setDeliveryInstruction(e.target.value)}
           />
         </label>
 
         <label className="block text-sm">
-          קופון
+          {he.orders.coupon}
           <input
-            className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2"
+            className="field mt-1"
             value={coupon}
             onChange={(e) => setCoupon(e.target.value)}
           />
@@ -229,41 +225,41 @@ function OrderForm() {
 
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block text-sm">
-            שם
+            {he.orders.name}
             <input
-              className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2"
+              className="field mt-1"
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
           </label>
           <label className="block text-sm">
-            טלפון
+            {he.orders.phone}
             <input
-              className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2"
+              className="field mt-1"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
             />
           </label>
           <label className="block text-sm">
-            רחוב
+            {he.orders.street}
             <input
-              className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2"
+              className="field mt-1"
               value={street}
               onChange={(e) => setStreet(e.target.value)}
             />
           </label>
           <label className="block text-sm">
-            מספר
+            {he.orders.house}
             <input
-              className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2"
+              className="field mt-1"
               value={house}
               onChange={(e) => setHouse(e.target.value)}
             />
           </label>
           <label className="block text-sm sm:col-span-2">
-            עיר
+            {he.orders.city}
             <input
-              className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2"
+              className="field mt-1"
               value={city}
               onChange={(e) => setCity(e.target.value)}
             />
@@ -281,6 +277,6 @@ function OrderForm() {
           {busy ? he.common.waiting : he.orders.submit}
         </FloorButton>
       </div>
-    </main>
+    </Page>
   );
 }

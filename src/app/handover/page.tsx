@@ -1,13 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { DataTable, RowButton } from "@/components/data-table";
-import { FilterBar, useTableFilters, type ColumnFilter } from "@/components/filter-bar";
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { FloorButton } from "@/components/floor-button";
 import { ScreenGate } from "@/components/screen-gate";
+import { Badge, Ltr, Page, PageHeader, ScanPanel } from "@/components/ui";
 import { useFeedback } from "@/components/ui-feedback";
 import { WaitingNotice } from "@/components/waiting-notice";
-import { matchesTableFilters } from "@/domain/table-filters";
 import { he } from "@/i18n/he";
 import { humanError } from "@/lib/human-error";
 
@@ -21,13 +20,6 @@ type Parcel = {
   deliveryMethod?: string;
   deliveryInstruction?: string | null;
 };
-
-const handoverFilters: ColumnFilter[] = [
-  { id: "tracking", label: he.handover.tracking },
-  { id: "order", label: he.handover.order },
-  { id: "recipient", label: he.handover.recipient },
-  { id: "city", label: he.handover.city },
-];
 
 export default function HandoverPage() {
   return (
@@ -43,7 +35,8 @@ function HandoverDesk() {
   const [tracking, setTracking] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
-  const { search, setSearch, values, setValue } = useTableFilters();
+  const [lastHanded, setLastHanded] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(() => {
     fetch("/api/handover/list")
@@ -73,6 +66,7 @@ function HandoverDesk() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? he.common.error);
       toast(he.handover.handed, "success");
+      setLastHanded(value);
       setTracking("");
       load();
     } catch (err) {
@@ -82,101 +76,138 @@ function HandoverDesk() {
     }
   }
 
-  const visible = parcels.filter((parcel) =>
-    matchesTableFilters(
-      `${parcel.tracking ?? ""} ${parcel.externalId} ${parcel.recipientName} ${parcel.shipCity}`,
-      search,
-      [
-        { query: values.tracking ?? "", text: parcel.tracking ?? "" },
-        { query: values.order ?? "", text: parcel.externalId },
-        { query: values.recipient ?? "", text: parcel.recipientName },
-        { query: values.city ?? "", text: parcel.shipCity },
-      ],
-    ),
-  );
-
   return (
-    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
-      <h1 className="text-2xl font-semibold">{he.handover.title}</h1>
-      <p className="mt-1 text-zinc-600">{he.handover.subtitle}</p>
-
-      <form
-        className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-end"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void scan(tracking);
-        }}
-      >
-        <label className="block flex-1 text-sm font-medium text-zinc-700">
-          {he.handover.tracking}
-          <input
-            value={tracking}
-            onChange={(e) => setTracking(e.target.value)}
-            placeholder="PS-SIM-…"
-            className="floor-input mt-1 w-full font-mono"
-            autoFocus
-          />
-        </label>
-        <FloorButton type="submit" icon="handover" disabled={busy}>
-          {busy ? he.common.waitingTitle : he.handover.scan}
-        </FloorButton>
-      </form>
+    <Page>
+      <PageHeader
+        title={he.handover.title}
+        subtitle={he.handover.subtitle}
+        action={
+          <Link href="/audit" className="btn btn-secondary">
+            {he.handover.journal}
+          </Link>
+        }
+      />
 
       {(loading || busy) && <WaitingNotice />}
 
-      <FilterBar
-        search={search}
-        onSearchChange={setSearch}
-        fields={handoverFilters}
-        values={values}
-        onValueChange={setValue}
-      />
+      <div className="two-col">
+        <section className="card">
+          <div className="card-pad">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-bold">{he.handover.labeled}</h2>
+                <p className="page-sub">{he.handover.scanPanel}</p>
+              </div>
+              <Badge tone="info">
+                {parcels.length} {he.handover.inBatch}
+              </Badge>
+            </div>
+          </div>
+          <form
+            className="card-pad space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void scan(tracking);
+            }}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <ScanPanel title={he.handover.scan} hint={he.handover.scanHint} />
+              <FloorButton
+                icon="select"
+                tone="light"
+                type="button"
+                onClick={() => inputRef.current?.focus()}
+              >
+                {he.handover.manual}
+              </FloorButton>
+            </div>
+            <input
+              ref={inputRef}
+              value={tracking}
+              onChange={(e) => setTracking(e.target.value)}
+              placeholder="PS-SIM-…"
+              className="floor-input w-full"
+              autoFocus
+            />
+            <FloorButton type="submit" icon="scan" disabled={busy} className="w-full">
+              {busy ? he.common.waitingTitle : he.handover.scan}
+            </FloorButton>
+          </form>
+          <div className="table-wrap rounded-none border-0">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>{he.handover.order}</th>
+                  <th>{he.handover.trackingNo}</th>
+                  <th>{he.handover.destination}</th>
+                  <th>{he.handover.scanState}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {parcels.length === 0 && (
+                  <tr>
+                    <td colSpan={4}>{he.handover.empty}</td>
+                  </tr>
+                )}
+                {parcels.map((parcel) => (
+                  <tr key={parcel.id}>
+                    <td>
+                      <Ltr><span className="order-id">#{parcel.externalId}</span></Ltr>
+                    </td>
+                    <td>
+                      <Ltr>{parcel.tracking ?? "—"}</Ltr>
+                    </td>
+                    <td>{parcel.shipCity}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="badge badge-warning"
+                        disabled={busy || !parcel.tracking}
+                        onClick={() => void scan(parcel.tracking ?? "")}
+                      >
+                        {he.handover.waitingScan}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
 
-      {!loading && (
-        <DataTable
-          rows={visible}
-          empty={he.handover.empty}
-          columns={[
-            {
-              header: he.handover.tracking,
-              cell: (parcel) => parcel.tracking ?? "—",
-              className: "font-mono font-semibold",
-            },
-            { header: he.handover.order, cell: (parcel) => parcel.externalId },
-            { header: he.handover.recipient, cell: (parcel) => parcel.recipientName },
-            { header: he.handover.city, cell: (parcel) => parcel.shipCity },
-            {
-              header: "מסירה",
-              cell: (parcel) =>
-                `${parcel.deliveryMethod ?? "courier"}${parcel.deliveryInstruction ? ` · ${parcel.deliveryInstruction}` : ""}`,
-            },
-            {
-              header: he.handover.label,
-              cell: (parcel) =>
-                parcel.labelUrl ? (
-                  <a href={parcel.labelUrl} target="_blank" rel="noreferrer" className="font-semibold underline">
-                    {he.handover.label}
-                  </a>
-                ) : (
-                  "—"
-                ),
-            },
-            {
-              header: he.handover.hand,
-              cell: (parcel) => (
-                <RowButton
-                  icon="handover"
-                  tone="green"
-                  disabled={busy || !parcel.tracking}
-                  onClick={() => void scan(parcel.tracking ?? "")}
-                >
-                  {he.handover.hand}
-                </RowButton>
-              ),
-            },
-          ]}
-        />
+        <aside className="card card-pad space-y-4">
+          <h2 className="text-xl font-bold">{he.handover.batch}</h2>
+          <p className="page-sub">{he.shell.warehouse}</p>
+          <div className="flex items-center justify-between text-sm">
+            <span>{he.handover.scanState}</span>
+            <span className="font-bold">
+              {parcels.length} {he.handover.waitingScan}
+            </span>
+          </div>
+          {parcels[0] && (
+            <FloorButton
+              icon="handover"
+              className="w-full"
+              disabled={busy || !parcels[0].tracking}
+              onClick={() => void scan(parcels[0].tracking ?? "")}
+            >
+              {he.handover.hand} {parcels[0].externalId}
+            </FloorButton>
+          )}
+        </aside>
+      </div>
+
+      {lastHanded && (
+        <div className="card card-pad flex items-center justify-between gap-3">
+          <div>
+            <div className="font-bold">{he.handover.lastHandover}</div>
+            <p className="page-sub">
+              <Ltr>{lastHanded}</Ltr>
+            </p>
+          </div>
+          <Badge tone="success">{he.handover.completed}</Badge>
+        </div>
       )}
-    </main>
+    </Page>
   );
 }

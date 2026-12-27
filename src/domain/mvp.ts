@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   appliedPromotions,
@@ -535,7 +535,7 @@ export async function receivePurchaseOrder(input: {
 
 export async function listOrders() {
   const db = getDb();
-  return db
+  const rows = await db
     .select({
       id: orders.id,
       externalId: orders.externalId,
@@ -544,6 +544,7 @@ export async function listOrders() {
       priceTier: orders.priceTier,
       notes: orders.notes,
       recipientName: orders.recipientName,
+      shipCity: orders.shipCity,
       deliveryMethod: orders.deliveryMethod,
       deliveryInstruction: orders.deliveryInstruction,
       couponCodeSnapshot: orders.couponCodeSnapshot,
@@ -553,6 +554,24 @@ export async function listOrders() {
     .from(orders)
     .innerJoin(channels, eq(channels.id, orders.channelId))
     .orderBy(desc(orders.createdAt));
+  const ids = rows.map((row) => row.id);
+  const lines = ids.length
+    ? await db
+        .select({
+          orderId: orderLines.orderId,
+          quantity: orderLines.quantity,
+        })
+        .from(orderLines)
+        .where(inArray(orderLines.orderId, ids))
+    : [];
+  const units = new Map<string, number>();
+  for (const line of lines) {
+    units.set(line.orderId, (units.get(line.orderId) ?? 0) + line.quantity);
+  }
+  return rows.map((row) => ({
+    ...row,
+    unitCount: units.get(row.id) ?? 0,
+  }));
 }
 
 export async function requestOrderChange(input: {

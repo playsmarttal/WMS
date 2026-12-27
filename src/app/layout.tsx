@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { Heebo } from "next/font/google";
 import { AppShell } from "@/components/app-shell";
 import { Providers } from "@/components/providers";
@@ -14,10 +15,10 @@ export const metadata: Metadata = {
   description: "Warehouse management for PlaySmart",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="he" dir="rtl" className={`${heebo.variable} h-full`}>
-      <body className="min-h-full flex flex-col bg-zinc-50 font-sans text-zinc-900 antialiased">
+      <body className="min-h-full flex flex-col bg-[var(--page-bg)] font-sans text-[var(--text)] antialiased">
         <Providers>
           <AppShell>{children}</AppShell>
         </Providers>

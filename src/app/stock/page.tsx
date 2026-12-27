@@ -1,43 +1,37 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { DataTable } from "@/components/data-table";
-import { FilterBar, useTableFilters, type ColumnFilter } from "@/components/filter-bar";
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Icon } from "@/components/icons";
 import { ScreenGate } from "@/components/screen-gate";
+import { Badge, Ltr, Page, PageHeader } from "@/components/ui";
 import { useFeedback } from "@/components/ui-feedback";
 import { WaitingNotice } from "@/components/waiting-notice";
-import { matchesTableFilters } from "@/domain/table-filters";
 import { he } from "@/i18n/he";
 import { humanError } from "@/lib/human-error";
+import { formatWarehouseStamp } from "@/lib/warehouse-time";
 
 type StockRow = {
   productId: string;
   sku: string;
+  barcode?: string;
   description: string;
   onHand: number;
   reserved: number;
   available: number;
   stockAgeDays: number | null;
   recommendedAge: string | null;
-  consumerPrice: string;
-  storePrice: string | null;
+  pickLocation?: string | null;
 };
 
-function ageGroup(row: StockRow) {
-  const age = row.recommendedAge?.trim();
-  return age ? age : "—";
-}
-
-function daysInWarehouse(row: StockRow) {
-  return row.stockAgeDays == null ? "—" : String(row.stockAgeDays);
-}
-
-const stockFilters: ColumnFilter[] = [
-  { id: "sku", label: he.stock.sku },
-  { id: "description", label: he.stock.description },
-  { id: "age", label: he.stock.age, dir: "ltr" },
-  { id: "daysInWarehouse", label: he.stock.daysInWarehouse },
-];
+type HistoryRow = {
+  kind: string;
+  type: string;
+  quantity: number;
+  externalId?: string;
+  reason?: string | null;
+  createdAt: string;
+};
 
 export default function StockPage() {
   return (
@@ -51,7 +45,10 @@ function StockTable() {
   const { toast } = useFeedback();
   const [stock, setStock] = useState<StockRow[]>([]);
   const [loading, setLoading] = useState(true);
-  const { search, setSearch, values, setValue } = useTableFilters();
+  const [search, setSearch] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [history, setHistory] = useState<HistoryRow[]>([]);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     fetch("/api/stock")
@@ -59,69 +56,168 @@ function StockTable() {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error ?? he.common.error);
         setStock(data.stock);
+        setSelectedId(data.stock[0]?.productId ?? null);
       })
       .catch((err: Error) => toast(humanError(err.message), "error"))
       .finally(() => setLoading(false));
   }, [toast]);
 
-  const rows = stock
-    .filter((row) =>
-      matchesTableFilters(`${row.sku} ${row.description}`, search, [
-        { query: values.sku ?? "", text: row.sku },
-        { query: values.description ?? "", text: row.description },
-        { query: values.age ?? "", text: ageGroup(row) },
-        { query: values.daysInWarehouse ?? "", text: daysInWarehouse(row) },
-      ]),
-    )
-    .map((row) => ({ ...row, id: row.productId }));
+  useEffect(() => {
+    if (!selectedId) return;
+    fetch(`/api/mvp?view=history&productId=${selectedId}`)
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) return;
+        setHistory((data.rows ?? []).slice(-3).reverse());
+      })
+      .catch(() => setHistory([]));
+  }, [selectedId]);
+
+  const rows = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    if (!needle) return stock;
+    return stock.filter((row) =>
+      `${row.sku} ${row.description} ${row.barcode ?? ""}`.toLowerCase().includes(needle),
+    );
+  }, [search, stock]);
+
+  const selected = stock.find((row) => row.productId === selectedId) ?? rows[0] ?? null;
 
   return (
-    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
-      <h1 className="text-2xl font-semibold">{he.stock.title}</h1>
-      <p className="mt-1 text-zinc-600">{he.stock.subtitle}</p>
-
-      <FilterBar
-        search={search}
-        onSearchChange={setSearch}
-        fields={stockFilters}
-        values={values}
-        onValueChange={setValue}
+    <Page>
+      <PageHeader
+        title={he.stock.title}
+        subtitle={he.stock.subtitle}
+        action={
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => searchRef.current?.focus()}
+          >
+            {he.stock.advanced}
+          </button>
+        }
       />
 
       {loading && <WaitingNotice />}
 
-      {!loading && (
-        <DataTable
-          rows={rows}
-          empty={he.stock.empty}
-          columns={[
-            { header: he.stock.sku, cell: (row) => row.sku, className: "font-semibold" },
-            { header: he.stock.description, cell: (row) => row.description },
-            { header: he.stock.onHand, cell: (row) => row.onHand, className: "tabular-nums" },
-            { header: he.stock.reserved, cell: (row) => row.reserved, className: "tabular-nums" },
-            { header: he.stock.available, cell: (row) => row.available, className: "tabular-nums font-semibold" },
-            {
-              header: he.stock.age,
-              cell: (row) => <span dir="ltr">{ageGroup(row)}</span>,
-            },
-            {
-              header: he.stock.daysInWarehouse,
-              cell: (row) => daysInWarehouse(row),
-              className: "tabular-nums",
-            },
-            {
-              header: he.stock.consumer,
-              cell: (row) => `₪${row.consumerPrice}`,
-              className: "tabular-nums",
-            },
-            {
-              header: he.stock.store,
-              cell: (row) => (row.storePrice ? `₪${row.storePrice}` : "—"),
-              className: "tabular-nums",
-            },
-          ]}
-        />
-      )}
-    </main>
+      <div className="two-col">
+        <section className="card">
+          <div className="card-pad flex flex-wrap items-center gap-3">
+            <label className="search-field flex-1">
+              <Icon name="search" size={16} />
+              <input
+                ref={searchRef}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder={he.stock.search}
+              />
+            </label>
+            <span className="chip">{he.stock.allAreas}</span>
+          </div>
+          <div className="table-wrap rounded-none border-0">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>{he.stock.item}</th>
+                  <th>{he.stock.onHand}</th>
+                  <th>{he.stock.reserved}</th>
+                  <th>{he.stock.available}</th>
+                  <th>{he.stock.location}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.length === 0 && (
+                  <tr>
+                    <td colSpan={5}>{he.stock.empty}</td>
+                  </tr>
+                )}
+                {rows.map((row) => (
+                  <tr
+                    key={row.productId}
+                    className="cursor-pointer"
+                    onClick={() => setSelectedId(row.productId)}
+                  >
+                    <td>
+                      <div className="font-bold">{row.description}</div>
+                      <div className="page-sub">
+                        <Ltr>{row.sku}</Ltr>
+                      </div>
+                    </td>
+                    <td>{row.onHand}</td>
+                    <td>{row.reserved}</td>
+                    <td>
+                      <Badge tone={row.available > 0 ? "success" : "danger"}>{row.available}</Badge>
+                    </td>
+                    <td>
+                      <Ltr>{row.pickLocation ?? "—"}</Ltr>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="px-4 py-3 text-sm text-[var(--text-muted)]">
+            {he.stock.showing} {rows.length}
+          </p>
+        </section>
+
+        {selected && (
+          <aside className="card card-pad space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold">{selected.description}</h2>
+                <p className="page-sub">
+                  <Ltr>
+                    {selected.sku}
+                    {selected.barcode ? ` · ${selected.barcode}` : ""}
+                  </Ltr>
+                </p>
+              </div>
+              <Badge tone="success">{he.stock.availableStock}</Badge>
+            </div>
+            <div className="flex items-center justify-between text-sm">
+              <span>{he.stock.stockAge}</span>
+              <Badge tone="neutral">
+                {selected.stockAgeDays ?? "—"} {he.stock.days}
+              </Badge>
+            </div>
+            <div className="flex items-center justify-between text-sm">
+              <span>{he.stock.pickLocation}</span>
+              <Badge tone="info">
+                <Ltr>{selected.pickLocation ?? "—"}</Ltr>
+              </Badge>
+            </div>
+            <div>
+              <h3 className="font-bold">{he.stock.ledger}</h3>
+              <p className="page-sub">{he.stock.ledgerHint}</p>
+              <ul className="mt-3 space-y-3">
+                {history.map((row, index) => {
+                  const stamp = formatWarehouseStamp(row.createdAt);
+                  const incoming = row.kind === "ledger" && row.type !== "pick";
+                  return (
+                    <li key={`${row.createdAt}-${index}`} className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="font-bold">{row.reason || row.externalId || row.type}</div>
+                        <p className="page-sub">
+                          <Ltr>{stamp.time}</Ltr>
+                        </p>
+                      </div>
+                      <Badge tone={incoming ? "success" : "info"}>
+                        {incoming ? "+" : "−"}
+                        {row.quantity}
+                      </Badge>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+            <Link href={`/history?productId=${selected.productId}`} className="btn btn-secondary w-full">
+              {he.stock.allMoves}
+            </Link>
+          </aside>
+        )}
+      </div>
+    </Page>
   );
 }

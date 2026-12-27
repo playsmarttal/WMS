@@ -2,15 +2,15 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { DataTable, RowButton } from "@/components/data-table";
-import { FilterBar, useTableFilters, type ColumnFilter } from "@/components/filter-bar";
+import { FloorButton } from "@/components/floor-button";
 import { ScreenGate } from "@/components/screen-gate";
+import { Badge, Chip, Ltr, Page, PageHeader, ScanPanel } from "@/components/ui";
 import { useFeedback } from "@/components/ui-feedback";
 import { WaitingNotice } from "@/components/waiting-notice";
-import { matchesTableFilters } from "@/domain/table-filters";
 import { he } from "@/i18n/he";
 import { humanError } from "@/lib/human-error";
 import { getLastBasketBarcode, setLastBasketBarcode } from "@/lib/prefs";
+import { formatWarehouseStamp } from "@/lib/warehouse-time";
 
 type QueueOrder = {
   id: string;
@@ -20,22 +20,10 @@ type QueueOrder = {
   recipientName: string;
   shipCity: string;
   notes: string | null;
+  createdAt: string;
+  unitCount?: number;
+  skuCount?: number;
 };
-
-const pickFilters: ColumnFilter[] = [
-  { id: "order", label: he.pick.order },
-  { id: "customer", label: he.pick.customer },
-  { id: "city", label: he.pick.city },
-  {
-    id: "kind",
-    label: he.pick.kind,
-    options: [
-      { value: "same_day", label: he.pick.sameDay },
-      { value: "standard", label: he.pick.standard },
-    ],
-  },
-  { id: "notes", label: he.pick.notes },
-];
 
 export default function PickPage() {
   return (
@@ -51,28 +39,25 @@ function PickQueue() {
   const [orders, setOrders] = useState<QueueOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [startingId, setStartingId] = useState<string | null>(null);
-  const { search, setSearch, values, setValue } = useTableFilters();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [sameDayOnly, setSameDayOnly] = useState(false);
 
-  function load() {
-    setLoading(true);
+  useEffect(() => {
     fetch("/api/pick/queue")
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error ?? he.common.error);
         setOrders(data.orders);
+        setSelectedId((current) => current ?? data.orders[0]?.id ?? null);
       })
       .catch((err: Error) => toast(humanError(err.message), "error"))
       .finally(() => setLoading(false));
-  }
-
-  useEffect(() => {
-    load();
-  }, []);
+  }, [toast]);
 
   async function startOrder(orderId: string) {
     const basketBarcode = await prompt({
-      title: "סריקת סלסלה",
-      body: "סרוק או הזן את ברקוד הסלסלה להתחלת ליקוט.",
+      title: he.pick.basketPromptTitle,
+      body: he.pick.basketPromptBody,
       label: he.pick.basket,
       defaultValue: getLastBasketBarcode(),
       confirmLabel: he.pick.start,
@@ -96,73 +81,72 @@ function PickQueue() {
     }
   }
 
-  const rows = orders.filter((order) => {
-    const kind = order.type === "same_day" ? he.pick.sameDay : he.pick.standard;
-    return matchesTableFilters(
-      `${order.externalId} ${order.recipientName} ${order.shipCity} ${kind} ${order.notes ?? ""}`,
-      search,
-      [
-        { query: values.order ?? "", text: order.externalId },
-        { query: values.customer ?? "", text: order.recipientName },
-        { query: values.city ?? "", text: order.shipCity },
-        { query: values.kind ?? "", text: order.type, exact: true },
-        { query: values.notes ?? "", text: order.notes ?? "" },
-      ],
-    );
-  });
+  const sameDayCount = orders.filter((order) => order.type === "same_day").length;
+  const rows = sameDayOnly ? orders.filter((order) => order.type === "same_day") : orders;
+  const selected = rows.find((order) => order.id === selectedId) ?? rows[0] ?? null;
 
   return (
-    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
-      <h1 className="text-2xl font-semibold">{he.pick.title}</h1>
-      <p className="mt-2 text-zinc-600">{he.pick.subtitle}</p>
+    <Page>
+      <PageHeader title={he.pick.title} subtitle={he.pick.subtitle} />
 
-      <FilterBar
-        search={search}
-        onSearchChange={setSearch}
-        fields={pickFilters}
-        values={values}
-        onValueChange={setValue}
-      />
+      <div className="flex flex-wrap gap-2">
+        <Chip active={!sameDayOnly} onClick={() => setSameDayOnly(false)}>
+          {he.pick.allOrders} · {orders.length}
+        </Chip>
+        <Chip active={sameDayOnly} onClick={() => setSameDayOnly(true)}>
+          {he.pick.sameDay} · {sameDayCount}
+        </Chip>
+      </div>
 
       {loading && <WaitingNotice />}
       {startingId && <WaitingNotice />}
 
-      {!loading && (
-        <DataTable
-          rows={rows}
-          empty={he.pick.empty}
-          columns={[
-            { header: he.pick.order, cell: (order) => order.externalId, className: "font-semibold" },
-            { header: he.pick.customer, cell: (order) => order.recipientName },
-            { header: he.pick.city, cell: (order) => order.shipCity },
-            {
-              header: he.pick.kind,
-              cell: (order) =>
-                order.type === "same_day" ? (
-                  <span className="rounded-full bg-orange-100 px-3 py-1 text-sm font-bold text-orange-900">
-                    {he.pick.sameDay}
-                  </span>
-                ) : (
-                  he.pick.standard
-                ),
-            },
-            { header: he.pick.notes, cell: (order) => order.notes || "—" },
-            {
-              header: he.pick.start,
-              cell: (order) => (
-                <RowButton
-                  icon="pick"
-                  tone="orange"
-                  disabled={startingId === order.id}
-                  onClick={() => void startOrder(order.id)}
-                >
-                  {startingId === order.id ? he.common.waitingTitle : he.pick.start}
-                </RowButton>
-              ),
-            },
-          ]}
-        />
+      {!loading && rows.length === 0 && <p className="page-sub">{he.pick.empty}</p>}
+
+      <div className="space-y-3">
+        {rows.map((order) => {
+          const stamp = formatWarehouseStamp(order.createdAt);
+          const selectedCard = selected?.id === order.id;
+          return (
+            <button
+              key={order.id}
+              type="button"
+              className={`pick-card ${selectedCard ? "selected" : ""}`}
+              onClick={() => setSelectedId(order.id)}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <Ltr><span className="order-id text-lg">#{order.externalId}</span></Ltr>
+                <Badge tone={order.type === "same_day" ? "warning" : "neutral"}>
+                  {order.type === "same_day" ? he.pick.sameDay : he.pick.standard}
+                </Badge>
+              </div>
+              <p className="page-sub">
+                {order.unitCount ?? 0} {he.pick.unitsCount} · {order.skuCount ?? 0} {he.pick.skusCount} ·{" "}
+                <Ltr>{stamp.time}</Ltr>
+              </p>
+              {selectedCard && (
+                <p className="mt-3 text-sm font-bold text-[var(--primary)]">{he.pick.basketRequired}</p>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      <ScanPanel title={he.pick.routeTitle} hint={he.pick.routeHint} />
+
+      {selected && (
+        <div className="handheld-actions">
+          <FloorButton
+            icon="scan"
+            className="w-full"
+            disabled={startingId === selected.id}
+            onClick={() => void startOrder(selected.id)}
+          >
+            {he.pick.scanBasketFor} {selected.externalId}
+          </FloorButton>
+          <p className="text-center text-sm text-[var(--text-muted)]">{he.pick.chooseThenScan}</p>
+        </div>
       )}
-    </main>
+    </Page>
   );
 }

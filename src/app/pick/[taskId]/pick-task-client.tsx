@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
-import { FloorButton, FloorLink } from "@/components/floor-button";
+import { useEffect, useRef, useState } from "react";
+import { FloorButton } from "@/components/floor-button";
+import { Badge, Banner, Ltr, Page, Progress, ScanPanel } from "@/components/ui";
 import { useFeedback } from "@/components/ui-feedback";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
@@ -32,9 +33,16 @@ type PickTask = {
   lines: PickLine[];
 };
 
+function locationHint(code: string) {
+  const [row, column, bin] = code.split("-");
+  if (!row || !column || !bin) return code;
+  return `${he.pick.aisle} ${row} · ${he.pick.column} ${column} · ${he.pick.bin} ${bin}`;
+}
+
 export function PickTaskClient({ taskId }: { taskId: string }) {
   const router = useRouter();
   const { confirm, toast } = useFeedback();
+  const inputRef = useRef<HTMLInputElement>(null);
   const [task, setTask] = useState<PickTask | null>(null);
   const [activeLineId, setActiveLineId] = useState<string | null>(null);
   const [barcode, setBarcode] = useState("");
@@ -42,16 +50,21 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    const res = await fetch(`/api/pick/task/${taskId}`);
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error ?? "Failed to load task");
-    setTask(data.task);
-  }, [taskId]);
-
   useEffect(() => {
-    load().catch((err: Error) => setError(humanError(err.message)));
-  }, [load]);
+    let stop = false;
+    fetch(`/api/pick/task/${taskId}`)
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error ?? he.common.error);
+        if (!stop) setTask(data.task);
+      })
+      .catch((err: Error) => {
+        if (!stop) setError(humanError(err.message));
+      });
+    return () => {
+      stop = true;
+    };
+  }, [taskId]);
 
   function noteTouched(before: PickTask | null, nextTask: PickTask) {
     const touched = nextTask.lines.find((line) => {
@@ -83,7 +96,7 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
         body: JSON.stringify(body),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Scan failed");
+      if (!res.ok) throw new Error(data.error ?? he.common.error);
       noteTouched(task, data.task);
       setTask(data.task);
       setBarcode("");
@@ -91,9 +104,9 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
       if (isNetworkError(err)) {
         await enqueueScan({ id: clientScanId, url: "/api/pick/scan", body });
         setBarcode("");
-        toast("אין רשת · הסריקה נשמרה לסנכרון", "info");
+        toast(he.pick.offlineSaved, "info");
       } else {
-        const message = humanError(err instanceof Error ? err.message : "Scan failed");
+        const message = humanError(err instanceof Error ? err.message : he.common.error);
         setError(message);
         toast(message, "error");
       }
@@ -119,12 +132,12 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Short failed");
+      if (!res.ok) throw new Error(data.error ?? he.common.error);
       noteTouched(task, data.task);
       setTask(data.task);
-      toast("סומן כחסר במדף", "info");
+      toast(he.pick.shortDone, "info");
     } catch (err) {
-      const message = humanError(err instanceof Error ? err.message : "Short failed");
+      const message = humanError(err instanceof Error ? err.message : he.common.error);
       setError(message);
       toast(message, "error");
     } finally {
@@ -142,17 +155,17 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
         body: JSON.stringify({ pickTaskId: taskId }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Complete failed");
+      if (!res.ok) throw new Error(data.error ?? he.common.error);
       setTask(data.task);
       const hasShort = data.task.lines.some((l: PickLine) => l.status === "short");
-      toast(hasShort ? "ליקוט הושלם עם חוסרים" : "ליקוט הושלם", "success");
+      toast(hasShort ? he.pick.completeShort : he.pick.completeDone, "success");
       if (hasShort) {
         router.push("/ops");
       } else {
         router.push("/pack");
       }
     } catch (err) {
-      const message = humanError(err instanceof Error ? err.message : "Complete failed");
+      const message = humanError(err instanceof Error ? err.message : he.common.error);
       setError(message);
       toast(message, "error");
       setBusy(false);
@@ -161,10 +174,10 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
 
   async function cancel() {
     const ok = await confirm({
-      title: "ביטול ליקוט?",
-      body: "הליקוט וההזמנה יבוטלו. יחידות שנסרקו יוחזרו למלאי.",
-      confirmLabel: "בטל ליקוט",
-      cancelLabel: "המשך ליקוט",
+      title: he.pick.cancelTitle,
+      body: he.pick.cancelBody,
+      confirmLabel: he.pick.cancelConfirm,
+      cancelLabel: he.pick.cancelKeep,
       danger: true,
     });
     if (!ok) return;
@@ -177,11 +190,11 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
         body: JSON.stringify({ pickTaskId: taskId }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Cancel failed");
-      toast("הליקוט בוטל", "info");
+      if (!res.ok) throw new Error(data.error ?? he.common.error);
+      toast(he.pick.cancelDone, "info");
       router.push("/pick");
     } catch (err) {
-      const message = humanError(err instanceof Error ? err.message : "Cancel failed");
+      const message = humanError(err instanceof Error ? err.message : he.common.error);
       setError(message);
       toast(message, "error");
       setBusy(false);
@@ -190,150 +203,184 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
 
   if (!task) {
     return (
-      <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-10">
-        {error ? (
-          <p className="text-red-700">{error}</p>
-        ) : (
-          <WaitingNotice />
-        )}
-      </main>
+      <Page>
+        {error ? <Banner tone="danger">{error}</Banner> : <WaitingNotice />}
+      </Page>
     );
   }
 
   const done = task.lines.every(
     (l) => l.status === "short" || l.pickedQty >= l.expectedQty,
   );
+  const finishedUnits = task.lines.reduce((sum, line) => sum + line.pickedQty, 0);
+  const totalUnits = task.lines.reduce((sum, line) => sum + line.expectedQty, 0);
+  const active =
+    task.lines.find((line) => line.id === activeLineId) ??
+    task.lines.find((line) => line.status !== "short" && line.pickedQty < line.expectedQty) ??
+    task.lines[0];
+  const lastPicked = [...task.lines].reverse().find((line) => line.pickedQty > 0);
 
   return (
-    <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-10">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">ליקוט {task.externalId}</h1>
-        <FloorLink href="/pick" icon="back">
-          {he.pick.back}
-        </FloorLink>
-      </div>
-      <p className="mt-2 text-zinc-600">
-        סלסלה {task.basketBarcode ?? "—"}
-        {task.notes ? ` · ${task.notes}` : ""}
+    <Page>
+      <p className="page-sub">
+        {he.pick.order} <Ltr>{task.externalId}</Ltr>
+        {" · "}
+        {he.pick.basket} <Ltr>{task.basketBarcode ?? "—"}</Ltr>
       </p>
 
-      {error && (
-        <p className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-red-700">
-          {error}
+      <Progress
+        done={finishedUnits}
+        total={totalUnits}
+        label={`${Math.min(finishedUnits + (done ? 0 : 1), Math.max(totalUnits, 1))} ${he.pick.of} ${totalUnits} ${he.pick.units}`}
+      />
+
+      {error && <Banner tone="danger" title={he.common.error}>{error}</Banner>}
+
+      {active && (
+        <section className="card card-pad">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-sm text-[var(--text-muted)]">{he.pick.nextLocation}</p>
+              <div className="location-code">{active.location}</div>
+              <p className="page-sub">{locationHint(active.location)}</p>
+            </div>
+            {active.locationScanned ? (
+              <Badge tone="success">{he.pick.locationVerified}</Badge>
+            ) : (
+              <Badge tone="warning">{he.mvp.notScanned}</Badge>
+            )}
+          </div>
+        </section>
+      )}
+
+      {active && (
+        <section className="card card-pad">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="text-lg font-bold">
+                {active.description}
+                {active.lineType === "gift" ? ` · ${he.pick.gift}` : ""}
+              </div>
+              <div className="page-sub">
+                {he.mvp.sku} <Ltr>{active.sku}</Ltr>
+              </div>
+            </div>
+            <Badge tone="info">
+              {Math.max(active.expectedQty - active.pickedQty, 0)} {he.pick.toScan}
+            </Badge>
+          </div>
+          <div className="mt-3 flex items-end justify-between gap-3">
+            <Ltr>
+              <span className="text-sm text-[var(--text-muted)]">{active.barcode}</span>
+            </Ltr>
+            <Ltr>
+              <span className="text-2xl font-bold text-[var(--primary)]">
+                {active.pickedQty} / {active.expectedQty}
+              </span>
+            </Ltr>
+          </div>
+        </section>
+      )}
+
+      <ScanPanel
+        title={active?.locationScanned ? he.pick.scanProduct : he.pick.scanLocation}
+        hint={he.pick.scanHint}
+      />
+      {lastPicked && (
+        <p className="text-sm text-[var(--success)]">
+          {he.pick.alreadyPicked}: {lastPicked.description} · {lastPicked.pickedQty}
         </p>
       )}
 
-      <ul className="mt-6 space-y-3">
-        {task.lines.map((line) => (
-          <li
-            key={line.id}
-            className={`rounded-xl border p-4 text-right shadow-sm ${
-              activeLineId === line.id
-                ? "border-zinc-900 bg-white"
-                : "border-zinc-200 bg-white"
-            }`}
-          >
-            <div className="font-medium">
-              {line.description}
-              {line.lineType === "gift" ? ` · ${he.pick.gift}` : ""}
-            </div>
-            <div className="text-sm text-zinc-600">
-              מיקום {line.location} · {line.sku} · ברקוד {line.barcode}
-            </div>
-            <div className="mt-1 text-sm">
-              {line.pickedQty}/{line.expectedQty}
-              {line.status === "picked" ? " · הושלם" : ""}
-              {line.status === "short" ? " · חסר" : ""}
-            </div>
-            {task.status === "in_progress" &&
-              line.status !== "short" &&
-              line.pickedQty < line.expectedQty && (
-                <div className="mt-2 flex flex-wrap items-center gap-3">
-                  <label className="flex items-center gap-2 text-sm text-zinc-600">
-                    {he.pick.foundQty}
-                    <input
-                      type="number"
-                      min={0}
-                      value={foundQty[line.id] ?? String(line.pickedQty)}
-                      onChange={(e) =>
-                        setFoundQty((current) => ({
-                          ...current,
-                          [line.id]: e.target.value,
-                        }))
-                      }
-                      className="w-16 rounded border border-zinc-300 px-2 py-1 text-right"
-                    />
-                  </label>
-                  <FloorButton
-                    icon="alert"
-                    tone="amber"
-                    disabled={busy}
-                    onClick={() => void shortLine(line.id)}
-                  >
-                    {he.pick.short}
-                  </FloorButton>
-                </div>
-              )}
-          </li>
-        ))}
-      </ul>
-
       {task.status === "in_progress" && !done && (
         <form
-          className="mt-6 space-y-3"
+          className="space-y-3"
           onSubmit={(e) => {
             e.preventDefault();
             void scan();
           }}
         >
           <input
+            ref={inputRef}
             value={barcode}
             onChange={(e) => setBarcode(e.target.value)}
             placeholder={he.pick.scanAny}
-            className="floor-input w-full"
+            className="floor-input"
             autoFocus
           />
-          <FloorButton
-            type="submit"
-            icon="scan"
-            tone="orange"
-            disabled={busy || !barcode.trim()}
-            className="w-full"
-          >
-            {busy ? he.common.waiting : he.pick.scan}
-          </FloorButton>
+          {active && active.status !== "short" && active.pickedQty < active.expectedQty && (
+            <label className="mb-3 flex items-center gap-2 text-sm">
+              {he.pick.foundQty}
+              <input
+                type="number"
+                min={0}
+                value={foundQty[active.id] ?? String(active.pickedQty)}
+                onChange={(e) =>
+                  setFoundQty((current) => ({
+                    ...current,
+                    [active.id]: e.target.value,
+                  }))
+                }
+                className="field w-20"
+              />
+            </label>
+          )}
+          <div className="handheld-actions">
+            <FloorButton
+              type="submit"
+              icon="scan"
+              disabled={busy || !barcode.trim()}
+              className="w-full"
+            >
+              {busy ? he.common.waiting : he.pick.scanItem}
+            </FloorButton>
+            <div className="grid grid-cols-2 gap-2">
+              <FloorButton
+                icon="select"
+                tone="light"
+                disabled={busy}
+                onClick={() => inputRef.current?.focus()}
+              >
+                {he.pick.manual}
+              </FloorButton>
+              <FloorButton
+                icon="alert"
+                tone="danger"
+                disabled={busy || !active}
+                onClick={() => active && void shortLine(active.id)}
+              >
+                {he.pick.short}
+              </FloorButton>
+            </div>
+            <FloorButton
+              icon="cancel"
+              tone="danger"
+              disabled={busy}
+              onClick={() => void cancel()}
+              className="w-full"
+            >
+              {he.pick.cancel}
+            </FloorButton>
+          </div>
         </form>
       )}
 
       {task.status === "in_progress" && done && (
-        <FloorButton
-          icon="check"
-          tone="green"
-          disabled={busy}
-          onClick={() => void complete()}
-          className="mt-6 w-full"
-        >
-          {busy ? he.common.waiting : he.pick.complete}
-        </FloorButton>
-      )}
-
-      {task.status === "in_progress" && (
-        <FloorButton
-          icon="cancel"
-          tone="danger"
-          disabled={busy}
-          onClick={() => void cancel()}
-          className="mt-3 w-full"
-        >
-          {he.pick.cancel}
-        </FloorButton>
+        <div className="handheld-actions">
+          <FloorButton
+            icon="check"
+            disabled={busy}
+            onClick={() => void complete()}
+            className="w-full"
+          >
+            {busy ? he.common.waiting : he.pick.complete}
+          </FloorButton>
+        </div>
       )}
 
       {task.status === "completed" && (
-        <p className="mt-6 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-800">
-          {he.pick.done}
-        </p>
+        <Banner tone="success">{he.pick.done}</Banner>
       )}
-    </main>
+    </Page>
   );
 }
