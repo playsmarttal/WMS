@@ -65,6 +65,29 @@ test("published Google sign-in uses the public app origin", () => {
     headers: { referer: "http://127.0.0.1:3000/login" },
   });
   assert.equal(appOrigin(local), "http://127.0.0.1:3000");
+  const render = new Request("https://0.0.0.0:10000/api/auth/google", {
+    headers: {
+      host: "wms-tiy3.onrender.com",
+      "x-forwarded-proto": "https",
+    },
+  });
+  assert.equal(appOrigin(render), "https://wms-tiy3.onrender.com");
+  const forwarded = new Request("https://0.0.0.0:10000/api/auth/google", {
+    headers: {
+      host: "0.0.0.0:10000",
+      "x-forwarded-host": "wms-tiy3.onrender.com",
+      "x-forwarded-proto": "https",
+    },
+  });
+  assert.equal(appOrigin(forwarded), "https://wms-tiy3.onrender.com");
+  const previous = process.env.RENDER_EXTERNAL_URL;
+  process.env.RENDER_EXTERNAL_URL = "https://wms-tiy3.onrender.com";
+  const internal = new Request("https://0.0.0.0:10000/api/auth/google", {
+    headers: { host: "0.0.0.0:10000" },
+  });
+  assert.equal(appOrigin(internal), "https://wms-tiy3.onrender.com");
+  if (previous === undefined) delete process.env.RENDER_EXTERNAL_URL;
+  else process.env.RENDER_EXTERNAL_URL = previous;
 });
 
 test("allowHeaderAuth respects env", () => {
