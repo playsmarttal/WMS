@@ -1,12 +1,22 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import { useSession } from "@/components/session-context";
 import { he } from "@/i18n/he";
 
 export default function LoginPage() {
+  return (
+    <Suspense>
+      <LoginForm />
+    </Suspense>
+  );
+}
+
+function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const denied = searchParams.get("signin") === "denied";
   const { switchTo, localSignIn, googleConfigured, ready } = useSession();
   const [email, setEmail] = useState("tal@playsmart.local");
   const [busy, setBusy] = useState(false);
@@ -34,6 +44,7 @@ export default function LoginPage() {
       >
         {he.login.google}
       </a>
+      {denied && <p className="text-base text-zinc-700">{he.login.googleDenied}</p>}
       {ready && !googleConfigured && !localSignIn && (
         <p className="text-base text-zinc-700">{he.login.googleMissing}</p>
       )}
