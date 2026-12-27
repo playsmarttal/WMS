@@ -3,6 +3,7 @@
  */
 import assert from "node:assert/strict";
 import { escapeHtml, allowHeaderAuth } from "../src/lib/security";
+import { appOrigin } from "../src/lib/app-origin";
 import {
   parseBody,
   pickScanSchema,
@@ -53,6 +54,17 @@ test("escapeHtml escapes XSS payloads", () => {
     "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;",
   );
   assert.equal(escapeHtml("A & B"), "A &amp; B");
+});
+
+test("published Google sign-in uses the public app origin", () => {
+  const published = new Request("https://provider.example/api/auth/google", {
+    headers: { referer: "https://playsmart-wms.apps.grok.bot/login" },
+  });
+  assert.equal(appOrigin(published), "https://playsmart-wms.apps.grok.bot");
+  const local = new Request("http://127.0.0.1:3000/api/auth/google", {
+    headers: { referer: "http://127.0.0.1:3000/login" },
+  });
+  assert.equal(appOrigin(local), "http://127.0.0.1:3000");
 });
 
 test("allowHeaderAuth respects env", () => {

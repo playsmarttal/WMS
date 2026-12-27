@@ -2,22 +2,43 @@ import { NextResponse } from "next/server";
 import { recordAudit } from "@/domain/audit";
 import { resolveUser, SESSION_COOKIE } from "@/domain/session";
 import { signSessionEmail } from "@/domain/session-cookie";
-import { OAUTH_STATE_COOKIE } from "../route";
+import { appOrigin } from "@/lib/app-origin";
+import { OAUTH_REDIRECT_COOKIE, OAUTH_STATE_COOKIE } from "../route";
+
+function cookieValue(req: Request, name: string): string | undefined {
+  return req.headers
+    .get("cookie")
+    ?.split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${name}=`))
+    ?.slice(name.length + 1);
+}
+
+function decodedCookie(req: Request, name: string): string | undefined {
+  const value = cookieValue(req, name);
+  if (!value) return undefined;
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
-  const clientId = process.env.GOOGLE_CLIENT_ID;
-  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  const cookieState = req.headers
-    .get("cookie")
-    ?.split(";")
-    .map((part) => part.trim())
-    .find((part) => part.startsWith(`${OAUTH_STATE_COOKIE}=`))
-    ?.slice(OAUTH_STATE_COOKIE.length + 1);
+  const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+  const cookieState = decodedCookie(req, OAUTH_STATE_COOKIE);
+  const savedRedirect = decodedCookie(req, OAUTH_REDIRECT_COOKIE);
+  const origin = appOrigin(req, savedRedirect);
+  const redirectUri =
+    savedRedirect === `${origin}/api/auth/google/callback`
+      ? savedRedirect
+      : `${origin}/api/auth/google/callback`;
   if (!code || !clientId || !clientSecret || !state || !cookieState || state !== cookieState) {
-    return NextResponse.redirect(new URL("/login", url.origin));
+    return NextResponse.redirect(new URL("/login", origin));
   }
   const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
@@ -26,12 +47,12 @@ export async function GET(req: Request) {
       code,
       client_id: clientId,
       client_secret: clientSecret,
-      redirect_uri: `${url.origin}/api/auth/google/callback`,
+      redirect_uri: redirectUri,
       grant_type: "authorization_code",
     }),
   });
   const token = (await tokenRes.json()) as { access_token?: string };
-  if (!token.access_token) return NextResponse.redirect(new URL("/login", url.origin));
+  if (!token.access_token) return NextResponse.redirect(new URL("/login", origin));
   const profileRes = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
     headers: { authorization: `Bearer ${token.access_token}` },
   });
@@ -39,7 +60,7 @@ export async function GET(req: Request) {
   try {
     const user = await resolveUser(profile.email);
     await recordAudit({ userId: user.id, action: "login", entityType: "user", entityId: user.id, detail: user.email });
-    const res = NextResponse.redirect(new URL("/", url.origin));
+    const res = NextResponse.redirect(new URL("/", origin));
     res.cookies.set(SESSION_COOKIE, await signSessionEmail(user.email), {
       path: "/",
       sameSite: "lax",
@@ -48,9 +69,10 @@ export async function GET(req: Request) {
       maxAge: 60 * 60 * 24 * 30,
     });
     res.cookies.set(OAUTH_STATE_COOKIE, "", { path: "/", maxAge: 0 });
+    res.cookies.set(OAUTH_REDIRECT_COOKIE, "", { path: "/", maxAge: 0 });
     return res;
   } catch {
     await recordAudit({ action: "login_failed", entityType: "user", detail: profile.email });
-    return NextResponse.redirect(new URL("/login", url.origin));
+    return NextResponse.redirect(new URL("/login", origin));
   }
 }
