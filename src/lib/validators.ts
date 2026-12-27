@@ -94,6 +94,8 @@ export const orderCreateSchema = z.object({
   shipPostalCode: z.string().trim().max(16).optional(),
   lines: z.array(orderLineSchema).min(1).max(50),
   allocate: z.boolean().optional(),
+  deliveryMethod: z.enum(["courier", "store_run", "self_pickup"]).optional(),
+  deliveryInstruction: z.string().trim().max(500).nullable().optional(),
 });
 
 export const auditUndoSchema = z.object({

@@ -18,6 +18,8 @@ type Parcel = {
   recipientName: string;
   shipCity: string;
   labelUrl: string | null;
+  deliveryMethod?: string;
+  deliveryInstruction?: string | null;
 };
 
 const handoverFilters: ColumnFilter[] = [
@@ -143,6 +145,11 @@ function HandoverDesk() {
             { header: he.handover.order, cell: (parcel) => parcel.externalId },
             { header: he.handover.recipient, cell: (parcel) => parcel.recipientName },
             { header: he.handover.city, cell: (parcel) => parcel.shipCity },
+            {
+              header: "מסירה",
+              cell: (parcel) =>
+                `${parcel.deliveryMethod ?? "courier"}${parcel.deliveryInstruction ? ` · ${parcel.deliveryInstruction}` : ""}`,
+            },
             {
               header: he.handover.label,
               cell: (parcel) =>

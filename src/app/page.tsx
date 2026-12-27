@@ -21,6 +21,19 @@ const links: Array<{
   { href: "/stock", screen: "stock", label: he.nav.stock, en: "Stock / ledger", icon: "stock" },
   { href: "/ops", screen: "ops", label: he.nav.ops, en: "Ops dashboard", icon: "ops" },
   { href: "/audit", screen: "audit", label: he.nav.audit, en: "Audit trail", icon: "audit" },
+  { href: "/desk", screen: "orders", label: "שולחן הזמנות", en: "Order desk", icon: "orders" },
+  { href: "/users", screen: "users", label: "משתמשים", en: "Users", icon: "user" },
+  { href: "/products", screen: "products", label: "מוצרים", en: "Products", icon: "stock" },
+  { href: "/receiving", screen: "receiving", label: "קבלה", en: "Receiving", icon: "stock" },
+  { href: "/locations", screen: "locations", label: "מיקומים", en: "Locations", icon: "stock" },
+  { href: "/returns", screen: "returns", label: "החזרות", en: "Returns", icon: "orders" },
+  { href: "/counts", screen: "counts", label: "ספירה", en: "Cycle count", icon: "stock" },
+  { href: "/policies", screen: "policies", label: "מדיניות", en: "Policies", icon: "ops" },
+  { href: "/promotions", screen: "promotions", label: "מבצעים", en: "Promotions", icon: "marketing" },
+  { href: "/reports", screen: "reports", label: "דוחות", en: "Reports", icon: "ops" },
+  { href: "/notices", screen: "notices", label: "התראות", en: "Notices", icon: "alert" },
+  { href: "/history", screen: "history", label: "היסטוריה", en: "Item history", icon: "stock" },
+  { href: "/settings", screen: "settings", label: "הגדרות", en: "Settings", icon: "ops" },
 ];
 
 export default function HomePage() {

@@ -1,7 +1,7 @@
 /** Externalized Hebrew UI strings (NFR-1). English can mirror this map later. */
 export const he = {
   brand: "PlaySmart WMS",
-  brandSub: "מחסן · PoC",
+  brandSub: "מחסן · MVP",
   home: "דף הבית",
   back: "חזרה",
   nav: {
@@ -201,6 +201,11 @@ export const he = {
   login: {
     title: "כניסה",
     subtitle: "בחרו משתמש. בגרסה הזו אין סיסמה.",
+    googleHint: "הכניסה מתבצעת עם חשבון Google. האימייל חייב להתאים למשתמש פעיל שנוצר מראש.",
+    google: "כניסה עם Google",
+    googleMissing: "כניסת Google עדיין לא הוגדרה.",
+    localEmail: "אימייל של משתמש פעיל",
+    localSubmit: "כניסה מקומית כשאין ספק Google",
     switchUser: "החלף",
     current: "מחובר עכשיו",
   },
@@ -229,7 +234,8 @@ export const he = {
     waiting_for_packing: "ממתין לאריזה",
     in_packing: "באריזה",
     labeled: "מסומן",
-    handed_to_carrier: "נמסר לשליח",
+    handed_to_carrier: "נמסר",
+    handed_over: "נמסר",
     on_hold: "מוחזק",
     cancelled: "בוטל",
   },

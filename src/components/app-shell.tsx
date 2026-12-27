@@ -16,7 +16,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (ready && !user && !onLogin) router.replace("/login");
   }, [ready, user, onLogin, router]);
 
-  if (!ready || (!user && !onLogin)) {
+  if (!onLogin && (!ready || !user)) {
     return (
       <main className="mx-auto flex w-full max-w-xl flex-1 px-4 py-10">
         <WaitingNotice />

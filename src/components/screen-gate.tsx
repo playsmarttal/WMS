@@ -16,6 +16,18 @@ const SCREEN_LABEL: Record<Screen, string> = {
   stock: he.nav.stock,
   ops: he.nav.ops,
   audit: he.nav.audit,
+  users: "משתמשים",
+  products: "מוצרים",
+  receiving: "קבלה",
+  locations: "מיקומים",
+  returns: "החזרות",
+  counts: "ספירה",
+  policies: "מדיניות",
+  promotions: "מבצעים",
+  reports: "דוחות",
+  notices: "התראות",
+  history: "היסטוריית פריט",
+  settings: "הגדרות",
 };
 
 export function ScreenGate({

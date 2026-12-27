@@ -1,6 +1,8 @@
 import { connection } from "next/server";
 import { NextResponse } from "next/server";
+import { SCREEN_ROLES } from "@/domain/access";
 import { getPackTask } from "@/domain/pack";
+import { withUser } from "@/lib/api-auth";
 import { escapeHtml } from "@/lib/security";
 
 export async function GET(
@@ -8,6 +10,8 @@ export async function GET(
   ctx: { params: Promise<{ id: string }> },
 ) {
   await connection();
+  const auth = await withUser(req, [...SCREEN_ROLES.pack]);
+  if (auth instanceof NextResponse) return auth;
   try {
     const { id } = await ctx.params;
     const url = new URL(req.url);

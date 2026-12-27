@@ -1,4 +1,4 @@
-name: PoC
+name: MVP
 on:
   push:
     branches: [main]
@@ -20,6 +20,8 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/wms
+      WMS_ALLOW_HEADER_AUTH: "1"
+      WMS_LOCAL_SIGNIN: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -31,3 +33,5 @@ jobs:
       - run: npx drizzle-kit push --force
       - run: npm run db:seed
       - run: npm run test:scenarios
+      - run: npm run test:mvp
+      - run: npm run build

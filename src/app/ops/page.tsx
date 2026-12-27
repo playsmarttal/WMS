@@ -61,6 +61,8 @@ function OpsDashboard() {
   const [counts, setCounts] = useState<Record<string, number> | null>(null);
   const [holds, setHolds] = useState<Hold[] | null>(null);
   const [recent, setRecent] = useState<RecentOrder[] | null>(null);
+  const [notices, setNotices] = useState<Array<{ id: string; kind: string; subject: string; body: string }>>([]);
+  const [deadLetters, setDeadLetters] = useState<Array<{ id: string; kind: string; error: string; status: string }>>([]);
   const [canAct, setCanAct] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -73,12 +75,14 @@ function OpsDashboard() {
         if (!stop) setRefreshing(true);
       }, 300);
       try {
-        const [countsRes, holdsRes] = await Promise.all([
+        const [countsRes, holdsRes, noticesRes] = await Promise.all([
           fetch("/api/ops/counts"),
           fetch("/api/ops/holds"),
+          fetch("/api/mvp?view=notices"),
         ]);
         const countsBody = await countsRes.json().catch(() => ({}));
         const holdsBody = await holdsRes.json().catch(() => ({}));
+        const noticesBody = await noticesRes.json().catch(() => ({}));
         if (stop) return;
         if (!countsRes.ok) {
           setError(humanError(countsBody.error ?? he.common.error));
@@ -92,6 +96,10 @@ function OpsDashboard() {
           setCanAct(Boolean(holdsBody.canAct));
         } else if (countsRes.ok) {
           setError(humanError(holdsBody.error ?? he.common.error));
+        }
+        if (noticesRes.ok) {
+          setNotices(noticesBody.messages ?? []);
+          setDeadLetters(noticesBody.deadLetters ?? []);
         }
       } catch (err) {
         if (!stop) {
@@ -250,6 +258,27 @@ function OpsDashboard() {
             ))}
           </ul>
         )}
+      </section>
+
+      <section className="mt-10">
+        <h2 className="text-xl font-semibold">התראות</h2>
+        <ul className="mt-3 space-y-2 text-sm">
+          {notices
+            .filter((notice) => notice.kind === "gift_out_of_stock" || notice.kind === "integration_failed")
+            .slice(0, 8)
+            .map((notice) => (
+              <li key={notice.id} className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
+                {notice.subject} · {notice.body}
+              </li>
+            ))}
+          {deadLetters
+            .filter((row) => row.status === "open")
+            .map((row) => (
+              <li key={row.id} className="rounded-lg border border-red-200 bg-red-50 px-3 py-2">
+                תור כשל · {row.kind} · {row.error}
+              </li>
+            ))}
+        </ul>
       </section>
 
       <section className="mt-10">

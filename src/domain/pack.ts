@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   baskets,
@@ -92,6 +92,7 @@ export async function startPack(basketBarcode: string, userId?: string) {
         eq(orders.status, "waiting_for_packing"),
       ),
     )
+    .orderBy(desc(pickTasks.completedAt))
     .limit(1);
 
   if (!pick) {
@@ -163,6 +164,8 @@ export async function getPackTask(packTaskId: string) {
       completedAt: packTasks.completedAt,
       externalId: orders.externalId,
       notes: orders.notes,
+      deliveryMethod: orders.deliveryMethod,
+      deliveryInstruction: orders.deliveryInstruction,
       recipientName: orders.recipientName,
       recipientPhone: orders.recipientPhone,
       shipStreet: orders.shipStreet,
@@ -393,18 +396,44 @@ export async function completePack(
     .where(eq(parcels.packTaskId, packTaskId))
     .limit(1);
   if (existing) throw new Error(he.pack.labelExists);
+  const openParcels = await db
+    .select({ id: parcels.id, status: parcels.status })
+    .from(parcels)
+    .where(eq(parcels.orderId, task.orderId));
+  if (openParcels.some((parcel) => parcel.status === "labeled" || parcel.status === "handed_over")) {
+    throw new Error("להזמנה כבר יש חבילה אחת");
+  }
 
-  const label = issueSimulatedLabel(packTaskId, {
-    fail: options?.simulateCarrierFailure,
-  });
-  const { tracking, labelUrl } = label;
+  const [order] = await db.select().from(orders).where(eq(orders.id, task.orderId)).limit(1);
+  const courier = !order || order.deliveryMethod === "courier";
+  let tracking: string;
+  let labelUrl: string;
+  let carrierName: string | null;
+  if (courier) {
+    try {
+      const label = issueSimulatedLabel(packTaskId, {
+        fail: options?.simulateCarrierFailure,
+      });
+      tracking = label.tracking;
+      labelUrl = label.labelUrl;
+      carrierName = label.carrierName;
+    } catch (error) {
+      const { recordDeadLetter } = await import("@/domain/mvp");
+      await recordDeadLetter("courier", packTaskId, error instanceof Error ? error.message : "courier failed");
+      throw error;
+    }
+  } else {
+    tracking = `PS-STORE-${packTaskId.slice(0, 8).toUpperCase()}`;
+    labelUrl = `/api/pack/slip/${packTaskId}`;
+    carrierName = null;
+  }
 
   const [parcel] = await db
     .insert(parcels)
     .values({
       orderId: task.orderId,
       packTaskId,
-      carrierName: label.carrierName,
+      carrierName,
       tracking,
       labelUrl,
       status: "labeled",

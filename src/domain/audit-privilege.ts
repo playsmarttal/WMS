@@ -16,6 +16,7 @@ const REVERSIBLE = new Set([
   "pack_complete",
   "pack_exception",
   "handover",
+  "stock_adjusted",
 ]);
 
 export function canUndoAudit(email?: string | null) {

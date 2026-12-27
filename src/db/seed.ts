@@ -53,16 +53,17 @@ async function ensureRole(name: string, permissions: string[]) {
 async function ensureUser(name: string, email: string, phone: string) {
   const db = getDb();
   const existing = await db.select().from(users).where(eq(users.email, email)).limit(1);
+  const username = email.split("@")[0];
   if (existing[0]) {
-    if (existing[0].name !== name) {
+    if (existing[0].name !== name || existing[0].username !== username) {
       await db
         .update(users)
-        .set({ name, updatedAt: new Date() })
+        .set({ name, username, updatedAt: new Date() })
         .where(eq(users.id, existing[0].id));
     }
-    return { ...existing[0], name };
+    return { ...existing[0], name, username };
   }
-  const [row] = await db.insert(users).values({ name, email, phone }).returning();
+  const [row] = await db.insert(users).values({ name, email, phone, username }).returning();
   return row;
 }
 
@@ -382,7 +383,6 @@ async function main() {
   await setUserRoles(or.id, [salesRole.id]);
   await setUserRoles(rotem.id, [pickerRole.id, packerRole.id]);
   await setUserRoles(ben.id, [adminRole.id]);
-  await removeUser("dana@playsmart.local", rotem.id);
 
   for (const box of [
     { name: "S", lengthCm: "20", widthCm: "15", heightCm: "10" },
@@ -1204,6 +1204,20 @@ async function main() {
   }
 
   await applyGuards();
+  const { ensureMvpDefaults } = await import("@/domain/mvp");
+  await ensureMvpDefaults();
+  const receivingRole = await ensureRole("receiving", ["receiving"]);
+  const purchasingRole = await ensureRole("purchasing", ["purchasing"]);
+  const developerRole = await ensureRole("developer", ["audit"]);
+  const operationsRole = await ensureRole("operations", ["ops"]);
+  const dana = await ensureUser("דנה · קבלה", "dana@playsmart.local", "0500000020");
+  const noa = await ensureUser("נועה · רכש", "noa@playsmart.local", "0500000021");
+  const yael = await ensureUser("יעל · אריזה", "yael@playsmart.local", "0500000022");
+  await setUserRoles(dana.id, [receivingRole.id]);
+  await setUserRoles(noa.id, [purchasingRole.id]);
+  await setUserRoles(yael.id, [packerRole.id]);
+  await setUserRoles(ben.id, [developerRole.id]);
+  await setUserRoles(ofir.id, [operationsRole.id, opsRole.id]);
   console.log(
     "Seed complete: catalog, locations, baskets, pipeline orders (pick/pack/handover/ops), audit, scan metrics.",
   );

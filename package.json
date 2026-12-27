@@ -7,7 +7,7 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build && node scripts/migrate.mjs && node scripts/seed-published.mjs",
     "start": "next start -H 0.0.0.0 -p ${PORT:-3000}",
     "lint": "eslint",
     "db:generate": "drizzle-kit generate",
@@ -17,7 +17,8 @@
     "db:guard": "tsx scripts/apply-guards.ts",
     "test:unit": "tsx scripts/unit-tests.ts",
     "test:scenarios": "WMS_ALLOW_HEADER_AUTH=1 tsx scripts/scenarios.ts",
-    "test": "npm run test:unit && npm run test:scenarios"
+    "test:mvp": "WMS_ALLOW_HEADER_AUTH=1 tsx scripts/mvp-scenarios.ts",
+    "test": "npm run test:unit && npm run test:scenarios && npm run test:mvp"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

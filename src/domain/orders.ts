@@ -8,6 +8,7 @@ import {
   products,
 } from "@/db/schema";
 import { allocateOrder } from "@/domain/allocate";
+import { applyGifts, pushChannelUpdate } from "@/domain/mvp";
 import { recordAudit } from "@/domain/audit";
 import { availableQty } from "@/domain/stock";
 
@@ -25,6 +26,8 @@ export async function createSimulatedOrder(input: {
   notes?: string | null;
   couponCode?: string | null;
   discountAmount?: string | null;
+  deliveryMethod?: "courier" | "store_run" | "self_pickup";
+  deliveryInstruction?: string | null;
   recipientName: string;
   recipientPhone: string;
   shipStreet: string;
@@ -85,6 +88,8 @@ export async function createSimulatedOrder(input: {
       notes: input.notes ?? null,
       couponCodeSnapshot: input.couponCode ?? null,
       discountAmount: input.discountAmount ?? null,
+      deliveryMethod: input.deliveryMethod ?? "courier",
+      deliveryInstruction: input.deliveryInstruction ?? null,
       recipientName: input.recipientName,
       recipientPhone: input.recipientPhone,
       shipStreet: input.shipStreet,
@@ -144,10 +149,14 @@ export async function createSimulatedOrder(input: {
     detail: externalId,
   });
 
+  await applyGifts(order.id, input.userId);
+
   if (input.allocate !== false) {
     const result = await allocateOrder(order.id, input.userId);
+    await pushChannelUpdate(order.id);
     return { order, allocation: result };
   }
 
+  await pushChannelUpdate(order.id);
   return { order, allocation: null };
 }

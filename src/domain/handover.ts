@@ -34,6 +34,8 @@ export async function listAwaitingHandover() {
       externalId: orders.externalId,
       recipientName: orders.recipientName,
       shipCity: orders.shipCity,
+      deliveryMethod: orders.deliveryMethod,
+      deliveryInstruction: orders.deliveryInstruction,
       createdAt: parcels.createdAt,
     })
     .from(parcels)
@@ -68,12 +70,12 @@ export async function handoverByTracking(tracking: string, userId?: string) {
 
   await db
     .update(orders)
-    .set({ status: "handed_to_carrier", updatedAt: new Date() })
+    .set({ status: "handed_over", updatedAt: new Date() })
     .where(eq(orders.id, parcel.orderId));
 
   await db.insert(orderStatusHistory).values({
     orderId: parcel.orderId,
-    status: "handed_to_carrier",
+    status: "handed_over",
     userId: uid,
   });
 
@@ -104,6 +106,9 @@ export async function handoverByTracking(tracking: string, userId?: string) {
     entityId: parcel.id,
     detail: code,
   });
+
+  const { pushChannelUpdate } = await import("@/domain/mvp");
+  await pushChannelUpdate(parcel.orderId);
 
   return { ...parcel, status: "handed_over" as const };
 }

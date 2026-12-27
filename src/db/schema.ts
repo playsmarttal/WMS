@@ -21,15 +21,21 @@ export const orderStatusEnum = pgEnum("order_status", [
   "in_packing",
   "labeled",
   "handed_to_carrier",
+  "handed_over",
   "on_hold",
   "cancelled",
+]);
+export const deliveryMethodEnum = pgEnum("delivery_method", [
+  "courier",
+  "store_run",
+  "self_pickup",
 ]);
 export const orderLineTypeEnum = pgEnum("order_line_type", [
   "purchased",
   "gift",
 ]);
 export const priceTierEnum = pgEnum("price_tier", ["consumer", "store"]);
-export const sizeClassEnum = pgEnum("size_class", ["small", "large"]);
+export const sizeClassEnum = pgEnum("size_class", ["small", "medium", "large"]);
 export const locationTypeEnum = pgEnum("location_type", [
   "pick",
   "bulk",
@@ -84,8 +90,10 @@ export const parcelStatusEnum = pgEnum("parcel_status", [
 export const users = pgTable("users", {
   id: uuid("id").defaultRandom().primaryKey(),
   name: text("name").notNull(),
+  username: text("username"),
   email: text("email").notNull().unique(),
   phone: text("phone"),
+  googleSubject: text("google_subject"),
   active: boolean("active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
@@ -131,6 +139,7 @@ export const products = pgTable("products", {
   storePrice: numeric("store_price"),
   recommendedAge: text("recommended_age"),
   giftEligible: boolean("gift_eligible").notNull().default(false),
+  supplierName: text("supplier_name"),
   firstReceivedAt: timestamp("first_received_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
@@ -207,6 +216,8 @@ export const orders = pgTable("orders", {
   shipPostalCode: text("ship_postal_code"),
   couponCodeSnapshot: text("coupon_code_snapshot"),
   discountAmount: numeric("discount_amount"),
+  deliveryMethod: deliveryMethodEnum("delivery_method").notNull().default("courier"),
+  deliveryInstruction: text("delivery_instruction"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -428,4 +439,181 @@ export const auditEvents = pgTable("audit_events", {
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
+});
+
+export const purchaseOrderStatusEnum = pgEnum("purchase_order_status", [
+  "draft",
+  "sent",
+  "partly_received",
+  "received",
+  "closed",
+]);
+export const receiptStatusEnum = pgEnum("receipt_status", ["open", "posted", "cancelled"]);
+export const returnStatusEnum = pgEnum("return_status", [
+  "requested",
+  "received",
+  "inspected",
+  "closed",
+]);
+export const countTaskStatusEnum = pgEnum("count_task_status", [
+  "open",
+  "counted",
+  "approved",
+  "rejected",
+]);
+
+export const suppliers = pgTable("suppliers", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: text("name").notNull().unique(),
+  phone: text("phone"),
+  email: text("email"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const purchaseOrders = pgTable("purchase_orders", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  supplierId: uuid("supplier_id").notNull().references(() => suppliers.id),
+  status: purchaseOrderStatusEnum("status").notNull().default("draft"),
+  createdBy: uuid("created_by").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const purchaseOrderLines = pgTable("purchase_order_lines", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  purchaseOrderId: uuid("purchase_order_id").notNull().references(() => purchaseOrders.id),
+  productId: uuid("product_id").notNull().references(() => products.id),
+  quantity: integer("quantity").notNull(),
+  unitCost: numeric("unit_cost"),
+});
+
+export const receipts = pgTable("receipts", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  purchaseOrderId: uuid("purchase_order_id").notNull().references(() => purchaseOrders.id),
+  status: receiptStatusEnum("status").notNull().default("open"),
+  receivedBy: uuid("received_by").references(() => users.id),
+  receivedAt: timestamp("received_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const receiptLines = pgTable("receipt_lines", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  receiptId: uuid("receipt_id").notNull().references(() => receipts.id),
+  productId: uuid("product_id").notNull().references(() => products.id),
+  expectedQty: integer("expected_qty").notNull(),
+  receivedQty: integer("received_qty").notNull().default(0),
+  damagedQty: integer("damaged_qty").notNull().default(0),
+  locationId: uuid("location_id").references(() => locations.id),
+});
+
+export const returns = pgTable("returns", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  orderId: uuid("order_id").notNull().references(() => orders.id),
+  status: returnStatusEnum("status").notNull().default("requested"),
+  reason: text("reason"),
+  supplierReturn: boolean("supplier_return").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const returnLines = pgTable("return_lines", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  returnId: uuid("return_id").notNull().references(() => returns.id),
+  productId: uuid("product_id").notNull().references(() => products.id),
+  quantity: integer("quantity").notNull(),
+  condition: text("condition").notNull().default("new"),
+  disposition: text("disposition").notNull().default("restock"),
+  locationId: uuid("location_id").references(() => locations.id),
+});
+
+export const countTasks = pgTable("count_tasks", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  locationId: uuid("location_id").references(() => locations.id),
+  productId: uuid("product_id").references(() => products.id),
+  basketBarcode: text("basket_barcode"),
+  expectedQty: integer("expected_qty").notNull().default(0),
+  countedQty: integer("counted_qty"),
+  status: countTaskStatusEnum("status").notNull().default("open"),
+  createdBy: uuid("created_by").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const policies = pgTable("policies", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  key: text("key").notNull().unique(),
+  value: text("value").notNull(),
+  updatedBy: uuid("updated_by").references(() => users.id),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const settings = pgTable("settings", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  key: text("key").notNull().unique(),
+  value: text("value").notNull(),
+  updatedBy: uuid("updated_by").references(() => users.id),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const influencers = pgTable("influencers", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: text("name").notNull(),
+  email: text("email"),
+  commissionValue: numeric("commission_value").notNull().default("10"),
+  active: boolean("active").notNull().default(true),
+});
+
+export const coupons = pgTable("coupons", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  code: text("code").notNull().unique(),
+  influencerId: uuid("influencer_id").references(() => influencers.id),
+  discountValue: numeric("discount_value").notNull().default("0"),
+  active: boolean("active").notNull().default(true),
+});
+
+export const promotions = pgTable("promotions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: text("name").notNull(),
+  giftProductId: uuid("gift_product_id").notNull().references(() => products.id),
+  giftQuantity: integer("gift_quantity").notNull().default(1),
+  couponCode: text("coupon_code"),
+  minimumSpend: numeric("minimum_spend"),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const appliedPromotions = pgTable("applied_promotions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  orderId: uuid("order_id").notNull().references(() => orders.id),
+  promotionId: uuid("promotion_id").notNull().references(() => promotions.id),
+});
+
+export const outboundMessages = pgTable("outbound_messages", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  kind: text("kind").notNull(),
+  sender: text("sender").notNull(),
+  recipients: text("recipients").notNull(),
+  subject: text("subject").notNull(),
+  body: text("body").notNull(),
+  status: text("status").notNull().default("recorded"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const deadLetters = pgTable("dead_letters", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  kind: text("kind").notNull(),
+  payload: text("payload").notNull(),
+  error: text("error").notNull(),
+  attempts: integer("attempts").notNull().default(3),
+  status: text("status").notNull().default("open"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const orderChangeRequests = pgTable("order_change_requests", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  orderId: uuid("order_id").notNull().references(() => orders.id),
+  kind: text("kind").notNull(),
+  detail: text("detail"),
+  status: text("status").notNull().default("pending"),
+  requestedBy: uuid("requested_by").references(() => users.id),
+  decidedBy: uuid("decided_by").references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

@@ -97,6 +97,11 @@ async function reverseEvent(
       return undoPackComplete(entityId, userId);
     case "pack_exception":
       return undoPackException(entityId, userId);
+    case "stock_adjusted": {
+      const { undoStockAdjustment } = await import("@/domain/mvp");
+      await undoStockAdjustment(entityId, userId);
+      break;
+    }
     case "handover":
       return undoHandover(entityId, userId);
     default:

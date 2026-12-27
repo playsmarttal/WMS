@@ -32,6 +32,8 @@ function OrderForm() {
   const [house, setHouse] = useState("10");
   const [city, setCity] = useState("תל אביב");
   const [giftProductId, setGiftProductId] = useState("");
+  const [deliveryMethod, setDeliveryMethod] = useState<"courier" | "store_run" | "self_pickup">("courier");
+  const [deliveryInstruction, setDeliveryInstruction] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);
   const { toast } = useFeedback();
@@ -64,6 +66,8 @@ function OrderForm() {
           channelName,
           notes: notes || null,
           couponCode: coupon || null,
+          deliveryMethod,
+          deliveryInstruction: deliveryInstruction || null,
           recipientName: name,
           recipientPhone: phone,
           shipStreet: street,
@@ -189,6 +193,28 @@ function OrderForm() {
             className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
+          />
+        </label>
+
+        <label className="block text-sm">
+          שיטת מסירה
+          <select
+            className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2"
+            value={deliveryMethod}
+            onChange={(e) => setDeliveryMethod(e.target.value as "courier" | "store_run" | "self_pickup")}
+          >
+            <option value="courier">שליח</option>
+            <option value="store_run">ריצת חנות</option>
+            <option value="self_pickup">איסוף עצמי</option>
+          </select>
+        </label>
+
+        <label className="block text-sm">
+          הוראת חבילה
+          <input
+            className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2"
+            value={deliveryInstruction}
+            onChange={(e) => setDeliveryInstruction(e.target.value)}
           />
         </label>
 

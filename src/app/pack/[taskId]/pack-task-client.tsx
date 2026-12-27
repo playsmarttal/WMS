@@ -25,6 +25,8 @@ type PackTask = {
   status: string;
   externalId: string;
   notes: string | null;
+  deliveryMethod?: string;
+  deliveryInstruction?: string | null;
   basketBarcode: string | null;
   lines: PackLine[];
   parcel: { tracking: string | null; labelUrl: string | null } | null;
@@ -181,6 +183,11 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
         סלסלה {task.basketBarcode ?? "—"}
         {task.notes ? ` · ${task.notes}` : ""}
       </p>
+      <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm">
+        תזכורת: להדפיס תעודת אריזה
+        {task.deliveryMethod && task.deliveryMethod !== "courier" ? " ומניפסט חנות" : ""}.
+        {task.deliveryInstruction ? ` הוראת חבילה: ${task.deliveryInstruction}` : ""}
+      </p>
 
       {box && (
         <p className="mt-3 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm">
@@ -260,14 +267,18 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
 
       {task.status === "in_progress" && done && (
         <div className="mt-6 space-y-3">
-          <label className="flex items-center gap-3 text-sm">
-            <input
-              type="checkbox"
-              checked={failCarrier}
-              onChange={(e) => setFailCarrier(e.target.checked)}
-            />
-            {he.pack.carrierFail}
-          </label>
+          {task.deliveryMethod === "courier" || !task.deliveryMethod ? (
+            <label className="flex items-center gap-3 text-sm">
+              <input
+                type="checkbox"
+                checked={failCarrier}
+                onChange={(e) => setFailCarrier(e.target.checked)}
+              />
+              {he.pack.carrierFail}
+            </label>
+          ) : (
+            <p className="text-sm text-zinc-600">הזמנת חנות או איסוף עצמי: בלי תווית שליח.</p>
+          )}
           <FloorButton
             icon="check"
             tone="green"
@@ -304,7 +315,7 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
               rel="noreferrer"
               className="mt-3 w-full"
             >
-              {he.pack.reprint}
+              {task.deliveryMethod && task.deliveryMethod !== "courier" ? "הדפסת תעודה ומניפסט" : he.pack.reprint}
             </FloorAnchor>
           )}
           <div className="flex flex-col gap-3">

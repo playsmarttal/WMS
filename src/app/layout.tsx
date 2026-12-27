@@ -11,7 +11,7 @@ const heebo = Heebo({
 
 export const metadata: Metadata = {
   title: "PlaySmart WMS",
-  description: "Warehouse management PoC for PlaySmart",
+  description: "Warehouse management for PlaySmart",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
