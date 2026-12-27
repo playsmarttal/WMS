@@ -15,6 +15,7 @@ import {
   listDeadLetters,
   listLocations,
   listMessages,
+  listNotifyChannels,
   listOrders,
   listPolicies,
   listProducts,
@@ -37,6 +38,7 @@ import {
   savePromotion,
   saveSetting,
   saveUser,
+  sendTestNotice,
   setUserActive,
   submitCount,
   unpackOrder,
@@ -118,7 +120,11 @@ export async function GET(req: Request) {
       });
     }
     if (view === "notices") {
-      return NextResponse.json({ messages: await listMessages(), deadLetters: await listDeadLetters() });
+      return NextResponse.json({
+        messages: await listMessages(),
+        deadLetters: await listDeadLetters(),
+        channels: await listNotifyChannels(),
+      });
     }
     if (view === "history") {
       const productId = url.searchParams.get("productId");
@@ -161,6 +167,7 @@ export async function POST(req: Request) {
     savePromotion: ["marketing", "admin"],
     previewPromotion: ["marketing", "admin"],
     replayDeadLetter: ["ops", "operations"],
+    sendTestNotice: ["ops", "operations", "admin"],
   };
   const auth = await withUser(req, roleByAction[action] ?? ["admin"]);
   if (auth instanceof NextResponse) return auth;
@@ -280,6 +287,9 @@ export async function POST(req: Request) {
     if (action === "replayDeadLetter") {
       await replayDeadLetter(body.id, actorId);
       return NextResponse.json({ ok: true });
+    }
+    if (action === "sendTestNotice") {
+      return NextResponse.json({ row: await sendTestNotice(actorId) });
     }
     return NextResponse.json({ error: "unknown action" }, { status: 400 });
   } catch (error) {

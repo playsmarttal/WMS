@@ -2,7 +2,7 @@
 
 Hebrew-first warehouse system: users, catalog, simulated channels, receiving, locations, pick, pack, handover, returns, counts, promotions, reports, and notices.
 
-BI, MCP, agents, and WhatsApp are outside this MVP. Sales channels and the courier are simulated. One order ships as one parcel. Data is synthetic.
+BI, MCP, and agents are outside this MVP. Sales channels and the courier are simulated. Warehouse notices go out by email, Telegram, and WhatsApp, and stay simulated until the host has provider secrets. One order ships as one parcel. Data is synthetic.
 
 ## Stack
 
@@ -64,6 +64,10 @@ Set these on the service:
 | `DATABASE_URL` | Postgres connection string |
 | `GOOGLE_CLIENT_ID` | Google OAuth client |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth client |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` | Optional live email |
+| `RESEND_API_KEY` | Optional live email when SMTP is unset |
+| `TELEGRAM_BOT_TOKEN` | Optional live Telegram bot |
+| `WHATSAPP_TOKEN` / `WHATSAPP_PHONE_NUMBER_ID` | Optional live WhatsApp Cloud API |
 
 Do not set `WMS_ALLOW_HEADER_AUTH` or `WMS_LOCAL_SIGNIN` on Render.
 
@@ -87,7 +91,7 @@ The MVP keeps the PoC floor flow and adds the client warehouse path:
 - Location create and stock moves
 - Courier label, or packing slip and store manifest for store-run and self-pickup
 - Unpack and relabel, handover scan, returns, cycle count, and reasoned adjustments
-- Item history, policies, gift rules, commission report, guessed reports, and email notices
+- Item history, policies, gift rules, commission report, guessed reports, and email, Telegram, and WhatsApp notices
 - Offline scan outbox from the PoC, using any working scanner, printer, and screen
 
 Guessed reports stay in place until the Storeman report list arrives.

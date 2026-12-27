@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
+  serverExternalPackages: ["nodemailer"],
   partialPrefetching: true,
   allowedDevOrigins: ["127.0.0.1"],
   poweredByHeader: false,

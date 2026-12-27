@@ -22,6 +22,9 @@ const SUCCESS = new Set([
   "active",
   "replayed",
   "in_packing",
+  "sent",
+  "simulated",
+  "recorded",
 ]);
 
 const WARNING = new Set([
@@ -32,6 +35,7 @@ const WARNING = new Set([
   "pack_exception",
   "queue",
   "variance",
+  "skipped",
 ]);
 
 const DANGER = new Set([

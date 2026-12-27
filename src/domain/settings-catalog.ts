@@ -31,7 +31,7 @@ export const SETTING_CATALOG: CatalogEntry[] = [
   {
     key: "notify_email",
     name: "התראות בדואר",
-    description: "שליחת התראות מחסן בדואר אלקטרוני.",
+    description: "שליחת התראות מחסן בדואר. בלי פרטי SMTP או Resend ההודעה נרשמת כהדמיה.",
     kind: "choice",
     options: [
       { value: "1", label: "פעיל" },
@@ -41,7 +41,7 @@ export const SETTING_CATALOG: CatalogEntry[] = [
   {
     key: "notify_whatsapp",
     name: "התראות בוואטסאפ",
-    description: "שליחת התראות מחסן בוואטסאפ.",
+    description: "שליחת אותן התראות לוואטסאפ. בלי אסימון WhatsApp Cloud ההודעה נרשמת כהדמיה.",
     kind: "choice",
     options: [
       { value: "1", label: "פעיל" },
@@ -51,7 +51,7 @@ export const SETTING_CATALOG: CatalogEntry[] = [
   {
     key: "notify_telegram",
     name: "התראות בטלגרם",
-    description: "שליחת התראות מחסן בטלגרם.",
+    description: "שליחת אותן התראות לטלגרם. בלי אסימון בוט ההודעה נרשמת כהדמיה.",
     kind: "choice",
     options: [
       { value: "1", label: "פעיל" },
@@ -60,26 +60,26 @@ export const SETTING_CATALOG: CatalogEntry[] = [
   },
   {
     key: "gift_notice_recipients",
-    name: "נמעני התראת מתנה",
-    description: "כתובות דואר שמקבלות התראה כשמתנה חסרה במלאי.",
+    name: "נמעני התראת מתנה חסרה",
+    description: "כתובות דואר של נמען המנכ״ל, התפעול והשיווק, מופרדות בפסיק.",
     kind: "text",
   },
   {
     key: "ops_notice_recipients",
-    name: "נמעני התראות תפעול",
-    description: "כתובות דואר שמקבלות התראות תפעול.",
+    name: "נמעני כשל אינטגרציה",
+    description: "כתובות דואר של התפעול שמקבלות התראה כשקריאה חיצונית נכשלת אחרי שלושה ניסיונות.",
     kind: "text",
   },
   {
     key: "whatsapp_recipients",
     name: "נמעני וואטסאפ",
-    description: "מספרי טלפון שמקבלים התראות וואטסאפ.",
+    description: "מספרי טלפון לקבלת התראות בוואטסאפ, מופרדים בפסיק.",
     kind: "text",
   },
   {
     key: "telegram_chat_ids",
     name: "מזהי צ׳אט בטלגרם",
-    description: "מזהי שיחה שמקבלים התראות טלגרם.",
+    description: "מזהי הצ׳אט או הערוץ בטלגרם, מופרדים בפסיק.",
     kind: "text",
   },
 ];
