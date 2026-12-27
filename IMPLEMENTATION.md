@@ -4,6 +4,8 @@ Working notes for the current UI and defect pass. This file is the implementatio
 
 The source requirements remain in [PlaySmart WMS System Specification & Requirements](https://docs.google.com/document/d/1cIqZF4VhquM4l6j2inspcZIFCEwqXhlfDP4q4QaLbbY). Only product behavior belongs there. Layout, control placement, and one-off interaction details stay here.
 
+The product-level items from this pass are written into that document as USR-11 to USR-13, SYS-1, SYS-3, PRD-6, PAK-1, PAK-15, HLD-1, PRM-23, NFR-14, and the matching Interface, Style Guide, Policies, PoC Acceptance, and MVP Acceptance text.
+
 ## What belongs in the requirements document
 
 These items change product behavior, access, or recorded warehouse rules:
