@@ -148,7 +148,10 @@ function FilterFrame({
           {he.filters.remove}
         </button>
       </span>
-      {children}
+      <label className="contents">
+        <span className="sr-only">{label}</span>
+        {children}
+      </label>
     </div>
   );
 }

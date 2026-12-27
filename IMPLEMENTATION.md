@@ -43,22 +43,22 @@ These items are screen layout, copy, or control behavior. They are too granular 
 
 | ID | Change | Status |
 |---|---|---|
-| I-1 | PlaySmart mark navigates home | in this pass |
-| I-2 | Recent orders under throughput on the ops board | in this pass |
-| I-3 | Keep hold **הסבר**; clarify that it does not change status | in this pass |
-| I-4 | Throughput resolution presets in hours and days | in this pass |
-| I-5 | Pack basket field selects all text on click | in this pass |
-| I-6 | Pack **פתח אריזה** must open the task instead of hanging | in this pass |
-| I-7 | Restyle loading and waiting screens | in this pass |
-| I-8 | Redesign pack station layout | in this pass |
-| I-9 | Home at the top of navigation | in this pass |
-| I-10 | Category folders with the views inside | in this pass |
-| I-11 | Product create/edit overlay | in this pass |
-| I-12 | Product multi-field filters | in this pass |
-| I-13 | Overlay forms on putaway and other console views | in this pass |
-| I-14 | Human-readable promotions tables | in this pass |
-| I-15 | Label `commissionValue` as a percentage | in this pass |
-| I-16 | User menu with logout | in this pass |
-| I-17 | Settings as described controls, including theme | in this pass |
-| I-18 | Policies as named, described rules | in this pass |
-| I-19 | Item history shows lifecycle rows | in this pass |
+| I-1 | PlaySmart mark navigates home | done |
+| I-2 | Recent orders under throughput on the ops board | done |
+| I-3 | Keep hold **הסבר**; clarify that it does not change status | done |
+| I-4 | Throughput resolution presets in hours and days | done |
+| I-5 | Pack basket field selects all text on click | done |
+| I-6 | Pack **פתח אריזה** must open the task instead of hanging | done |
+| I-7 | Restyle loading and waiting screens | done |
+| I-8 | Redesign pack station layout | done |
+| I-9 | Home at the top of navigation | done |
+| I-10 | Category folders with the views inside | done |
+| I-11 | Product create/edit overlay | done |
+| I-12 | Product multi-field filters | done |
+| I-13 | Overlay forms on putaway and other console views | done |
+| I-14 | Human-readable promotions tables | done |
+| I-15 | Label `commissionValue` as a percentage | done |
+| I-16 | User menu with logout | done |
+| I-17 | Settings as described controls, including theme | done |
+| I-18 | Policies as named, described rules | done |
+| I-19 | Item history shows lifecycle rows | done |

@@ -29,6 +29,7 @@ import { issueSimulatedLabel } from "../src/domain/carrier";
 import { holdKind } from "../src/domain/holds";
 import { presentCatalogRow, policyEntry, settingEntry } from "../src/domain/settings-catalog";
 import { buildThroughputBuckets } from "../src/domain/throughput";
+import { historyReasonLabel, ledgerTypeLabel } from "../src/lib/history-labels";
 import { resolveTheme } from "../src/lib/theme";
 import {
   freshToastClock,
@@ -481,6 +482,13 @@ test("throughput buckets count completed work in the selected resolution", () =>
   );
   assert.equal(buckets.reduce((sum, row) => sum + row.count, 0), 2);
   assert.equal(resolveTheme("system", true), "dark");
+});
+
+test("item history labels ledger types and reasons in Hebrew", () => {
+  assert.equal(ledgerTypeLabel("opening_balance"), he.mvp.ledgerOpening);
+  assert.equal(ledgerTypeLabel("pick"), he.mvp.ledgerPick);
+  assert.equal(historyReasonLabel("customer order"), he.mvp.reasonCustomerOrder);
+  assert.equal(historyReasonLabel("damaged 2"), `${he.mvp.reasonDamaged} 2`);
 });
 
 test("isNetworkError detects fetch failures", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FilterBar, useTableFilters, type ColumnFilter } from "@/components/filter-bar";
 import { Overlay } from "@/components/overlay";
 import { ScreenGate } from "@/components/screen-gate";
@@ -21,6 +21,7 @@ import type { Screen } from "@/domain/access";
 import { roleLabel } from "@/domain/access";
 import { matchesTableFilters } from "@/domain/table-filters";
 import { he } from "@/i18n/he";
+import { historyReasonLabel, ledgerTypeLabel } from "@/lib/history-labels";
 import { applyTheme, isThemePreference, writeThemePreference } from "@/lib/theme";
 import { formatWarehouseStamp } from "@/lib/warehouse-time";
 
@@ -74,8 +75,10 @@ export function MvpConsole({
     return new URLSearchParams(window.location.search).get("productId") ?? "";
   });
   const { search, setSearch, values, setValue } = useTableFilters();
+  const loadSeq = useRef(0);
 
   async function load(nextHistoryId = historyProductId) {
+    const seq = ++loadSeq.current;
     const params = new URLSearchParams(window.location.search);
     const query = new URLSearchParams({ view });
     const productId = nextHistoryId || params.get("productId") || "";
@@ -86,12 +89,19 @@ export function MvpConsole({
         if (value) query.set(key, value);
       }
     }
-    const res = await fetch(`/api/mvp?${query.toString()}`);
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.error ?? he.common.error);
+    const json =
+      view === "history" && !productId
+        ? { rows: [] }
+        : await fetch(`/api/mvp?${query.toString()}`).then(async (res) => {
+            const body = await res.json();
+            if (!res.ok) throw new Error(body.error ?? he.common.error);
+            return body;
+          });
+    if (seq !== loadSeq.current) return;
     setData(json);
     if (view !== "users" && view !== "policies" && view !== "settings") {
       const lookupRes = await fetch("/api/mvp?view=lookups");
+      if (seq !== loadSeq.current) return;
       if (lookupRes.ok) setLookups(await lookupRes.json());
     }
   }
@@ -623,9 +633,10 @@ function labelFor(column: string) {
 
 function renderCell(column: string, value: unknown, row: Row) {
   if (column === "status" || column === "disposition" || column === "type") {
-    if (row.kind === "ledger") return cell(value);
+    if (row.kind === "ledger") return ledgerTypeLabel(String(value ?? ""));
     return <StatusBadge value={String(value ?? "")} />;
   }
+  if (column === "reason") return historyReasonLabel(String(value ?? "")) || "—";
   if (column === "kind") {
     if (value === "ledger") return he.mvp.historyLedger;
     if (value === "order") return he.mvp.historyOrder;
