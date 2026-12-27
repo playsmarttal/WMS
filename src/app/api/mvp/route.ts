@@ -122,7 +122,7 @@ export async function GET(req: Request) {
     }
     if (view === "history") {
       const productId = url.searchParams.get("productId");
-      if (!productId) return NextResponse.json({ rows: await listProducts() });
+      if (!productId) return NextResponse.json({ rows: [] });
       return NextResponse.json({ rows: await itemHistory(productId) });
     }
     if (view === "settings") return NextResponse.json({ rows: await listSettings() });

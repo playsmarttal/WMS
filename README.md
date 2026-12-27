@@ -91,3 +91,10 @@ The MVP keeps the PoC floor flow and adds the client warehouse path:
 - Offline scan outbox from the PoC, using any working scanner, printer, and screen
 
 Guessed reports stay in place until the Storeman report list arrives.
+
+## Documentation
+
+- Product requirements: [PlaySmart WMS System Specification & Requirements](https://docs.google.com/document/d/1cIqZF4VhquM4l6j2inspcZIFCEwqXhlfDP4q4QaLbbY)
+- Screen-level implementation notes: [`IMPLEMENTATION.md`](IMPLEMENTATION.md)
+
+The requirements document holds product behavior. Layout, control placement, and one-off interaction details stay in `IMPLEMENTATION.md`.

@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { FilterBar, useTableFilters, type ColumnFilter } from "@/components/filter-bar";
+import { Overlay } from "@/components/overlay";
 import { ScreenGate } from "@/components/screen-gate";
 import {
   Badge,
@@ -14,9 +16,14 @@ import {
   StatusBadge,
   TextInput,
 } from "@/components/ui";
+import { WaitingNotice } from "@/components/waiting-notice";
 import type { Screen } from "@/domain/access";
 import { roleLabel } from "@/domain/access";
+import { matchesTableFilters } from "@/domain/table-filters";
 import { he } from "@/i18n/he";
+import { historyReasonLabel, ledgerTypeLabel } from "@/lib/history-labels";
+import { applyTheme, isThemePreference, writeThemePreference } from "@/lib/theme";
+import { formatWarehouseStamp } from "@/lib/warehouse-time";
 
 type Row = Record<string, unknown>;
 
@@ -36,6 +43,19 @@ const VIEW_TITLE: Record<string, string> = {
   settings: he.mvp.settingsTitle,
 };
 
+const FORM_VIEWS = new Set([
+  "users",
+  "products",
+  "locations",
+  "orders",
+  "receiving",
+  "returns",
+  "counts",
+  "promotions",
+  "reports",
+  "notices",
+]);
+
 export function MvpConsole({
   screen,
   title,
@@ -49,45 +69,55 @@ export function MvpConsole({
   const [lookups, setLookups] = useState<Record<string, Row[]>>({});
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
-  const [filter, setFilter] = useState("");
+  const [overlay, setOverlay] = useState<string | null>(null);
+  const [historyProductId, setHistoryProductId] = useState(() => {
+    if (typeof window === "undefined") return "";
+    return new URLSearchParams(window.location.search).get("productId") ?? "";
+  });
+  const { search, setSearch, values, setValue } = useTableFilters();
+  const loadSeq = useRef(0);
 
-  async function load() {
+  async function load(nextHistoryId = historyProductId) {
+    const seq = ++loadSeq.current;
     const params = new URLSearchParams(window.location.search);
     const query = new URLSearchParams({ view });
-    if (view === "history" && params.get("productId")) query.set("productId", params.get("productId") ?? "");
+    const productId = nextHistoryId || params.get("productId") || "";
+    if (view === "history" && productId) query.set("productId", productId);
     if (view === "reports") {
       for (const key of ["status", "productId", "from", "to"]) {
         const value = form[key] || params.get(key);
         if (value) query.set(key, value);
       }
     }
-    const res = await fetch(`/api/mvp?${query.toString()}`);
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.error ?? he.common.error);
+    const json =
+      view === "history" && !productId
+        ? { rows: [] }
+        : await fetch(`/api/mvp?${query.toString()}`).then(async (res) => {
+            const body = await res.json();
+            if (!res.ok) throw new Error(body.error ?? he.common.error);
+            return body;
+          });
+    if (seq !== loadSeq.current) return;
     setData(json);
     if (view !== "users" && view !== "policies" && view !== "settings") {
       const lookupRes = await fetch("/api/mvp?view=lookups");
+      if (seq !== loadSeq.current) return;
       if (lookupRes.ok) setLookups(await lookupRes.json());
     }
   }
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const query = new URLSearchParams({ view });
-    if (view === "history" && params.get("productId")) {
-      query.set("productId", params.get("productId") ?? "");
-    }
-    fetch(`/api/mvp?${query.toString()}`)
-      .then(async (res) => {
-        const json = await res.json();
-        if (!res.ok) throw new Error(json.error ?? he.common.error);
-        setData(json);
-        if (view !== "users" && view !== "policies" && view !== "settings") {
-          const lookupRes = await fetch("/api/mvp?view=lookups");
-          if (lookupRes.ok) setLookups(await lookupRes.json());
-        }
-      })
-      .catch((err: Error) => setError(err.message));
+    let stop = false;
+    void Promise.resolve()
+      .then(() => load(historyProductId))
+      .catch((err: Error) => {
+        if (!stop) setError(err.message);
+      });
+    return () => {
+      stop = true;
+    };
+    // Initial load only; later reloads go through load().
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view]);
 
   async function act(action: string, extra: Record<string, string> = {}) {
@@ -106,22 +136,75 @@ export function MvpConsole({
       setData((current) => ({ ...(current ?? {}), preview: json.rows }));
       return;
     }
+    if (action === "saveSetting" && (extra.key === "theme" || form.key === "theme")) {
+      const theme = extra.value || form.value;
+      if (isThemePreference(theme)) {
+        writeThemePreference(theme);
+        applyTheme(theme);
+      }
+    }
+    setOverlay(null);
     await load();
   }
 
+  const sourceRows = useMemo(() => {
+    if (view === "notices") return ((data?.messages as Row[] | undefined) ?? []);
+    if (view === "promotions") return ((data?.promotions as Row[] | undefined) ?? []);
+    if (view === "reports") return ((data?.counts as Row[] | undefined) ?? []);
+    return ((data?.rows as Row[] | undefined) ?? []);
+  }, [data, view]);
+
+  const productFilters: ColumnFilter[] = [
+    { id: "sku", label: he.mvp.sku, dir: "ltr" },
+    { id: "barcode", label: he.mvp.barcode, dir: "ltr" },
+    { id: "description", label: he.mvp.description },
+    { id: "supplierName", label: he.mvp.supplier },
+    {
+      id: "sizeClass",
+      label: he.mvp.size,
+      options: [
+        { value: "small", label: "small" },
+        { value: "medium", label: "medium" },
+        { value: "large", label: "large" },
+      ],
+    },
+  ];
+
   const rows = useMemo(() => {
-    const source =
-      view === "notices"
-        ? ((data?.messages as Row[] | undefined) ?? [])
-        : view === "promotions"
-          ? ((data?.promotions as Row[] | undefined) ?? [])
-          : view === "reports"
-            ? ((data?.counts as Row[] | undefined) ?? [])
-            : ((data?.rows as Row[] | undefined) ?? []);
-    const needle = filter.trim().toLowerCase();
-    if (!needle) return source;
-    return source.filter((row) => JSON.stringify(row).toLowerCase().includes(needle));
-  }, [data, filter, view]);
+    if (view !== "products") {
+      const needle = search.trim().toLowerCase();
+      if (!needle) return sourceRows;
+      return sourceRows.filter((row) => JSON.stringify(row).toLowerCase().includes(needle));
+    }
+    return sourceRows.filter((row) =>
+      matchesTableFilters(
+        `${row.sku ?? ""} ${row.barcode ?? ""} ${row.description ?? ""} ${row.supplierName ?? ""}`,
+        search,
+        [
+          { query: values.sku ?? "", text: String(row.sku ?? "") },
+          { query: values.barcode ?? "", text: String(row.barcode ?? "") },
+          { query: values.description ?? "", text: String(row.description ?? "") },
+          { query: values.supplierName ?? "", text: String(row.supplierName ?? "") },
+          { query: values.sizeClass ?? "", text: String(row.sizeClass ?? ""), exact: true },
+        ],
+      ),
+    );
+  }, [search, sourceRows, values, view]);
+
+  const overlayTitle =
+    overlay === "addProduct"
+      ? he.mvp.addProduct
+      : overlay === "editProduct"
+        ? he.mvp.editProductAction
+        : overlay === "importProducts"
+          ? he.mvp.import
+          : overlay === "newLocation"
+            ? he.mvp.newLocationAction
+            : overlay === "moveStock"
+              ? he.mvp.moveStockAction
+              : overlay === "adjustStock"
+                ? he.mvp.adjustStockAction
+                : he.mvp.openForm;
 
   return (
     <ScreenGate screen={screen}>
@@ -129,15 +212,109 @@ export function MvpConsole({
         <PageHeader
           title={VIEW_TITLE[view] ?? title}
           subtitle={view === "orders" ? he.mvp.deskSubtitle : undefined}
+          action={
+            FORM_VIEWS.has(view) ? (
+              <div className="flex flex-wrap gap-2">
+                {view === "products" && (
+                  <>
+                    <Button
+                      onClick={() => {
+                        setForm({});
+                        setOverlay("addProduct");
+                      }}
+                    >
+                      {he.mvp.addProduct}
+                    </Button>
+                    <Button
+                      tone="secondary"
+                      onClick={() => {
+                        setForm({});
+                        setOverlay("importProducts");
+                      }}
+                    >
+                      {he.mvp.import}
+                    </Button>
+                  </>
+                )}
+                {view === "locations" && (
+                  <>
+                    <Button onClick={() => setOverlay("newLocation")}>{he.mvp.newLocationAction}</Button>
+                    <Button tone="secondary" onClick={() => setOverlay("moveStock")}>
+                      {he.mvp.moveStockAction}
+                    </Button>
+                    <Button tone="secondary" onClick={() => setOverlay("adjustStock")}>
+                      {he.mvp.adjustStockAction}
+                    </Button>
+                  </>
+                )}
+                {view !== "products" && view !== "locations" && (
+                  <Button onClick={() => setOverlay("form")}>{he.mvp.openForm}</Button>
+                )}
+              </div>
+            ) : undefined
+          }
         />
         {error && <p className="banner banner-danger">{error}</p>}
-        <Card>
-          <Form view={view} form={form} setForm={setForm} act={act} lookups={lookups} reload={() => void load()} />
-        </Card>
-        <Field label={he.mvp.filter}>
-          <TextInput value={filter} onChange={(event) => setFilter(event.target.value)} />
-        </Field>
-        <RowsTable view={view} rows={rows} act={act} />
+        {!data && !error && <WaitingNotice />}
+
+        {view === "settings" || view === "policies" ? (
+          <CatalogCards
+            view={view}
+            rows={(data?.rows as Row[] | undefined) ?? []}
+            onSave={(key, value) =>
+              void act(view === "policies" ? "savePolicy" : "saveSetting", { key, value })
+            }
+          />
+        ) : view === "history" ? (
+          <HistoryPanel
+            products={lookups.products ?? []}
+            productId={historyProductId}
+            rows={(data?.rows as Row[] | undefined) ?? []}
+            onChoose={(id) => {
+              setHistoryProductId(id);
+              void load(id).catch((err: Error) => setError(err.message));
+            }}
+          />
+        ) : (
+          <>
+            {view === "products" ? (
+              <FilterBar
+                search={search}
+                onSearchChange={setSearch}
+                fields={productFilters}
+                values={values}
+                onValueChange={setValue}
+              />
+            ) : (
+              <Field label={he.mvp.filter}>
+                <TextInput value={search} onChange={(event) => setSearch(event.target.value)} />
+              </Field>
+            )}
+            <RowsTable
+              view={view}
+              rows={rows}
+              act={act}
+              onEditProduct={(row) => {
+                setForm({
+                  id: String(row.id ?? ""),
+                  sku: String(row.sku ?? ""),
+                  barcode: String(row.barcode ?? ""),
+                  description: String(row.description ?? ""),
+                  consumerPrice: String(row.consumerPrice ?? ""),
+                  storePrice: String(row.storePrice ?? ""),
+                  sizeClass: String(row.sizeClass ?? "small"),
+                  recommendedAge: String(row.recommendedAge ?? ""),
+                  lengthCm: String(row.lengthCm ?? ""),
+                  widthCm: String(row.widthCm ?? ""),
+                  heightCm: String(row.heightCm ?? ""),
+                  supplierName: String(row.supplierName ?? ""),
+                });
+                setOverlay("editProduct");
+              }}
+            />
+          </>
+        )}
+
         {view === "orders" && (
           <Card>
             <h2 className="text-lg font-bold">{he.mvp.pendingRequests}</h2>
@@ -164,15 +341,15 @@ export function MvpConsole({
           <div className="grid gap-4 lg:grid-cols-3">
             <Card>
               <h2 className="mb-3 text-lg font-bold">{he.mvp.coupons}</h2>
-              <RowsTable view="generic" rows={(data?.coupons as Row[] | undefined) ?? []} act={act} />
+              <RowsTable view="coupons" rows={(data?.coupons as Row[] | undefined) ?? []} act={act} />
             </Card>
             <Card>
               <h2 className="mb-3 text-lg font-bold">{he.mvp.influencers}</h2>
-              <RowsTable view="generic" rows={(data?.influencers as Row[] | undefined) ?? []} act={act} />
+              <RowsTable view="influencers" rows={(data?.influencers as Row[] | undefined) ?? []} act={act} />
             </Card>
             <Card>
               <h2 className="mb-3 text-lg font-bold">{he.mvp.preview}</h2>
-              <RowsTable view="generic" rows={(data?.preview as Row[] | undefined) ?? []} act={act} />
+              <RowsTable view="promotions" rows={(data?.preview as Row[] | undefined) ?? []} act={act} />
             </Card>
           </div>
         )}
@@ -182,8 +359,112 @@ export function MvpConsole({
             <RowsTable view="generic" rows={(data?.deadLetters as Row[] | undefined) ?? []} act={act} />
           </Card>
         )}
+
+        {overlay && (
+          <Overlay title={overlayTitle} onClose={() => setOverlay(null)}>
+            <Form
+              view={view}
+              overlay={overlay}
+              form={form}
+              setForm={setForm}
+              act={act}
+              lookups={lookups}
+              reload={() => void load()}
+            />
+          </Overlay>
+        )}
       </Page>
     </ScreenGate>
+  );
+}
+
+function CatalogCards({
+  view,
+  rows,
+  onSave,
+}: {
+  view: "settings" | "policies";
+  rows: Row[];
+  onSave: (key: string, value: string) => void;
+}) {
+  return (
+    <div className="grid gap-3">
+      {rows.map((row) => (
+        <CatalogCard
+          key={`${String(row.key)}:${String(row.value)}`}
+          view={view}
+          row={row}
+          onSave={onSave}
+        />
+      ))}
+    </div>
+  );
+}
+
+function CatalogCard({
+  view,
+  row,
+  onSave,
+}: {
+  view: "settings" | "policies";
+  row: Row;
+  onSave: (key: string, value: string) => void;
+}) {
+  const [value, setValue] = useState(String(row.value ?? ""));
+  const options = (row.options as Array<{ value: string; label: string }> | undefined) ?? [];
+  return (
+    <Card>
+      <div className="flex flex-col gap-3">
+        <div>
+          <h2 className="text-lg font-bold">{String(row.name ?? (view === "settings" ? he.mvp.settingName : he.mvp.policyName))}</h2>
+          <p className="page-sub">{String(row.description ?? "")}</p>
+        </div>
+        {options.length > 0 ? (
+          <Select value={value} onChange={(event) => setValue(event.target.value)}>
+            {options.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </Select>
+        ) : (
+          <TextInput value={value} onChange={(event) => setValue(event.target.value)} />
+        )}
+        <Button onClick={() => onSave(String(row.key), value)}>{he.mvp.save}</Button>
+      </div>
+    </Card>
+  );
+}
+
+function HistoryPanel({
+  products,
+  productId,
+  rows,
+  onChoose,
+}: {
+  products: Row[];
+  productId: string;
+  rows: Row[];
+  onChoose: (id: string) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-4">
+      <Field label={he.mvp.product}>
+        <Select value={productId} onChange={(event) => onChoose(event.target.value)}>
+          <option value="">{he.mvp.choose}</option>
+          {products.map((row) => (
+            <option key={String(row.id)} value={String(row.id)}>
+              {String(row.sku)} · {String(row.description)}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      {!productId ? (
+        <p className="page-sub">{he.mvp.chooseProduct}</p>
+      ) : (
+        <RowsTable view="history" rows={rows} act={async () => undefined} />
+      )}
+    </div>
   );
 }
 
@@ -199,10 +480,12 @@ function RowsTable({
   view,
   rows,
   act,
+  onEditProduct,
 }: {
   view: string;
   rows: Row[];
   act: (action: string, extra?: Record<string, string>) => Promise<void>;
+  onEditProduct?: (row: Row) => void;
 }) {
   const columns = columnsFor(view, rows);
   return (
@@ -214,6 +497,7 @@ function RowsTable({
               <th key={column}>{labelFor(column)}</th>
             ))}
             {view === "users" && <th>{he.mvp.active}</th>}
+            {view === "products" && <th>{he.mvp.edit}</th>}
           </tr>
         </thead>
         <tbody>
@@ -223,9 +507,9 @@ function RowsTable({
             </tr>
           )}
           {rows.map((row, index) => (
-            <tr key={String(row.id ?? index)}>
+            <tr key={String(row.id ?? `${row.kind ?? "row"}-${index}`)}>
               {columns.map((column) => (
-                <td key={column}>{renderCell(column, row[column])}</td>
+                <td key={column}>{renderCell(column, row[column], row)}</td>
               ))}
               {view === "users" && (
                 <td>
@@ -239,6 +523,13 @@ function RowsTable({
                     }
                   >
                     {row.active ? he.mvp.disable : he.mvp.enable}
+                  </Button>
+                </td>
+              )}
+              {view === "products" && (
+                <td>
+                  <Button tone="secondary" onClick={() => onEditProduct?.(row)}>
+                    {he.mvp.edit}
                   </Button>
                 </td>
               )}
@@ -258,21 +549,26 @@ function columnsFor(view: string, rows: Row[]) {
     orders: ["externalId", "recipientName", "channelName", "type", "status", "deliveryMethod"],
     receiving: ["supplier", "sku", "quantity", "status", "suggestedLocation"],
     returns: ["orderId", "productId", "quantity", "disposition", "status"],
-    counts: ["id", "status", "expectedQty", "countedQty", "basketBarcode"],
-    policies: ["key", "value"],
-    settings: ["key", "value"],
+    counts: ["status", "expectedQty", "countedQty", "basketBarcode"],
+    policies: ["name", "description", "displayValue"],
+    settings: ["name", "description", "displayValue"],
     promotions: ["name", "couponCode", "giftQuantity", "minimumSpend", "active"],
+    coupons: ["code", "discountValue", "active"],
+    influencers: ["name", "commissionValue", "active"],
     reports: ["status", "count"],
     notices: ["kind", "subject", "body", "status"],
-    history: ["kind", "type", "quantity", "externalId", "status"],
-    requests: ["id", "orderId", "kind", "status", "detail"],
+    history: ["createdAt", "kind", "type", "quantity", "externalId", "reason"],
+    requests: ["kind", "status", "detail"],
     ranked: ["sku", "qty"],
+    generic: ["kind", "subject", "error", "status"],
   };
   if (preferred[view]) return preferred[view];
   const keys = new Set<string>();
   for (const row of rows) {
     for (const key of Object.keys(row)) {
-      if (!["createdAt", "updatedAt", "googleSubject"].includes(key)) keys.add(key);
+      if (!["id", "createdAt", "updatedAt", "googleSubject", "influencerId", "giftProductId"].includes(key)) {
+        keys.add(key);
+      }
     }
   }
   return [...keys].slice(0, 8);
@@ -315,24 +611,46 @@ function labelFor(column: string) {
     basketBarcode: he.mvp.basket,
     key: he.mvp.key,
     value: he.mvp.value,
+    displayValue: he.mvp.value,
     couponCode: he.mvp.coupon,
     giftQuantity: he.mvp.giftQty,
     minimumSpend: he.mvp.minimum,
     count: he.ops.status,
-    kind: he.pick.kind,
+    kind: he.mvp.historyKind,
     subject: he.mvp.noticesTitle,
     body: he.mvp.detail,
     qty: he.mvp.quantity,
     detail: he.mvp.detail,
-    id: he.mvp.task,
+    createdAt: he.mvp.historyWhen,
+    reason: he.mvp.reason,
+    code: he.mvp.coupon,
+    discountValue: he.mvp.discount,
+    commissionValue: he.mvp.commission,
+    error: he.common.error,
   };
   return labels[column] ?? column;
 }
 
-function renderCell(column: string, value: unknown) {
+function renderCell(column: string, value: unknown, row: Row) {
   if (column === "status" || column === "disposition" || column === "type") {
+    if (row.kind === "ledger") return ledgerTypeLabel(String(value ?? ""));
     return <StatusBadge value={String(value ?? "")} />;
   }
+  if (column === "reason") return historyReasonLabel(String(value ?? "")) || "—";
+  if (column === "kind") {
+    if (value === "ledger") return he.mvp.historyLedger;
+    if (value === "order") return he.mvp.historyOrder;
+    return cell(value);
+  }
+  if (column === "createdAt" && value) {
+    const stamp = formatWarehouseStamp(String(value));
+    return (
+      <Ltr>
+        {stamp.date} {stamp.time}
+      </Ltr>
+    );
+  }
+  if (column === "commissionValue") return `${cell(value)}%`;
   if (column === "active") {
     return <Badge tone={value ? "success" : "neutral"}>{cell(value)}</Badge>;
   }
@@ -348,7 +666,7 @@ function renderCell(column: string, value: unknown) {
   if (column === "suggestedLocation" && value && typeof value === "object" && "code" in value) {
     return <Ltr>{String((value as { code: string }).code)}</Ltr>;
   }
-  if (["sku", "barcode", "externalId", "phone", "email", "basketBarcode"].includes(column)) {
+  if (["sku", "barcode", "externalId", "phone", "email", "basketBarcode", "code"].includes(column)) {
     return (
       <Ltr>
         <span className={column === "externalId" ? "order-id" : ""}>{cell(value)}</span>
@@ -360,6 +678,7 @@ function renderCell(column: string, value: unknown) {
 
 function Form({
   view,
+  overlay,
   form,
   setForm,
   act,
@@ -367,6 +686,7 @@ function Form({
   reload,
 }: {
   view: string;
+  overlay: string;
   form: Record<string, string>;
   setForm: (next: Record<string, string>) => void;
   act: (action: string, extra?: Record<string, string>) => Promise<void>;
@@ -428,45 +748,64 @@ function Form({
     );
   }
   if (view === "products") {
+    if (overlay === "importProducts") {
+      return (
+        <div className="grid gap-3">
+          {field("csv", he.mvp.importCsv)}
+          <Button onClick={() => void act("importProducts")}>{he.mvp.import}</Button>
+        </div>
+      );
+    }
     return (
       <div className="grid gap-3 sm:grid-cols-2">
-        {select("id", he.mvp.editProduct, products)}
         {field("sku", he.mvp.sku)}
         {field("barcode", he.mvp.barcode)}
         {field("description", he.mvp.description)}
         {field("consumerPrice", he.stock.consumer)}
         {field("storePrice", he.stock.store)}
-        {field("sizeClass", he.mvp.size)}
+        {select("sizeClass", he.mvp.size, [
+          { id: "small", label: "small" },
+          { id: "medium", label: "medium" },
+          { id: "large", label: "large" },
+        ])}
         {field("recommendedAge", he.mvp.age)}
         {field("lengthCm", he.mvp.length)}
         {field("widthCm", he.mvp.width)}
         {field("heightCm", he.mvp.height)}
         {field("supplierName", he.mvp.supplier)}
-        {field("csv", he.mvp.importCsv)}
         <Button onClick={() => void act("saveProduct")}>{he.mvp.saveProduct}</Button>
-        <Button tone="secondary" onClick={() => void act("importProducts")}>
-          {he.mvp.import}
-        </Button>
       </div>
     );
   }
   if (view === "locations") {
+    if (overlay === "newLocation") {
+      return (
+        <div className="grid gap-3 sm:grid-cols-3">
+          {field("row", he.mvp.row)}
+          {field("column", he.mvp.column)}
+          {field("bin", he.mvp.bin)}
+          <Button onClick={() => void act("saveLocation")}>{he.mvp.newLocation}</Button>
+        </div>
+      );
+    }
+    if (overlay === "moveStock") {
+      return (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {select("productId", he.mvp.product, products)}
+          {select("fromLocationId", he.mvp.fromLocation, locationOptions)}
+          {select("toLocationId", he.mvp.toLocation, locationOptions)}
+          {field("quantity", he.mvp.quantity)}
+          <Button onClick={() => void act("moveStock")}>{he.mvp.move}</Button>
+        </div>
+      );
+    }
     return (
-      <div className="grid gap-3 sm:grid-cols-3">
-        {field("row", he.mvp.row)}
-        {field("column", he.mvp.column)}
-        {field("bin", he.mvp.bin)}
+      <div className="grid gap-3 sm:grid-cols-2">
         {select("productId", he.mvp.product, products)}
-        {select("fromLocationId", he.mvp.fromLocation, locationOptions)}
         {select("toLocationId", he.mvp.toLocation, locationOptions)}
         {field("quantity", he.mvp.quantity)}
         {field("reason", he.mvp.reason)}
-        <Button onClick={() => void act("saveLocation")}>{he.mvp.newLocation}</Button>
-        <Button tone="secondary" onClick={() => void act("moveStock")}>
-          {he.mvp.move}
-        </Button>
         <Button
-          tone="secondary"
           onClick={() => void act("adjustStock", { locationId: form.toLocationId || form.fromLocationId })}
         >
           {he.mvp.adjust}
@@ -546,22 +885,12 @@ function Form({
       </div>
     );
   }
-  if (view === "policies" || view === "settings") {
-    return (
-      <div className="grid gap-3 sm:grid-cols-2">
-        {field("key", he.mvp.key)}
-        {field("value", he.mvp.value)}
-        <Button onClick={() => void act(view === "policies" ? "savePolicy" : "saveSetting")}>
-          {he.mvp.save}
-        </Button>
-      </div>
-    );
-  }
   if (view === "promotions") {
     return (
       <div className="grid gap-3 sm:grid-cols-2">
         {field("name", he.mvp.influencer)}
         {field("commissionValue", he.mvp.commission)}
+        <p className="page-sub sm:col-span-2">{he.mvp.commissionHint}</p>
         {field("code", he.mvp.coupon)}
         {field("influencerId", he.mvp.influencer)}
         {field("discountValue", he.mvp.discount)}
@@ -580,16 +909,6 @@ function Form({
         <Button tone="secondary" onClick={() => void act("previewPromotion")}>
           {he.mvp.preview}
         </Button>
-      </div>
-    );
-  }
-  if (view === "history") {
-    return (
-      <div className="grid gap-3">
-        {select("productId", he.mvp.product, products)}
-        <a className="btn btn-primary" href={`/history?productId=${form.productId ?? ""}`}>
-          {he.mvp.showHistory}
-        </a>
       </div>
     );
   }

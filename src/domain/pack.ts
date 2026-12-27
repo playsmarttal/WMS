@@ -96,6 +96,20 @@ export async function startPack(basketBarcode: string, userId?: string) {
     .limit(1);
 
   if (!pick) {
+    const [openPack] = await db
+      .select({ id: packTasks.id })
+      .from(packTasks)
+      .innerJoin(orders, eq(packTasks.orderId, orders.id))
+      .where(
+        and(
+          eq(packTasks.basketId, basket.id),
+          eq(packTasks.status, "in_progress"),
+          eq(orders.status, "in_packing"),
+        ),
+      )
+      .orderBy(desc(packTasks.startedAt))
+      .limit(1);
+    if (openPack) return getPackTask(openPack.id);
     throw new Error("No completed pick waiting for packing on this basket");
   }
 
