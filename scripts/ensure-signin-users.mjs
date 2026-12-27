@@ -20,6 +20,8 @@ function connectionString(raw) {
 const sql = postgres(connectionString(url), { max: 1, prepare: false });
 
 try {
+  await sql`alter table users add column if not exists username text`;
+  await sql`alter table users add column if not exists google_subject text`;
   const roles = await sql`select id from roles where name = 'admin' limit 1`;
   const adminId = roles[0]?.id;
   if (!adminId) {
