@@ -71,9 +71,17 @@ export function AppHeader({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("mousedown", onPointer);
   }, []);
 
-  function toggleSidebar() {
-    window.localStorage.setItem(SIDEBAR_KEY, sidebarOpen ? "closed" : "open");
+  function setSidebar(open: boolean) {
+    window.localStorage.setItem(SIDEBAR_KEY, open ? "open" : "closed");
     window.dispatchEvent(new Event(SIDEBAR_EVENT));
+  }
+
+  function toggleSidebar() {
+    setSidebar(!sidebarOpen);
+  }
+
+  function closeMobileSidebar() {
+    if (window.innerWidth < 900) setSidebar(false);
   }
 
   async function logout() {
@@ -90,6 +98,7 @@ export function AppHeader({ children }: { children: ReactNode }) {
         href={item.href}
         className="nav-link"
         aria-current={current ? "page" : undefined}
+        onClick={closeMobileSidebar}
       >
         <Icon name={item.icon} size={20} />
         {item.label}
@@ -99,6 +108,14 @@ export function AppHeader({ children }: { children: ReactNode }) {
 
   return (
     <div className={`app-shell ${sidebarOpen ? "" : "sidebar-closed"}`}>
+      {sidebarOpen ? (
+        <button
+          type="button"
+          className="sidebar-backdrop"
+          aria-label={he.nav.closeMenu}
+          onClick={() => setSidebar(false)}
+        />
+      ) : null}
       <aside className="station-sidebar">
         <Link href="/" className="mb-4 flex items-center gap-3 px-2" aria-label={he.home}>
           <span className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--brand-tile)]">
@@ -120,6 +137,7 @@ export function AppHeader({ children }: { children: ReactNode }) {
             href={home.href}
             className="nav-link"
             aria-current={path === "/" ? "page" : undefined}
+            onClick={closeMobileSidebar}
           >
             <Icon name={home.icon} size={20} />
             {home.label}

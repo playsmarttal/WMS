@@ -141,8 +141,35 @@ export const POLICY_CATALOG: CatalogEntry[] = [
   },
 ];
 
+export const SETTINGS_ORDER_KEY = "settings_order";
+export const POLICIES_ORDER_KEY = "policies_order";
+
 const SETTING_BY_KEY = new Map(SETTING_CATALOG.map((entry) => [entry.key, entry]));
 const POLICY_BY_KEY = new Map(POLICY_CATALOG.map((entry) => [entry.key, entry]));
+
+export function catalogKeys(catalog: "settings" | "policies"): string[] {
+  return (catalog === "settings" ? SETTING_CATALOG : POLICY_CATALOG).map((entry) => entry.key);
+}
+
+export function parseCatalogOrder(stored: string | null | undefined, catalog: "settings" | "policies"): string[] {
+  const defaults = catalogKeys(catalog);
+  const seen = new Set<string>();
+  const order: string[] = [];
+  for (const key of (stored ?? "").split(/[,;\n]/).map((item) => item.trim()).filter(Boolean)) {
+    if (!defaults.includes(key) || seen.has(key)) continue;
+    seen.add(key);
+    order.push(key);
+  }
+  for (const key of defaults) {
+    if (!seen.has(key)) order.push(key);
+  }
+  return order;
+}
+
+export function sortCatalogRows<T extends { key: string }>(rows: T[], order: string[]): T[] {
+  const rank = new Map(order.map((key, index) => [key, index]));
+  return [...rows].sort((left, right) => (rank.get(left.key) ?? 999) - (rank.get(right.key) ?? 999));
+}
 
 export function settingEntry(key: string): CatalogEntry {
   return (

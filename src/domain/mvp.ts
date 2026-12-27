@@ -40,7 +40,14 @@ import {
   withNotifyRetry,
   type NotifyChannel,
 } from "@/domain/notify";
-import { presentCatalogRow, SETTING_CATALOG } from "@/domain/settings-catalog";
+import {
+  parseCatalogOrder,
+  POLICIES_ORDER_KEY,
+  presentCatalogRow,
+  SETTING_CATALOG,
+  SETTINGS_ORDER_KEY,
+  sortCatalogRows,
+} from "@/domain/settings-catalog";
 import { listStockOnHand } from "@/domain/stock";
 import { he } from "@/i18n/he";
 
@@ -133,6 +140,19 @@ async function recordOutbound(input: {
 
 async function writeDeadLetter(kind: string, payload: string, error: string) {
   const db = getDb();
+  const [existing] = await db
+    .select()
+    .from(deadLetters)
+    .where(and(eq(deadLetters.kind, kind), eq(deadLetters.payload, payload), eq(deadLetters.status, "open")))
+    .limit(1);
+  if (existing) {
+    const [row] = await db
+      .update(deadLetters)
+      .set({ error, attempts: existing.attempts + 1 })
+      .where(eq(deadLetters.id, existing.id))
+      .returning();
+    return row;
+  }
   const [row] = await db.insert(deadLetters).values({ kind, payload, error, attempts: 3 }).returning();
   return row;
 }
@@ -248,6 +268,10 @@ export async function sendNotice(input: {
           body: input.body,
           status: delivered.value.mode === "live" ? "sent" : "simulated",
           attempts: delivered.attempts,
+          error:
+            delivered.value.providerId === "unverified-sender"
+              ? "כתובת השולח אינה על דומיין מאומת. ההודעה נרשמה כהדמיה."
+              : null,
         }),
       );
     } catch (error) {
@@ -1124,7 +1148,11 @@ export async function listPolicies() {
   await ensureMvpDefaults();
   const db = getDb();
   const rows = await db.select().from(policies);
-  return rows.map((row) => presentCatalogRow("policies", row));
+  const order = parseCatalogOrder(await setting(POLICIES_ORDER_KEY, ""), "policies");
+  return sortCatalogRows(
+    rows.map((row) => presentCatalogRow("policies", row)),
+    order,
+  );
 }
 
 export async function savePolicy(key: string, value: string, actorId: string) {
@@ -1141,9 +1169,13 @@ export async function listSettings() {
   await ensureMvpDefaults();
   const db = getDb();
   const rows = await db.select().from(settings);
-  return rows
-    .filter((row) => row.key !== "session_signing_secret" && SETTING_CATALOG.some((entry) => entry.key === row.key))
-    .map((row) => presentCatalogRow("settings", row));
+  const order = parseCatalogOrder(await setting(SETTINGS_ORDER_KEY, ""), "settings");
+  return sortCatalogRows(
+    rows
+      .filter((row) => row.key !== "session_signing_secret" && SETTING_CATALOG.some((entry) => entry.key === row.key))
+      .map((row) => presentCatalogRow("settings", row)),
+    order,
+  );
 }
 
 export async function saveSetting(key: string, value: string, actorId: string) {
@@ -1228,6 +1260,9 @@ export async function applyGifts(orderId: string, actorId?: string) {
     const stock = await listStockOnHand();
     const available = Number(stock.find((row) => row.productId === rule.giftProductId)?.onHand ?? 0);
     if (available < rule.giftQuantity) {
+      const [fresh] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
+      const marker = `[מתנה חסרה: ${rule.name}]`;
+      if ((fresh?.notes ?? "").includes(marker)) continue;
       await recordAudit({
         userId: actorId,
         action: "gift_oos_at_ingest",
@@ -1247,7 +1282,7 @@ export async function applyGifts(orderId: string, actorId?: string) {
         subject: "מתנה חסרה במלאי",
         body: `${rule.name} · ${order.externalId}`,
       });
-      const flagged = `${order.notes ?? ""} [מתנה חסרה: ${rule.name}]`.trim();
+      const flagged = `${fresh?.notes ?? order.notes ?? ""} ${marker}`.trim();
       await db.update(orders).set({ notes: flagged, updatedAt: new Date() }).where(eq(orders.id, orderId));
       if (missingPolicy === "wait") {
         await db.update(orders).set({ status: "on_hold", updatedAt: new Date() }).where(eq(orders.id, orderId));
