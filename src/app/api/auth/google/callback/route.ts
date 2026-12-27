@@ -73,6 +73,6 @@ export async function GET(req: Request) {
     return res;
   } catch {
     await recordAudit({ action: "login_failed", entityType: "user", detail: profile.email });
-    return NextResponse.redirect(new URL("/login", origin));
+    return NextResponse.redirect(new URL("/login?signin=denied", origin));
   }
 }

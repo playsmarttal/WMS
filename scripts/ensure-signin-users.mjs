@@ -1,0 +1,54 @@
+import postgres from "postgres";
+
+const url = process.env.DATABASE_URL?.trim() ?? "";
+if (url === "") {
+  console.log("signin-users: nothing to do");
+  process.exit(0);
+}
+
+const people = [
+  { name: "טל", email: "playsmarttal@gmail.com", username: "playsmarttal" },
+  { name: "בן", email: "bimberman@gmail.com", username: "bimberman" },
+];
+
+function connectionString(raw) {
+  if (/sslmode=/i.test(raw)) return raw;
+  if (/localhost|127\.0\.0\.1/.test(raw)) return raw;
+  return raw.includes("?") ? `${raw}&sslmode=require` : `${raw}?sslmode=require`;
+}
+
+const sql = postgres(connectionString(url), { max: 1, prepare: false });
+
+try {
+  const roles = await sql`select id from roles where name = 'admin' limit 1`;
+  const adminId = roles[0]?.id;
+  if (!adminId) {
+    console.log("signin-users: admin role missing");
+    process.exit(0);
+  }
+  for (const person of people) {
+    const existing = await sql`select id, active from users where email = ${person.email} limit 1`;
+    let userId = existing[0]?.id;
+    if (!userId) {
+      const inserted = await sql`
+        insert into users (name, email, username, active)
+        values (${person.name}, ${person.email}, ${person.username}, true)
+        returning id
+      `;
+      userId = inserted[0].id;
+      console.log(`signin-users: added ${person.email}`);
+    } else if (!existing[0].active) {
+      await sql`update users set active = true, updated_at = now() where id = ${userId}`;
+      console.log(`signin-users: reactivated ${person.email}`);
+    }
+    await sql`
+      insert into user_roles (user_id, role_id)
+      select ${userId}, ${adminId}
+      where not exists (
+        select 1 from user_roles where user_id = ${userId} and role_id = ${adminId}
+      )
+    `;
+  }
+} finally {
+  await sql.end({ timeout: 5 });
+}
