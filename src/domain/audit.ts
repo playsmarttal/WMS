@@ -1,0 +1,98 @@
+import { and, asc, desc, eq, ilike, or } from "drizzle-orm";
+import { getDb } from "@/db";
+import { auditEvents, users } from "@/db/schema";
+import { auditUserOptions } from "@/domain/audit-filters";
+import { listActiveUsers } from "@/domain/session";
+
+export async function recordAudit(input: {
+  userId?: string | null;
+  action: string;
+  entityType?: string;
+  entityId?: string;
+  detail?: string;
+}) {
+  const db = getDb();
+  await db.insert(auditEvents).values({
+    userId: input.userId ?? null,
+    action: input.action,
+    entityType: input.entityType,
+    entityId: input.entityId,
+    detail: input.detail,
+  });
+}
+
+export type AuditFilters = {
+  action?: string;
+  entityType?: string;
+  userId?: string;
+  q?: string;
+  limit?: number;
+};
+
+export async function listAudit(filters: AuditFilters = {}) {
+  const db = getDb();
+  const conditions = [];
+  if (filters.action) conditions.push(eq(auditEvents.action, filters.action));
+  if (filters.entityType) {
+    conditions.push(eq(auditEvents.entityType, filters.entityType));
+  }
+  if (filters.userId) conditions.push(eq(auditEvents.userId, filters.userId));
+  const q = filters.q?.trim();
+  if (q) {
+    const term = `%${q.slice(0, 80)}%`;
+    conditions.push(
+      or(
+        ilike(auditEvents.detail, term),
+        ilike(auditEvents.action, term),
+        ilike(users.name, term),
+      ),
+    );
+  }
+
+  const rows = await db
+    .select({
+      id: auditEvents.id,
+      action: auditEvents.action,
+      entityType: auditEvents.entityType,
+      entityId: auditEvents.entityId,
+      detail: auditEvents.detail,
+      createdAt: auditEvents.createdAt,
+      userId: users.id,
+      userName: users.name,
+      userEmail: users.email,
+    })
+    .from(auditEvents)
+    .leftJoin(users, eq(auditEvents.userId, users.id))
+    .where(conditions.length ? and(...conditions) : undefined)
+    .orderBy(desc(auditEvents.createdAt))
+    .limit(Math.min(filters.limit ?? 200, 500));
+
+  const undoneRows = await db
+    .select({ entityId: auditEvents.entityId })
+    .from(auditEvents)
+    .where(eq(auditEvents.action, "audit_undo"));
+  const undoneIds = new Set(
+    undoneRows.map((row) => row.entityId).filter((id): id is string => Boolean(id)),
+  );
+  return rows.map((row) => ({ ...row, undone: undoneIds.has(row.id) }));
+}
+
+export async function auditFilterOptions() {
+  const db = getDb();
+  const actions = await db
+    .selectDistinct({ action: auditEvents.action })
+    .from(auditEvents)
+    .orderBy(asc(auditEvents.action));
+  const entities = await db
+    .selectDistinct({ entityType: auditEvents.entityType })
+    .from(auditEvents)
+    .orderBy(asc(auditEvents.entityType));
+  const directory = await listActiveUsers();
+  return {
+    actions: actions.map((row) => row.action),
+    entities: entities
+      .map((row) => row.entityType)
+      .filter((value): value is string => Boolean(value)),
+    people: auditUserOptions(directory),
+  };
+}

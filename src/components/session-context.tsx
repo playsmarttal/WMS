@@ -1,0 +1,115 @@
+"use client";
+
+import { usePathname, useRouter } from "next/navigation";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { he } from "@/i18n/he";
+import { humanError } from "@/lib/human-error";
+import { useFeedback } from "./ui-feedback";
+
+export type SessionUser = {
+  id: string;
+  name: string;
+  email: string;
+  roles: string[];
+};
+
+type SessionApi = {
+  user: SessionUser | null;
+  users: SessionUser[];
+  ready: boolean;
+  localSignIn: boolean;
+  googleConfigured: boolean;
+  switchTo: (email: string) => Promise<boolean>;
+};
+
+const SessionContext = createContext<SessionApi | null>(null);
+
+export function useSession() {
+  const ctx = useContext(SessionContext);
+  if (!ctx) throw new Error("useSession must be used within SessionProvider");
+  return ctx;
+}
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const { toast } = useFeedback();
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [users, setUsers] = useState<SessionUser[]>([]);
+  const [ready, setReady] = useState(false);
+  const [localSignIn, setLocalSignIn] = useState(false);
+  const [googleConfigured, setGoogleConfigured] = useState(false);
+  // router.refresh() navigates to the current URL. Calling it before the
+  // login page's router.push("/") lets that refresh commit in place of the
+  // move home. Refresh only after the path has actually changed.
+  const refreshAfterLeave = useRef(false);
+
+  useEffect(() => {
+    let stop = false;
+    fetch("/api/session")
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error ?? he.common.error);
+        if (stop) return;
+        setUser(data.user ?? null);
+        setUsers(data.users ?? []);
+        setLocalSignIn(Boolean(data.localSignIn));
+        setGoogleConfigured(Boolean(data.googleConfigured));
+      })
+      .catch((err: Error) => {
+        if (!stop) toast(humanError(err.message), "error");
+      })
+      .finally(() => {
+        if (!stop) setReady(true);
+      });
+    return () => {
+      stop = true;
+    };
+  }, [toast]);
+
+  const switchTo = useCallback(
+    async (email: string) => {
+      try {
+        const res = await fetch("/api/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.user) {
+          toast(humanError(data.error ?? he.common.error), "error");
+          return false;
+        }
+        setUser(data.user);
+        toast(`${he.access.switched} ${data.user.name}`, "success");
+        refreshAfterLeave.current = true;
+        return true;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : he.common.error;
+        toast(humanError(message), "error");
+        return false;
+      }
+    },
+    [toast],
+  );
+
+  useEffect(() => {
+    if (!refreshAfterLeave.current || pathname === "/login") return;
+    refreshAfterLeave.current = false;
+    router.refresh();
+  }, [pathname, router]);
+
+  return (
+    <SessionContext.Provider value={{ user, users, ready, localSignIn, googleConfigured, switchTo }}>
+      {children}
+    </SessionContext.Provider>
+  );
+}

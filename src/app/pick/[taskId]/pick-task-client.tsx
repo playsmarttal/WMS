@@ -1,0 +1,339 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { FloorButton, FloorLink } from "@/components/floor-button";
+import { useFeedback } from "@/components/ui-feedback";
+import { WaitingNotice } from "@/components/waiting-notice";
+import { he } from "@/i18n/he";
+import { humanError } from "@/lib/human-error";
+import { newScanId } from "@/lib/scan-id";
+import { enqueueScan, isNetworkError } from "@/lib/scan-outbox";
+
+type PickLine = {
+  id: string;
+  expectedQty: number;
+  pickedQty: number;
+  status: string;
+  locationScanned?: boolean;
+  sku: string;
+  barcode: string;
+  description: string;
+  location: string;
+  lineType?: string;
+};
+
+type PickTask = {
+  id: string;
+  status: string;
+  externalId: string;
+  notes: string | null;
+  basketBarcode: string | null;
+  lines: PickLine[];
+};
+
+export function PickTaskClient({ taskId }: { taskId: string }) {
+  const router = useRouter();
+  const { confirm, toast } = useFeedback();
+  const [task, setTask] = useState<PickTask | null>(null);
+  const [activeLineId, setActiveLineId] = useState<string | null>(null);
+  const [barcode, setBarcode] = useState("");
+  const [foundQty, setFoundQty] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    const res = await fetch(`/api/pick/task/${taskId}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error ?? "Failed to load task");
+    setTask(data.task);
+  }, [taskId]);
+
+  useEffect(() => {
+    load().catch((err: Error) => setError(humanError(err.message)));
+  }, [load]);
+
+  function noteTouched(before: PickTask | null, nextTask: PickTask) {
+    const touched = nextTask.lines.find((line) => {
+      const prev = before?.lines.find((item) => item.id === line.id);
+      if (!prev) return false;
+      return (
+        prev.pickedQty !== line.pickedQty ||
+        prev.locationScanned !== line.locationScanned ||
+        prev.status !== line.status
+      );
+    });
+    setActiveLineId(touched?.id ?? null);
+  }
+
+  async function scan() {
+    if (!barcode.trim()) return;
+    setBusy(true);
+    setError(null);
+    const clientScanId = newScanId("pick");
+    const body = {
+      pickTaskId: taskId,
+      barcode: barcode.trim(),
+      clientScanId,
+    };
+    try {
+      const res = await fetch("/api/pick/scan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Scan failed");
+      noteTouched(task, data.task);
+      setTask(data.task);
+      setBarcode("");
+    } catch (err) {
+      if (isNetworkError(err)) {
+        await enqueueScan({ id: clientScanId, url: "/api/pick/scan", body });
+        setBarcode("");
+        toast("אין רשת · הסריקה נשמרה לסנכרון", "info");
+      } else {
+        const message = humanError(err instanceof Error ? err.message : "Scan failed");
+        setError(message);
+        toast(message, "error");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function shortLine(lineId: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/pick/short", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          pickTaskLineId: lineId,
+          foundQty: Number(
+            foundQty[lineId] ??
+              task?.lines.find((line) => line.id === lineId)?.pickedQty ??
+              0,
+          ),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Short failed");
+      noteTouched(task, data.task);
+      setTask(data.task);
+      toast("סומן כחסר במדף", "info");
+    } catch (err) {
+      const message = humanError(err instanceof Error ? err.message : "Short failed");
+      setError(message);
+      toast(message, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function complete() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/pick/complete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pickTaskId: taskId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Complete failed");
+      setTask(data.task);
+      const hasShort = data.task.lines.some((l: PickLine) => l.status === "short");
+      toast(hasShort ? "ליקוט הושלם עם חוסרים" : "ליקוט הושלם", "success");
+      if (hasShort) {
+        router.push("/ops");
+      } else {
+        router.push("/pack");
+      }
+    } catch (err) {
+      const message = humanError(err instanceof Error ? err.message : "Complete failed");
+      setError(message);
+      toast(message, "error");
+      setBusy(false);
+    }
+  }
+
+  async function cancel() {
+    const ok = await confirm({
+      title: "ביטול ליקוט?",
+      body: "הליקוט וההזמנה יבוטלו. יחידות שנסרקו יוחזרו למלאי.",
+      confirmLabel: "בטל ליקוט",
+      cancelLabel: "המשך ליקוט",
+      danger: true,
+    });
+    if (!ok) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/pick/cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pickTaskId: taskId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Cancel failed");
+      toast("הליקוט בוטל", "info");
+      router.push("/pick");
+    } catch (err) {
+      const message = humanError(err instanceof Error ? err.message : "Cancel failed");
+      setError(message);
+      toast(message, "error");
+      setBusy(false);
+    }
+  }
+
+  if (!task) {
+    return (
+      <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-10">
+        {error ? (
+          <p className="text-red-700">{error}</p>
+        ) : (
+          <WaitingNotice />
+        )}
+      </main>
+    );
+  }
+
+  const done = task.lines.every(
+    (l) => l.status === "short" || l.pickedQty >= l.expectedQty,
+  );
+
+  return (
+    <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-10">
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold">ליקוט {task.externalId}</h1>
+        <FloorLink href="/pick" icon="back">
+          {he.pick.back}
+        </FloorLink>
+      </div>
+      <p className="mt-2 text-zinc-600">
+        סלסלה {task.basketBarcode ?? "—"}
+        {task.notes ? ` · ${task.notes}` : ""}
+      </p>
+
+      {error && (
+        <p className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-red-700">
+          {error}
+        </p>
+      )}
+
+      <ul className="mt-6 space-y-3">
+        {task.lines.map((line) => (
+          <li
+            key={line.id}
+            className={`rounded-xl border p-4 text-right shadow-sm ${
+              activeLineId === line.id
+                ? "border-zinc-900 bg-white"
+                : "border-zinc-200 bg-white"
+            }`}
+          >
+            <div className="font-medium">
+              {line.description}
+              {line.lineType === "gift" ? ` · ${he.pick.gift}` : ""}
+            </div>
+            <div className="text-sm text-zinc-600">
+              מיקום {line.location} · {line.sku} · ברקוד {line.barcode}
+            </div>
+            <div className="mt-1 text-sm">
+              {line.pickedQty}/{line.expectedQty}
+              {line.status === "picked" ? " · הושלם" : ""}
+              {line.status === "short" ? " · חסר" : ""}
+            </div>
+            {task.status === "in_progress" &&
+              line.status !== "short" &&
+              line.pickedQty < line.expectedQty && (
+                <div className="mt-2 flex flex-wrap items-center gap-3">
+                  <label className="flex items-center gap-2 text-sm text-zinc-600">
+                    {he.pick.foundQty}
+                    <input
+                      type="number"
+                      min={0}
+                      value={foundQty[line.id] ?? String(line.pickedQty)}
+                      onChange={(e) =>
+                        setFoundQty((current) => ({
+                          ...current,
+                          [line.id]: e.target.value,
+                        }))
+                      }
+                      className="w-16 rounded border border-zinc-300 px-2 py-1 text-right"
+                    />
+                  </label>
+                  <FloorButton
+                    icon="alert"
+                    tone="amber"
+                    disabled={busy}
+                    onClick={() => void shortLine(line.id)}
+                  >
+                    {he.pick.short}
+                  </FloorButton>
+                </div>
+              )}
+          </li>
+        ))}
+      </ul>
+
+      {task.status === "in_progress" && !done && (
+        <form
+          className="mt-6 space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void scan();
+          }}
+        >
+          <input
+            value={barcode}
+            onChange={(e) => setBarcode(e.target.value)}
+            placeholder={he.pick.scanAny}
+            className="floor-input w-full"
+            autoFocus
+          />
+          <FloorButton
+            type="submit"
+            icon="scan"
+            tone="orange"
+            disabled={busy || !barcode.trim()}
+            className="w-full"
+          >
+            {busy ? he.common.waiting : he.pick.scan}
+          </FloorButton>
+        </form>
+      )}
+
+      {task.status === "in_progress" && done && (
+        <FloorButton
+          icon="check"
+          tone="green"
+          disabled={busy}
+          onClick={() => void complete()}
+          className="mt-6 w-full"
+        >
+          {busy ? he.common.waiting : he.pick.complete}
+        </FloorButton>
+      )}
+
+      {task.status === "in_progress" && (
+        <FloorButton
+          icon="cancel"
+          tone="danger"
+          disabled={busy}
+          onClick={() => void cancel()}
+          className="mt-3 w-full"
+        >
+          {he.pick.cancel}
+        </FloorButton>
+      )}
+
+      {task.status === "completed" && (
+        <p className="mt-6 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-800">
+          {he.pick.done}
+        </p>
+      )}
+    </main>
+  );
+}
