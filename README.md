@@ -8,7 +8,7 @@ BI, MCP, agents, and WhatsApp are outside this MVP. Sales channels and the couri
 
 - **App:** Next.js (App Router) + TypeScript + Tailwind
 - **DB:** Postgres via Drizzle ORM
-- **Auth:** Google sign-in when the Google email matches an active user. Local email sign-in is available only when Google is not configured, or when `WMS_LOCAL_SIGNIN=1`.
+- **Auth:** Google sign-in when the Google email matches an active user. Local email sign-in is available only outside production.
 - **Host:** Render (see `render.yaml`)
 
 ## Local setup

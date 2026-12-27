@@ -12,7 +12,11 @@ const heebo = Heebo({
 
 export const metadata: Metadata = {
   title: "PlaySmart WMS",
-  description: "Warehouse management for PlaySmart",
+  description: "ניהול מחסן של PlaySmart",
+  robots: {
+    index: false,
+    follow: false,
+  },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

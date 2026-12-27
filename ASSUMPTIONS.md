@@ -11,7 +11,7 @@ Each row has an owner and a status (`open`, `confirmed`, `corrected`) and points
 | A4 | Ofir | open | QA5 | Last units go to same-day first, then the earlier order. The other order stays awaiting stock. |
 | A5 | Ofir | open | QA6 | Short pick records the scanned quantity as found and writes the missing quantity on the ledger without moving stock. The order goes on hold. Operations can explain it, release a finished short pick to packing, or cancel and restock. Who may do that in production stays open. |
 | A6 | Tal | open | QA8 | Carrier is simulated (`PS-SIM-*` plus an HTML label). A failed call leaves the order in packing with no label and no stock change. Retry creates one label. |
-| A7 | Tal | open | QA9 | Synthetic data only. No production customer data on the free host. |
+| A7 | Tal | open | QA9 | No personal customer data. Product and coupon records may be imported without customer details. |
 | A8 | Ofir | open | QB1 | Cancel during pick releases the reservation and restocks scanned units. Cancel after handover is out of the PoC. |
 | A9 | Tal | open | QA12 | Cookie session switcher. Failed logins are audited. Supabase Auth waits until after the go/no-go. |
 | A10 | Ofir | open | QB2 | One parcel per order. Multi-parcel stays open. |

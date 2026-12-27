@@ -2,7 +2,7 @@
 
 Recommendation: **go to Phase 2 (validation)**. Do not cut over from Storman.
 
-The PoC shows that one in-house app can take a simulated paid order through reservation, location-then-product pick, pack, a stub label, and handover, on synthetic Hebrew data. It does not show that the floor can leave Storman.
+The PoC shows that one in-house app can take a simulated paid order through reservation, location-then-product pick, pack, a stub label, and handover, on Hebrew data with no personal customer details. It does not show that the floor can leave Storman.
 
 ## What worked
 
