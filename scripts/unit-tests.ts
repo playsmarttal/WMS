@@ -28,7 +28,7 @@ import { canUndoAudit, reversibleAuditAction } from "../src/domain/audit-privile
 import { issueSimulatedLabel } from "../src/domain/carrier";
 import { holdKind } from "../src/domain/holds";
 import { presentCatalogRow, policyEntry, settingEntry } from "../src/domain/settings-catalog";
-import { buildThroughputBuckets } from "../src/domain/throughput";
+import { buildThroughputBuckets, isThroughputResolution, throughputStepsFor } from "../src/domain/throughput";
 import { historyReasonLabel, ledgerTypeLabel } from "../src/lib/history-labels";
 import { resolveTheme } from "../src/lib/theme";
 import { STOREFRONT_PRODUCTS } from "../src/db/storefront-catalog";
@@ -488,10 +488,15 @@ test("throughput buckets count completed work in the selected resolution", () =>
   const halfHours = buildThroughputBuckets([], "hours", 0.5, now);
   assert.equal(halfHours.length, 24);
   assert.ok(halfHours.every((row) => /:(00|30)$/.test(row.label)));
-  const days = buildThroughputBuckets([], "days", 0.5, now);
-  assert.ok(days.every((row) => /^\d{2}\/\d{2}$/.test(row.label) || row.label === "12:00"));
   const wholeDays = buildThroughputBuckets([], "days", 1, now);
   assert.ok(wholeDays.every((row) => /^\d{2}\/\d{2}$/.test(row.label)));
+});
+
+test("half-day resolution is available for hours and closed for days", () => {
+  assert.deepEqual(throughputStepsFor("hours"), [0.5, 1, 2, 4]);
+  assert.deepEqual(throughputStepsFor("days"), [1, 2, 4]);
+  assert.equal(isThroughputResolution("hours", 0.5), true);
+  assert.equal(isThroughputResolution("days", 0.5), false);
 });
 
 test("item history labels ledger types and reasons in Hebrew", () => {

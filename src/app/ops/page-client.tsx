@@ -13,7 +13,7 @@ import { he } from "@/i18n/he";
 import { humanError } from "@/lib/human-error";
 import { formatWarehouseStamp } from "@/lib/warehouse-time";
 import {
-  THROUGHPUT_STEPS,
+  throughputStepsFor,
   type ThroughputBucket,
   type ThroughputStep,
   type ThroughputUnit,
@@ -292,11 +292,14 @@ function OpsDashboard() {
             <button
               type="button"
               className={`chip ${throughputUnit === "days" ? "chip-active" : ""}`}
-              onClick={() => setThroughputUnit("days")}
+              onClick={() => {
+                setThroughputUnit("days");
+                if (throughputStep < 1) setThroughputStep(1);
+              }}
             >
               {he.ops.days}
             </button>
-            {THROUGHPUT_STEPS.map((step) => (
+            {throughputStepsFor(throughputUnit).map((step) => (
               <button
                 key={step}
                 type="button"

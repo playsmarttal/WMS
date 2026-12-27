@@ -14,6 +14,14 @@ export function isThroughputStep(value: number): value is ThroughputStep {
   return (THROUGHPUT_STEPS as readonly number[]).includes(value);
 }
 
+export function throughputStepsFor(unit: ThroughputUnit): ThroughputStep[] {
+  return unit === "days" ? THROUGHPUT_STEPS.filter((step) => step >= 1) : [...THROUGHPUT_STEPS];
+}
+
+export function isThroughputResolution(unit: ThroughputUnit, step: number): step is ThroughputStep {
+  return isThroughputStep(step) && throughputStepsFor(unit).includes(step);
+}
+
 export function throughputWindowMs(unit: ThroughputUnit, step: ThroughputStep) {
   const bucketMs = step * (unit === "hours" ? 60 * 60 * 1000 : 24 * 60 * 60 * 1000);
   const bucketCount = unit === "hours" ? Math.round(12 / step) : Math.round(8 / step);
@@ -42,16 +50,15 @@ export function buildThroughputBuckets(
     const bucketStart = new Date(start + index * bucketMs);
     return {
       start: bucketStart.toISOString(),
-      label: formatBucketLabel(bucketStart, unit, step),
+      label: formatBucketLabel(bucketStart, unit),
       count,
     };
   });
 }
 
-function formatBucketLabel(date: Date, unit: ThroughputUnit, step: ThroughputStep) {
+function formatBucketLabel(date: Date, unit: ThroughputUnit) {
   const parts = zoneParts(date);
-  if (unit === "days" && step >= 1) return `${parts.day}/${parts.month}`;
-  if (unit === "days") return parts.hour === "00" ? `${parts.day}/${parts.month}` : "12:00";
+  if (unit === "days") return `${parts.day}/${parts.month}`;
   return `${parts.hour}:${parts.minute}`;
 }
 
@@ -62,10 +69,6 @@ function alignBucketStart(now: Date, unit: ThroughputUnit, step: ThroughputStep)
     const stepMin = step * 60;
     const floored = Math.floor(minutes / stepMin) * stepMin;
     return fromZone(parts.year, parts.month, parts.day, Math.floor(floored / 60), floored % 60);
-  }
-  if (step < 1) {
-    const hour = Number(parts.hour) < 12 ? 0 : 12;
-    return fromZone(parts.year, parts.month, parts.day, hour, 0);
   }
   const midnight = fromZone(parts.year, parts.month, parts.day, 0, 0);
   if (step === 1) return midnight;

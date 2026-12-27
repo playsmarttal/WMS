@@ -6,7 +6,7 @@ import { orderStatusHistory } from "@/db/schema";
 import { SCREEN_ROLES } from "@/domain/access";
 import {
   buildThroughputBuckets,
-  isThroughputStep,
+  isThroughputResolution,
   type ThroughputUnit,
 } from "@/domain/throughput";
 import { withUser } from "@/lib/api-auth";
@@ -21,7 +21,7 @@ export async function GET(req: Request) {
     const url = new URL(req.url);
     const unit = url.searchParams.get("unit") === "days" ? "days" : "hours";
     const step = Number(url.searchParams.get("step") ?? "1");
-    if (!isThroughputStep(step)) {
+    if (!isThroughputResolution(unit, step)) {
       return NextResponse.json({ error: "Invalid throughput step" }, { status: 400 });
     }
     const db = getDb();
