@@ -11,8 +11,8 @@ import { parseBody, sessionSwitchSchema } from "@/lib/validators";
 export async function GET(req: Request) {
   await connection();
   try {
-    const { user, users } = await loadSessionView(req);
-    return NextResponse.json({ user, users });
+    const { user } = await loadSessionView(req);
+    return NextResponse.json({ user, users: user ? [user] : [] });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
     return NextResponse.json({ error: message }, { status: 500 });
