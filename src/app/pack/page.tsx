@@ -6,6 +6,7 @@ import { DataTable, RowButton } from "@/components/data-table";
 import { FilterBar, useTableFilters, type ColumnFilter } from "@/components/filter-bar";
 import { FloorButton } from "@/components/floor-button";
 import { ScreenGate } from "@/components/screen-gate";
+import { Ltr, Page, PageHeader, ScanPanel } from "@/components/ui";
 import { useFeedback } from "@/components/ui-feedback";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { matchesTableFilters } from "@/domain/table-filters";
@@ -48,7 +49,6 @@ function PackStation() {
   const { search, setSearch, values, setValue } = useTableFilters();
 
   useEffect(() => {
-    setBasketBarcode(getLastBasketBarcode());
     fetch("/api/pack/queue")
       .then(async (res) => {
         const data = await res.json();
@@ -94,18 +94,18 @@ function PackStation() {
   );
 
   return (
-    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
-      <h1 className="text-2xl font-semibold">{he.pack.title}</h1>
-      <p className="mt-2 text-zinc-600">{he.pack.subtitle}</p>
+    <Page>
+      <PageHeader title={he.pack.title} subtitle={he.pack.subtitle} />
+      <ScanPanel title={he.pack.basket} hint={he.pack.subtitle} />
 
       <form
-        className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-end"
+        className="flex flex-col gap-3 sm:flex-row sm:items-end"
         onSubmit={(e) => {
           e.preventDefault();
           void start(basketBarcode);
         }}
       >
-        <label className="block flex-1 text-sm font-medium text-zinc-700">
+        <label className="block flex-1 text-sm font-medium">
           {he.pack.basket}
           <input
             value={basketBarcode}
@@ -126,7 +126,7 @@ function PackStation() {
 
       {(loading || busy) && <WaitingNotice />}
 
-      <h2 className="mt-8 text-xl font-semibold">{he.pack.queue}</h2>
+      <h2 className="text-xl font-bold">{he.pack.queue}</h2>
       <FilterBar
         search={search}
         onSearchChange={setSearch}
@@ -139,8 +139,8 @@ function PackStation() {
           rows={visible}
           empty={he.pack.empty}
           columns={[
-            { header: he.pack.order, cell: (row) => row.externalId, className: "font-semibold" },
-            { header: he.pack.basket, cell: (row) => row.basketBarcode, className: "font-mono" },
+            { header: he.pack.order, cell: (row) => <Ltr><span className="order-id">{row.externalId}</span></Ltr> },
+            { header: he.pack.basket, cell: (row) => <Ltr>{row.basketBarcode}</Ltr> },
             { header: he.pack.customer, cell: (row) => row.recipientName },
             { header: he.pack.city, cell: (row) => row.shipCity },
             {
@@ -159,6 +159,6 @@ function PackStation() {
           ]}
         />
       )}
-    </main>
+    </Page>
   );
 }

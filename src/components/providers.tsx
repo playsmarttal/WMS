@@ -4,6 +4,7 @@ import { useEffect, type ReactNode } from "react";
 import { SessionProvider } from "@/components/session-context";
 import { FeedbackProvider, useFeedback } from "@/components/ui-feedback";
 import { prefetchCatalog } from "@/lib/catalog-cache";
+import { he } from "@/i18n/he";
 import { bindScanOutboxFlush } from "@/lib/scan-outbox";
 
 function LocalPersistenceBootstrap({ children }: { children: ReactNode }) {
@@ -15,8 +16,10 @@ function LocalPersistenceBootstrap({ children }: { children: ReactNode }) {
       if (result.sent > 0) {
         toast(
           result.remaining > 0
-            ? `סונכרנו ${result.sent} סריקות · נותרו ${result.remaining}`
-            : `סונכרנו ${result.sent} סריקות מהתור המקומי`,
+            ? he.common.syncedRemaining
+                .replace("{sent}", String(result.sent))
+                .replace("{remaining}", String(result.remaining))
+            : he.common.synced.replace("{sent}", String(result.sent)),
           "success",
         );
       }

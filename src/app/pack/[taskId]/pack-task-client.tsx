@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FloorAnchor, FloorButton, FloorLink } from "@/components/floor-button";
+import { Badge, Banner, Ltr, Page, ScanPanel, StatusBadge } from "@/components/ui";
 import { useFeedback } from "@/components/ui-feedback";
 import { he } from "@/i18n/he";
 import { humanError } from "@/lib/human-error";
@@ -35,8 +36,15 @@ type PackTask = {
   };
 };
 
+function deliveryLabel(method?: string) {
+  if (method === "store_run") return he.pack.storeRun;
+  if (method === "self_pickup") return he.pack.selfPickup;
+  return he.pack.courier;
+}
+
 export function PackTaskClient({ taskId }: { taskId: string }) {
   const { prompt, toast } = useFeedback();
+  const inputRef = useRef<HTMLInputElement>(null);
   const [task, setTask] = useState<PackTask | null>(null);
   const [activeLineId, setActiveLineId] = useState<string | null>(null);
   const [barcode, setBarcode] = useState("");
@@ -44,20 +52,26 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    const res = await fetch(`/api/pack/task/${taskId}`);
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error ?? "Failed to load task");
-    setTask(data.task);
-    const next = data.task.lines.find(
-      (l: PackLine) => l.scannedQty < l.expectedQty,
-    );
-    setActiveLineId(next?.id ?? null);
-  }, [taskId]);
-
   useEffect(() => {
-    load().catch((err: Error) => setError(humanError(err.message)));
-  }, [load]);
+    let stop = false;
+    fetch(`/api/pack/task/${taskId}`)
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error ?? he.common.error);
+        if (stop) return;
+        setTask(data.task);
+        const next = data.task.lines.find(
+          (l: PackLine) => l.scannedQty < l.expectedQty,
+        );
+        setActiveLineId(next?.id ?? null);
+      })
+      .catch((err: Error) => {
+        if (!stop) setError(humanError(err.message));
+      });
+    return () => {
+      stop = true;
+    };
+  }, [taskId]);
 
   async function scan() {
     if (!activeLineId || !barcode.trim()) return;
@@ -76,7 +90,7 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
         body: JSON.stringify(body),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Scan failed");
+      if (!res.ok) throw new Error(data.error ?? he.common.error);
       setTask(data.task);
       setBarcode("");
       const next = data.task.lines.find(
@@ -87,9 +101,9 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
       if (isNetworkError(err)) {
         await enqueueScan({ id: clientScanId, url: "/api/pack/scan", body });
         setBarcode("");
-        toast("אין רשת · הסריקה נשמרה לסנכרון", "info");
+        toast(he.pack.offlineSaved, "info");
       } else {
-        const message = humanError(err instanceof Error ? err.message : "Scan failed");
+        const message = humanError(err instanceof Error ? err.message : he.common.error);
         setError(message);
         toast(message, "error");
       }
@@ -111,15 +125,15 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Complete failed");
+      if (!res.ok) throw new Error(data.error ?? he.common.error);
       setTask(data.task);
       setFailCarrier(false);
-      toast("תווית נוצרה", "success");
+      toast(he.pack.labelCreated, "success");
       if (data.task.parcel?.labelUrl) {
         window.open(data.task.parcel.labelUrl, "_blank");
       }
     } catch (err) {
-      const message = humanError(err instanceof Error ? err.message : "Complete failed");
+      const message = humanError(err instanceof Error ? err.message : he.common.error);
       setError(message);
       toast(message, "error");
     } finally {
@@ -129,10 +143,10 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
 
   async function raiseException() {
     const reason = await prompt({
-      title: "חריגת אריזה",
-      body: "תאר את הבעיה. ההזמנה תועבר להחזקה.",
-      label: "סיבה",
-      confirmLabel: "סמן חריגה",
+      title: he.pack.exceptionTitle,
+      body: he.pack.exceptionBody,
+      label: he.pack.exceptionReason,
+      confirmLabel: he.pack.exceptionConfirm,
     });
     if (!reason) return;
     setBusy(true);
@@ -144,11 +158,11 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
         body: JSON.stringify({ packTaskId: taskId, reason }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Exception failed");
+      if (!res.ok) throw new Error(data.error ?? he.common.error);
       setTask(data.task);
-      toast("חריגה נרשמה", "info");
+      toast(he.pack.exceptionDone, "info");
     } catch (err) {
-      const message = humanError(err instanceof Error ? err.message : "Exception failed");
+      const message = humanError(err instanceof Error ? err.message : he.common.error);
       setError(message);
       toast(message, "error");
     } finally {
@@ -158,176 +172,239 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
 
   if (!task) {
     return (
-      <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-10">
-        {error ? (
-          <p className="text-red-700">{error}</p>
-        ) : (
-          <WaitingNotice />
-        )}
-      </main>
+      <Page>
+        {error ? <Banner tone="danger">{error}</Banner> : <WaitingNotice />}
+      </Page>
     );
   }
 
   const done = task.lines.every((l) => l.scannedQty >= l.expectedQty);
   const box = task.box?.suggested;
+  const verified = task.lines.filter((l) => l.scannedQty >= l.expectedQty).length;
 
   return (
-    <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-10">
+    <Page>
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">אריזה {task.externalId}</h1>
-        <FloorLink href="/pack" icon="back">
-          חזרה
+        <div>
+          <h1 className="page-title">{he.pack.title}</h1>
+          <p className="page-sub">{he.pack.subtitle}</p>
+        </div>
+        <FloorLink href="/pack" icon="back" tone="light">
+          {he.pack.changeBasket}
         </FloorLink>
       </div>
-      <p className="mt-2 text-zinc-600">
-        סלסלה {task.basketBarcode ?? "—"}
-        {task.notes ? ` · ${task.notes}` : ""}
-      </p>
-      <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm">
-        תזכורת: להדפיס תעודת אריזה
-        {task.deliveryMethod && task.deliveryMethod !== "courier" ? " ומניפסט חנות" : ""}.
-        {task.deliveryInstruction ? ` הוראת חבילה: ${task.deliveryInstruction}` : ""}
-      </p>
 
-      {box && (
-        <p className="mt-3 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm">
-          {he.pack.boxSuggest}: <strong>{box.name}</strong> ({box.lengthCm}×
-          {box.widthCm}×{box.heightCm} ס״מ)
-        </p>
-      )}
+      {error && <Banner tone="danger">{error}</Banner>}
 
-      {error && (
-        <p className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-red-700">
-          {error}
-        </p>
-      )}
-
-      <ul className="mt-6 space-y-3">
-        {task.lines.map((line) => (
-          <li
-            key={line.id}
-            className={`rounded-xl border p-4 text-right shadow-sm ${
-              activeLineId === line.id
-                ? "border-zinc-900 bg-white"
-                : "border-zinc-200 bg-white"
-            }`}
-          >
-            <div className="font-medium">
-              {line.description}
-              {line.lineType === "gift" ? " · מתנה" : ""}
+      <div className="two-col">
+        <section className="card">
+          <div className="card-pad">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-bold">
+                  {he.pack.order} <Ltr>#{task.externalId}</Ltr>
+                </h2>
+                <p className="page-sub">
+                  {he.pack.basket} <Ltr>{task.basketBarcode ?? "—"}</Ltr>
+                  {" · "}
+                  {deliveryLabel(task.deliveryMethod)}
+                </p>
+              </div>
+              <Badge tone={done ? "success" : "info"}>
+                {verified} {he.pick.of} {task.lines.length} {he.pack.verifiedCount}
+              </Badge>
             </div>
-            <div className="text-sm text-zinc-600">
-              {line.sku} · ברקוד {line.barcode}
-            </div>
-            <div className="mt-1 text-sm">
-              {line.scannedQty}/{line.expectedQty}
-              {line.status === "verified" ? " · אומת" : ""}
-              {line.status === "mismatch" ? " · אי-התאמה" : ""}
-            </div>
-            {activeLineId !== line.id && line.scannedQty < line.expectedQty && (
-              <FloorButton
-                icon="select"
-                tone="light"
-                className="mt-3"
-                onClick={() => setActiveLineId(line.id)}
-              >
-                בחר שורה
-              </FloorButton>
-            )}
-          </li>
-        ))}
-      </ul>
-
-      {task.status === "in_progress" && !done && (
-        <form
-          className="mt-6 space-y-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void scan();
-          }}
-        >
-          <input
-            value={barcode}
-            onChange={(e) => setBarcode(e.target.value)}
-            placeholder="סרוק ברקוד לאימות"
-            className="floor-input w-full"
-            autoFocus
-          />
-          <FloorButton
-            type="submit"
-            icon="scan"
-            tone="violet"
-            disabled={busy || !activeLineId}
-            className="w-full"
-          >
-            {busy ? he.common.waiting : he.pack.scan}
-          </FloorButton>
-        </form>
-      )}
-
-      {task.status === "in_progress" && done && (
-        <div className="mt-6 space-y-3">
-          {task.deliveryMethod === "courier" || !task.deliveryMethod ? (
-            <label className="flex items-center gap-3 text-sm">
-              <input
-                type="checkbox"
-                checked={failCarrier}
-                onChange={(e) => setFailCarrier(e.target.checked)}
-              />
-              {he.pack.carrierFail}
-            </label>
-          ) : (
-            <p className="text-sm text-zinc-600">הזמנת חנות או איסוף עצמי: בלי תווית שליח.</p>
-          )}
-          <FloorButton
-            icon="check"
-            tone="green"
-            disabled={busy}
-            onClick={() => void complete()}
-            className="w-full"
-          >
-            {busy ? he.common.waiting : he.pack.complete}
-          </FloorButton>
-        </div>
-      )}
-
-      {task.status === "in_progress" && (
-        <FloorButton
-          icon="alert"
-          tone="amber"
-          disabled={busy}
-          onClick={() => void raiseException()}
-          className="mt-3 w-full"
-        >
-          חריגת אריזה
-        </FloorButton>
-      )}
-
-      {task.status === "completed" && task.parcel && (
-        <div className="mt-6 space-y-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">
-          <div>{he.pack.shipped}</div>
-          <div className="font-mono text-lg">{task.parcel.tracking}</div>
-          {task.parcel.labelUrl && (
-            <FloorAnchor
-              href={task.parcel.labelUrl}
-              icon="label"
-              target="_blank"
-              rel="noreferrer"
-              className="mt-3 w-full"
-            >
-              {task.deliveryMethod && task.deliveryMethod !== "courier" ? "הדפסת תעודה ומניפסט" : he.pack.reprint}
-            </FloorAnchor>
-          )}
-          <div className="flex flex-col gap-3">
-            <FloorLink href="/handover" icon="handover" className="w-full">
-              {he.nav.handover}
-            </FloorLink>
-            <FloorLink href="/ops" icon="ops" className="w-full">
-              {he.nav.ops}
-            </FloorLink>
           </div>
-        </div>
-      )}
-    </main>
+          {task.notes && (
+            <div className="px-5 pb-3">
+              <Banner tone="warning" title={he.pack.packNote}>
+                {task.notes}
+              </Banner>
+            </div>
+          )}
+          {task.status === "in_progress" && !done && (
+            <form
+              className="card-pad space-y-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void scan();
+              }}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <ScanPanel title={he.pack.scanFromBasket} hint={he.pack.scanFromBasketHint} />
+                <FloorButton
+                  icon="select"
+                  tone="light"
+                  onClick={() => inputRef.current?.focus()}
+                >
+                  {he.pack.manual}
+                </FloorButton>
+              </div>
+              <input
+                ref={inputRef}
+                value={barcode}
+                onChange={(e) => setBarcode(e.target.value)}
+                placeholder={he.pack.scanPlaceholder}
+                className="floor-input"
+                autoFocus
+              />
+              <FloorButton
+                type="submit"
+                icon="scan"
+                disabled={busy || !activeLineId}
+                className="w-full"
+              >
+                {busy ? he.common.waiting : he.pack.scan}
+              </FloorButton>
+            </form>
+          )}
+          <div className="table-wrap rounded-none border-0">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>{he.pack.item}</th>
+                  <th>{he.pack.picked}</th>
+                  <th>{he.pack.verified}</th>
+                  <th>{he.pack.state}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {task.lines.map((line) => (
+                  <tr key={line.id}>
+                    <td>
+                      <div className="font-bold">
+                        {line.description}
+                        {line.lineType === "gift" ? ` · ${he.pack.gift}` : ""}
+                      </div>
+                      <div className="page-sub">
+                        <Ltr>{line.sku}</Ltr>
+                      </div>
+                      {activeLineId !== line.id && line.scannedQty < line.expectedQty && (
+                        <FloorButton
+                          icon="select"
+                          tone="light"
+                          className="mt-2"
+                          onClick={() => setActiveLineId(line.id)}
+                        >
+                          {he.pack.selectLine}
+                        </FloorButton>
+                      )}
+                    </td>
+                    <td>
+                      <Ltr>{line.expectedQty}</Ltr>
+                    </td>
+                    <td>
+                      <Ltr>{line.scannedQty}</Ltr>
+                    </td>
+                    <td>
+                      <StatusBadge
+                        value={line.scannedQty >= line.expectedQty ? "verified" : line.status}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <aside className="card card-pad space-y-4">
+          <h2 className="text-xl font-bold">{he.pack.packingLabel}</h2>
+          <p className="page-sub">{he.pack.boxHint}</p>
+          {box && (
+            <div className="banner banner-info">
+              <div>
+                <div className="font-bold">{box.name}</div>
+                <div className="text-sm">
+                  <Ltr>
+                    {box.lengthCm} × {box.widthCm} × {box.heightCm}
+                  </Ltr>{" "}
+                  {he.pack.cm}
+                </div>
+              </div>
+            </div>
+          )}
+          <div className="flex items-center justify-between text-sm">
+            <span>{he.pack.deliveryMethod}</span>
+            <span className="font-bold">{deliveryLabel(task.deliveryMethod)}</span>
+          </div>
+          <div className="flex items-center justify-between text-sm">
+            <span>{he.pack.printer}</span>
+            <Badge tone="success">{he.pack.printerReady}</Badge>
+          </div>
+          {done && task.status === "in_progress" && (
+            <Banner tone="success" title={he.pack.allVerified}>
+              {he.pack.allVerifiedHint}
+            </Banner>
+          )}
+          {task.status === "in_progress" && done && (
+            <div className="space-y-3">
+              {task.deliveryMethod === "courier" || !task.deliveryMethod ? (
+                <label className="flex items-center gap-3 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={failCarrier}
+                    onChange={(e) => setFailCarrier(e.target.checked)}
+                  />
+                  {he.pack.carrierFail}
+                </label>
+              ) : (
+                <p className="page-sub">{he.pack.noCourierLabel}</p>
+              )}
+              <FloorButton
+                icon="label"
+                disabled={busy}
+                onClick={() => void complete()}
+                className="w-full"
+              >
+                {busy ? he.common.waiting : he.pack.complete}
+              </FloorButton>
+              <p className="page-sub">{he.pack.afterLabel}</p>
+            </div>
+          )}
+          {task.status === "in_progress" && (
+            <FloorButton
+              icon="alert"
+              tone="amber"
+              disabled={busy}
+              onClick={() => void raiseException()}
+              className="w-full"
+            >
+              {he.pack.exceptionTitle}
+            </FloorButton>
+          )}
+          {task.status === "completed" && task.parcel && (
+            <div className="space-y-3">
+              <Banner tone="success">{he.pack.shipped}</Banner>
+              <div className="text-lg font-bold">
+                <Ltr>{task.parcel.tracking}</Ltr>
+              </div>
+              {task.parcel.labelUrl && (
+                <FloorAnchor
+                  href={task.parcel.labelUrl}
+                  icon="label"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-full"
+                >
+                  {task.deliveryMethod && task.deliveryMethod !== "courier"
+                    ? he.pack.printSlip
+                    : he.pack.reprint}
+                </FloorAnchor>
+              )}
+              <FloorLink href="/handover" icon="handover" className="w-full">
+                {he.nav.handover}
+              </FloorLink>
+            </div>
+          )}
+        </aside>
+      </div>
+
+      <div className="card card-pad step-pills">
+        <Badge tone={task.status === "completed" ? "success" : "info"}>3 {he.pack.stepLabel}</Badge>
+        <Badge tone={done ? "success" : "info"}>2 {he.pack.stepVerify}</Badge>
+        <Badge tone="success">1 {he.pack.stepBasket}</Badge>
+      </div>
+    </Page>
   );
 }

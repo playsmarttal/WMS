@@ -178,6 +178,8 @@ export async function listOpsBoard() {
       externalId: orders.externalId,
       status: orders.status,
       channelName: channels.name,
+      shipCity: orders.shipCity,
+      type: orders.type,
       createdAt: orders.createdAt,
     })
     .from(orders)

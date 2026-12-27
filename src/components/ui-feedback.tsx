@@ -15,6 +15,7 @@ import {
 } from "react";
 import { FloorButton } from "@/components/floor-button";
 import { Icon } from "@/components/icons";
+import { he } from "@/i18n/he";
 import {
   freshToastClock,
   pauseToastClock,
@@ -72,9 +73,9 @@ const toastPileCss = `
 `;
 
 function toneClass(tone: ToastTone): string {
-  if (tone === "error") return "bg-red-700 text-white";
-  if (tone === "success") return "bg-emerald-700 text-white";
-  return "bg-slate-800 text-white";
+  if (tone === "error") return "bg-[var(--danger)] text-white";
+  if (tone === "success") return "bg-[var(--success)] text-white";
+  return "bg-[var(--nav-bg)] text-white";
 }
 
 function ToastCard({
@@ -90,14 +91,14 @@ function ToastCard({
       className={`flex w-full items-center gap-3 rounded-2xl px-4 py-4 text-right text-lg font-bold shadow-lg ${toneClass(toast.tone)}`}
     >
       <Icon
-        name={toast.tone === "error" ? "alert" : toast.tone === "success" ? "check" : "select"}
+        name={toast.tone === "error" ? "alert" : toast.tone === "success" ? "check" : "info"}
         size={28}
       />
       <span className="min-w-0 flex-1">{toast.message}</span>
       <button
         type="button"
         className="rounded-lg px-2 text-2xl leading-none"
-        aria-label="סגור"
+        aria-label={he.feedback.close}
         onClick={(event) => {
           event.stopPropagation();
           onDismiss();
@@ -147,7 +148,7 @@ function ToastStack({
     <div
       className={`pointer-events-auto relative w-full max-w-xl ${count > 1 ? "cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-amber-500" : ""}`}
       role="group"
-      aria-label="התראות"
+      aria-label={he.feedback.notices}
       aria-expanded={count > 1 ? expanded : undefined}
       tabIndex={count > 1 ? 0 : undefined}
       onClick={onStackClick}
@@ -158,9 +159,9 @@ function ToastStack({
         <button
           type="button"
           dir="ltr"
-          className={`absolute left-1/2 z-30 flex h-7 min-w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-amber-400 px-2 text-sm font-black leading-none text-zinc-950 shadow-md ring-2 ring-white ${piled ? "top-[var(--toast-pad)] sm:top-0" : "top-0"}`}
+          className={`absolute left-1/2 z-30 flex h-7 min-w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[var(--warning-soft)] px-2 text-sm font-black leading-none text-[var(--warning)] shadow-md ring-2 ring-white ${piled ? "top-[var(--toast-pad)] sm:top-0" : "top-0"}`}
           style={piled ? ({ "--toast-pad": `${behind.length * PEEK_PX}px` } as CSSProperties) : undefined}
-          aria-label={`${count} התראות, כווץ`}
+          aria-label={`${count} ${he.feedback.notices}`}
           onClick={(event) => {
             event.stopPropagation();
             onCollapse();
@@ -257,8 +258,11 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
       clearTimer(id);
       const now = Date.now();
       const wait = toastWait(clock, now);
-      clock.remaining = wait;
-      clock.deadline = now + wait;
+      clocksRef.current.set(id, {
+        ...clock,
+        remaining: wait,
+        deadline: now + wait,
+      });
       const handle = window.setTimeout(() => dismissToast(id), wait);
       timersRef.current.set(id, handle);
     },
@@ -269,8 +273,11 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
     const now = Date.now();
     for (const [id, clock] of clocksRef.current) {
       const paused = pauseToastClock(clock, now);
-      clock.remaining = paused.remaining;
-      clock.deadline = paused.deadline;
+      clocksRef.current.set(id, {
+        ...clock,
+        remaining: paused.remaining,
+        deadline: paused.deadline,
+      });
       clearTimer(id);
     }
   }, [clearTimer]);
@@ -362,14 +369,14 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}
-            className="w-full max-w-md rounded-2xl bg-white p-5 text-right shadow-xl"
+            className="card w-full max-w-md p-5 text-right"
             onClick={(e) => e.stopPropagation()}
           >
-            <h2 id={titleId} className="text-lg font-semibold text-zinc-900">
+            <h2 id={titleId} className="text-lg font-bold text-[var(--text)]">
               {confirmState.options.title}
             </h2>
             {confirmState.options.body && (
-              <p className="mt-2 text-sm text-zinc-600">
+              <p className="mt-2 text-sm text-[var(--text-muted)]">
                 {confirmState.options.body}
               </p>
             )}
@@ -380,7 +387,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
                 className="w-full"
                 onClick={() => closeConfirm(true)}
               >
-                {confirmState.options.confirmLabel ?? "אישור"}
+                {confirmState.options.confirmLabel ?? he.feedback.confirm}
               </FloorButton>
               <FloorButton
                 icon="close"
@@ -388,7 +395,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
                 className="w-full"
                 onClick={() => closeConfirm(false)}
               >
-                {confirmState.options.cancelLabel ?? "ביטול"}
+                {confirmState.options.cancelLabel ?? he.feedback.cancel}
               </FloorButton>
             </div>
           </div>
@@ -405,7 +412,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}
-            className="w-full max-w-md rounded-2xl bg-white p-5 text-right shadow-xl"
+            className="card w-full max-w-md p-5 text-right"
             onClick={(e) => e.stopPropagation()}
             onSubmit={(e) => {
               e.preventDefault();
@@ -414,16 +421,16 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
               closePrompt(v);
             }}
           >
-            <h2 id={titleId} className="text-lg font-semibold text-zinc-900">
+            <h2 id={titleId} className="text-lg font-bold text-[var(--text)]">
               {promptState.options.title}
             </h2>
             {promptState.options.body && (
-              <p className="mt-2 text-sm text-zinc-600">
+              <p className="mt-2 text-sm text-[var(--text-muted)]">
                 {promptState.options.body}
               </p>
             )}
-            <label className="mt-4 block text-sm text-zinc-600">
-              {promptState.options.label ?? "ערך"}
+            <label className="mt-4 block text-sm text-[var(--text-muted)]">
+              {promptState.options.label ?? he.feedback.value}
               <input
                 ref={promptInputRef}
                 value={promptValue}
@@ -438,7 +445,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
                 disabled={!promptValue.trim()}
                 className="w-full"
               >
-                {promptState.options.confirmLabel ?? "המשך"}
+                {promptState.options.confirmLabel ?? he.feedback.continue}
               </FloorButton>
               <FloorButton
                 icon="close"
@@ -446,7 +453,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
                 className="w-full"
                 onClick={() => closePrompt(null)}
               >
-                {promptState.options.cancelLabel ?? "ביטול"}
+                {promptState.options.cancelLabel ?? he.feedback.cancel}
               </FloorButton>
             </div>
           </form>

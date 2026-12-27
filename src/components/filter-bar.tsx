@@ -11,8 +11,7 @@ export type ColumnFilter = {
   dir?: "ltr" | "rtl";
 };
 
-const controlClass =
-  "block min-h-14 w-full rounded-xl border-2 border-zinc-300 bg-white px-3 text-lg";
+const controlClass = "field";
 
 export function useTableFilters() {
   const [search, setSearch] = useState("");
@@ -53,15 +52,17 @@ export function FilterBar({
   return (
     <div className="mt-5 flex flex-col gap-4">
       <div className="flex w-full max-w-xl flex-col gap-3">
-        <label htmlFor={searchId} className="text-sm font-medium text-zinc-700">
+        <label htmlFor={searchId} className="text-sm font-medium text-[var(--text)]">
           {he.filters.search}
         </label>
-        <input
-          id={searchId}
-          value={search}
-          onChange={(event) => onSearchChange(event.target.value)}
-          className={controlClass}
-        />
+        <div className="search-field">
+          <Icon name="search" size={16} />
+          <input
+            id={searchId}
+            value={search}
+            onChange={(event) => onSearchChange(event.target.value)}
+          />
+        </div>
       </div>
 
       <div className="flex flex-wrap items-end gap-3">
@@ -100,9 +101,9 @@ export function FilterBar({
           <div className="flex min-w-44 flex-col gap-3">
             <label
               htmlFor={`${searchId}-add`}
-              className="flex items-center gap-2 text-sm font-medium text-zinc-700"
+              className="flex items-center gap-2 text-sm font-medium text-[var(--text)]"
             >
-              <Icon name="filter" size={32} />
+              <Icon name="filter" size={16} />
               {he.filters.add}
             </label>
             <select
@@ -135,15 +136,15 @@ function FilterFrame({
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-w-52 flex-col gap-3 text-sm font-medium text-zinc-700">
+    <div className="flex min-w-52 flex-col gap-3 text-sm font-medium text-[var(--text)]">
       <span className="flex items-center justify-between gap-3">
         <span>{label}</span>
         <button
           type="button"
           onClick={onRemove}
-          className="inline-flex items-center gap-1 font-normal text-zinc-500 underline"
+          className="inline-flex items-center gap-1 font-normal text-[var(--text-muted)] underline"
         >
-          <Icon name="close" size={24} />
+          <Icon name="close" size={14} />
           {he.filters.remove}
         </button>
       </span>
