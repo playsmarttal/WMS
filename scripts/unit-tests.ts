@@ -27,6 +27,9 @@ import { matchOpenPickLine, type ScannablePickLine } from "../src/domain/pick";
 import { canUndoAudit, reversibleAuditAction } from "../src/domain/audit-privilege";
 import { issueSimulatedLabel } from "../src/domain/carrier";
 import { holdKind } from "../src/domain/holds";
+import { STOREFRONT_PRODUCTS } from "../src/db/storefront-catalog";
+import { deliveryToWarehouse, shippingFee } from "../src/lib/shop-pricing";
+import { shopCheckoutSchema } from "../src/lib/validators";
 import {
   freshToastClock,
   pauseToastClock,
@@ -456,6 +459,38 @@ test("hold release follows the short pick, the pack exception, or the queue", ()
   assert.equal(holdKind({ packStatus: "exception", pickStatus: "completed" }), "pack_exception");
   assert.equal(holdKind({ packStatus: null, pickStatus: "completed" }), "short_pick");
   assert.equal(holdKind({ packStatus: "cancelled", pickStatus: "open" }), "queue");
+});
+
+test("the demo storefront catalog has 100 unique SKUs", () => {
+  assert.equal(STOREFRONT_PRODUCTS.length, 100);
+  assert.equal(new Set(STOREFRONT_PRODUCTS.map((item) => item.sku)).size, 100);
+});
+
+test("shop shipping follows the published PlaySmart fee bands", () => {
+  assert.equal(shippingFee("self_pickup", 20), 0);
+  assert.equal(shippingFee("pickup_point", 50), 15);
+  assert.equal(shippingFee("pickup_point", 199), 0);
+  assert.equal(shippingFee("courier", 100), 25);
+  assert.equal(shippingFee("courier", 349), 0);
+  assert.equal(shippingFee("express", 100), 39);
+  assert.deepEqual(deliveryToWarehouse("express"), {
+    deliveryMethod: "courier",
+    type: "same_day",
+  });
+});
+
+test("shop checkout requires a demo payment confirmation", () => {
+  assert.throws(() =>
+    parseBody(shopCheckoutSchema, {
+      recipientName: "לקוח",
+      recipientPhone: "0501234567",
+      shipStreet: "אלנבי",
+      shipCity: "תל אביב",
+      delivery: "courier",
+      demoPayment: false,
+      lines: [{ productId: "11111111-1111-4111-8111-111111111111", quantity: 1 }],
+    }),
+  );
 });
 
 test("isNetworkError detects fetch failures", () => {
