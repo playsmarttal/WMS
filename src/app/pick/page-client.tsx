@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { FloorButton } from "@/components/floor-button";
+import { OrderDetailOverlay } from "@/components/order-detail";
 import { ScreenGate } from "@/components/screen-gate";
 import { Badge, Chip, Ltr, Page, PageHeader, ScanPanel } from "@/components/ui";
 import { useFeedback } from "@/components/ui-feedback";
@@ -41,6 +42,7 @@ function PickQueue() {
   const [startingId, setStartingId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sameDayOnly, setSameDayOnly] = useState(false);
+  const [openOrderId, setOpenOrderId] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/pick/queue")
@@ -115,7 +117,17 @@ function PickQueue() {
               onClick={() => setSelectedId(order.id)}
             >
               <div className="flex items-start justify-between gap-3">
-                <Ltr><span className="order-id text-lg">#{order.externalId}</span></Ltr>
+                <Ltr>
+                  <span
+                    className="order-id text-lg"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setOpenOrderId(order.id);
+                    }}
+                  >
+                    #{order.externalId}
+                  </span>
+                </Ltr>
                 <Badge tone={order.type === "same_day" ? "warning" : "neutral"}>
                   {order.type === "same_day" ? he.pick.sameDay : he.pick.standard}
                 </Badge>
@@ -147,6 +159,7 @@ function PickQueue() {
           <p className="text-center text-sm text-[var(--text-muted)]">{he.pick.chooseThenScan}</p>
         </div>
       )}
+      <OrderDetailOverlay orderId={openOrderId} onClose={() => setOpenOrderId(null)} />
     </Page>
   );
 }

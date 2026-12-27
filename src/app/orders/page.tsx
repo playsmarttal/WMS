@@ -1,7 +1,7 @@
-import PageClient from "./page-client";
+import { redirect } from "next/navigation";
 
 export const instant = false;
 
 export default function Page() {
-  return <PageClient />;
+  redirect("/shop");
 }

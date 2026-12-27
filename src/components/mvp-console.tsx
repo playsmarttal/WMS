@@ -211,7 +211,13 @@ export function MvpConsole({
       <Page>
         <PageHeader
           title={VIEW_TITLE[view] ?? title}
-          subtitle={view === "orders" ? he.mvp.deskSubtitle : undefined}
+          subtitle={
+            view === "orders"
+              ? he.mvp.deskSubtitle
+              : view === "reports"
+                ? he.mvp.reportsHint
+                : undefined
+          }
           action={
             FORM_VIEWS.has(view) ? (
               <div className="flex flex-wrap gap-2">
@@ -322,10 +328,24 @@ export function MvpConsole({
           </Card>
         )}
         {view === "reports" && (
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card>
+              <h2 className="mb-3 text-lg font-bold">{he.mvp.orderCounts}</h2>
+              <ReportBars
+                rows={((data?.counts as Row[] | undefined) ?? []).map((row) => ({
+                  label: he.status[String(row.status ?? "") as keyof typeof he.status] ?? String(row.status ?? ""),
+                  value: Number(row.count ?? 0),
+                }))}
+              />
+            </Card>
             <Card>
               <h2 className="mb-3 text-lg font-bold">{he.mvp.bestSellers}</h2>
-              <RowsTable view="ranked" rows={(data?.bestSellers as Row[] | undefined) ?? []} act={act} />
+              <ReportBars
+                rows={((data?.bestSellers as Row[] | undefined) ?? []).map((row) => ({
+                  label: String(row.sku ?? ""),
+                  value: Number(row.qty ?? 0),
+                }))}
+              />
             </Card>
             <Card>
               <h2 className="mb-3 text-lg font-bold">{he.mvp.slowMovers}</h2>
@@ -333,7 +353,34 @@ export function MvpConsole({
             </Card>
             <Card>
               <h2 className="mb-3 text-lg font-bold">{he.mvp.commissions}</h2>
+              <ReportBars
+                rows={((data?.commissions as Row[] | undefined) ?? []).map((row) => ({
+                  label: String(row.influencer ?? ""),
+                  value: Math.round(Number(row.commissionBase ?? 0)),
+                }))}
+              />
               <RowsTable view="generic" rows={(data?.commissions as Row[] | undefined) ?? []} act={act} />
+            </Card>
+            <Card>
+              <h2 className="mb-3 text-lg font-bold">{he.mvp.stockLevels}</h2>
+              <ReportBars
+                rows={((data?.stock as Row[] | undefined) ?? []).map((row) => ({
+                  label: String(row.sku ?? ""),
+                  value: Number(row.onHand ?? 0),
+                }))}
+              />
+            </Card>
+            <Card>
+              <h2 className="mb-3 text-lg font-bold">{he.mvp.cashFlow}</h2>
+              <p className="page-sub">
+                {he.mvp.cashTotal}: {Number((data?.cashFlow as { total?: number } | undefined)?.total ?? 0)}
+              </p>
+              <ReportBars
+                rows={(((data?.cashFlow as { days?: Row[] } | undefined)?.days) ?? []).map((row) => ({
+                  label: String(row.day ?? ""),
+                  value: Math.round(Number(row.amount ?? 0)),
+                }))}
+              />
             </Card>
           </div>
         )}
@@ -378,6 +425,24 @@ export function MvpConsole({
   );
 }
 
+function ReportBars({ rows }: { rows: Array<{ label: string; value: number }> }) {
+  const max = Math.max(1, ...rows.map((row) => row.value));
+  if (rows.length === 0) return <p className="page-sub">{he.mvp.empty}</p>;
+  return (
+    <div className="report-bars">
+      {rows.map((row) => (
+        <div key={row.label} className="report-bar-row">
+          <span className="truncate">{row.label}</span>
+          <span className="report-bar-track">
+            <span className="report-bar-fill" style={{ width: `${(row.value / max) * 100}%` }} />
+          </span>
+          <Ltr>{row.value}</Ltr>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function CatalogCards({
   view,
   rows,
@@ -388,7 +453,7 @@ function CatalogCards({
   onSave: (key: string, value: string) => void;
 }) {
   return (
-    <div className="grid gap-3">
+    <div className="catalog-list">
       {rows.map((row) => (
         <CatalogCard
           key={`${String(row.key)}:${String(row.value)}`}
@@ -413,26 +478,24 @@ function CatalogCard({
   const [value, setValue] = useState(String(row.value ?? ""));
   const options = (row.options as Array<{ value: string; label: string }> | undefined) ?? [];
   return (
-    <Card>
-      <div className="flex flex-col gap-3">
-        <div>
-          <h2 className="text-lg font-bold">{String(row.name ?? (view === "settings" ? he.mvp.settingName : he.mvp.policyName))}</h2>
-          <p className="page-sub">{String(row.description ?? "")}</p>
-        </div>
-        {options.length > 0 ? (
-          <Select value={value} onChange={(event) => setValue(event.target.value)}>
-            {options.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </Select>
-        ) : (
-          <TextInput value={value} onChange={(event) => setValue(event.target.value)} />
-        )}
-        <Button onClick={() => onSave(String(row.key), value)}>{he.mvp.save}</Button>
+    <div className="catalog-row">
+      <div>
+        <h2 className="text-base font-bold">{String(row.name ?? (view === "settings" ? he.mvp.settingName : he.mvp.policyName))}</h2>
+        <p className="page-sub">{String(row.description ?? "")}</p>
       </div>
-    </Card>
+      {options.length > 0 ? (
+        <Select value={value} onChange={(event) => setValue(event.target.value)}>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </Select>
+      ) : (
+        <TextInput value={value} onChange={(event) => setValue(event.target.value)} />
+      )}
+      <Button onClick={() => onSave(String(row.key), value)}>{he.mvp.save}</Button>
+    </div>
   );
 }
 

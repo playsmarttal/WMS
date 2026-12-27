@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Icon } from "@/components/icons";
 import { useSession } from "@/components/session-context";
 import { canAccess } from "@/domain/access";
@@ -13,6 +13,25 @@ import { applyTheme, readThemePreference, writeThemePreference, type ThemePrefer
 
 function pathMatches(path: string, href: string) {
   return href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`);
+}
+
+const SIDEBAR_KEY = "playsmart.sidebar";
+const SIDEBAR_EVENT = "playsmart-sidebar";
+
+function sidebarOpenSnapshot() {
+  const stored = window.localStorage.getItem(SIDEBAR_KEY);
+  if (stored === "closed") return false;
+  if (stored === "open") return true;
+  return window.innerWidth >= 900;
+}
+
+function subscribeSidebar(onStoreChange: () => void) {
+  window.addEventListener(SIDEBAR_EVENT, onStoreChange);
+  window.addEventListener("storage", onStoreChange);
+  return () => {
+    window.removeEventListener(SIDEBAR_EVENT, onStoreChange);
+    window.removeEventListener("storage", onStoreChange);
+  };
 }
 
 export function AppHeader({ children }: { children: ReactNode }) {
@@ -32,8 +51,10 @@ export function AppHeader({ children }: { children: ReactNode }) {
     { id: "inventory", label: he.nav.inventory, items: folderItems.filter((item) => item.group === "inventory") },
     { id: "more", label: he.nav.more, items: folderItems.filter((item) => item.group === "more") },
   ].filter((group) => group.items.length > 0);
+  const grouped = folderItems.length > 8;
   const [folderChoice, setFolderChoice] = useState<Record<string, boolean>>({});
   const [menuOpen, setMenuOpen] = useState(false);
+  const sidebarOpen = useSyncExternalStore(subscribeSidebar, sidebarOpenSnapshot, () => true);
   const menuRef = useRef<HTMLDivElement>(null);
 
   function folderOpen(group: { id: string; items: typeof folderItems }) {
@@ -50,14 +71,34 @@ export function AppHeader({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("mousedown", onPointer);
   }, []);
 
+  function toggleSidebar() {
+    window.localStorage.setItem(SIDEBAR_KEY, sidebarOpen ? "closed" : "open");
+    window.dispatchEvent(new Event(SIDEBAR_EVENT));
+  }
+
   async function logout() {
     setMenuOpen(false);
     await signOut();
     router.replace("/login");
   }
 
+  function renderItem(item: (typeof folderItems)[number]) {
+    const current = pathMatches(path, item.href);
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        className="nav-link"
+        aria-current={current ? "page" : undefined}
+      >
+        <Icon name={item.icon} size={20} />
+        {item.label}
+      </Link>
+    );
+  }
+
   return (
-    <>
+    <div className={`app-shell ${sidebarOpen ? "" : "sidebar-closed"}`}>
       <aside className="station-sidebar">
         <Link href="/" className="mb-4 flex items-center gap-3 px-2" aria-label={he.home}>
           <span className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--brand-tile)]">
@@ -83,40 +124,28 @@ export function AppHeader({ children }: { children: ReactNode }) {
             <Icon name={home.icon} size={20} />
             {home.label}
           </Link>
-          {groups.map((group) => {
-            const open = folderOpen(group);
-            return (
-              <div key={group.id} className="flex flex-col gap-1">
-                <button
-                  type="button"
-                  className="nav-folder"
-                  aria-expanded={open}
-                  aria-label={open ? he.nav.closeFolder : he.nav.openFolder}
-                  onClick={() =>
-                    setFolderChoice((current) => ({ ...current, [group.id]: !open }))
-                  }
-                >
-                  <span>{group.label}</span>
-                  <Icon name={open ? "left" : "right"} size={16} />
-                </button>
-                {open &&
-                  group.items.map((item) => {
-                    const current = pathMatches(path, item.href);
-                    return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        className="nav-link"
-                        aria-current={current ? "page" : undefined}
-                      >
-                        <Icon name={item.icon} size={20} />
-                        {item.label}
-                      </Link>
-                    );
-                  })}
-              </div>
-            );
-          })}
+          {grouped
+            ? groups.map((group) => {
+                const open = folderOpen(group);
+                return (
+                  <div key={group.id} className="flex flex-col gap-1">
+                    <button
+                      type="button"
+                      className="nav-folder"
+                      aria-expanded={open}
+                      aria-label={open ? he.nav.closeFolder : he.nav.openFolder}
+                      onClick={() =>
+                        setFolderChoice((current) => ({ ...current, [group.id]: !open }))
+                      }
+                    >
+                      <span>{group.label}</span>
+                      <Icon name={open ? "up" : "down"} size={16} />
+                    </button>
+                    {open && group.items.map(renderItem)}
+                  </div>
+                );
+              })
+            : folderItems.map(renderItem)}
         </nav>
         <div className="relative mt-4" ref={menuRef}>
           {menuOpen && (
@@ -172,13 +201,14 @@ export function AppHeader({ children }: { children: ReactNode }) {
 
       <div className="app-main">
         <header className="handheld-header">
-          <Link
-            href="/"
-            className="grid h-12 w-12 place-items-center rounded-xl bg-[var(--brand-tile)]"
-            aria-label={he.home}
+          <button
+            type="button"
+            className="grid h-12 w-12 place-items-center rounded-xl bg-[var(--header-controls)]"
+            onClick={toggleSidebar}
+            aria-label={sidebarOpen ? he.nav.closeMenu : he.nav.openMenu}
           >
-            <Icon name="box" size={20} />
-          </Link>
+            <Icon name="menu" size={20} />
+          </button>
           <div className="min-w-0 flex-1 text-center">
             <div className="truncate text-lg font-bold">{crumb}</div>
             <div className="truncate text-xs text-[var(--header-icons)]">
@@ -196,13 +226,23 @@ export function AppHeader({ children }: { children: ReactNode }) {
         </header>
 
         <div className="station-topbar">
-          <p className="text-sm text-[var(--text-muted)]">
-            {he.shell.warehouse} / {crumb}
-          </p>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              className="sidebar-toggle"
+              onClick={toggleSidebar}
+              aria-label={sidebarOpen ? he.nav.closeMenu : he.nav.openMenu}
+            >
+              <Icon name="menu" size={18} />
+            </button>
+            <p className="text-sm text-[var(--text-muted)]">
+              {he.shell.warehouse} / {crumb}
+            </p>
+          </div>
           <span className="system-chip">{he.shell.systemActive}</span>
         </div>
         {children}
       </div>
-    </>
+    </div>
   );
 }
