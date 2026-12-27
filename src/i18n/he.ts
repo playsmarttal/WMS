@@ -204,6 +204,7 @@ export const he = {
     googleHint: "הכניסה מתבצעת עם חשבון Google. האימייל חייב להתאים למשתמש פעיל שנוצר מראש.",
     google: "כניסה עם Google",
     googleMissing: "כניסת Google עדיין לא הוגדרה.",
+    googleDenied: "חשבון Google הזה אינו משתמש פעיל במחסן.",
     localEmail: "אימייל של משתמש פעיל",
     localSubmit: "כניסה מקומית כשאין ספק Google",
     switchUser: "החלף",
