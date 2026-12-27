@@ -32,6 +32,19 @@ try {
     )
   `;
   const done = new Set((await sql`select name from public.schema_migrations`).map((row) => row.name));
+  // CI creates the schema with drizzle-kit push before build. Replaying the dump
+  // would fail because the enum types already exist, so record that migration instead.
+  const existing = await sql`
+    select 1
+    from information_schema.tables
+    where table_schema = 'public' and table_name = 'users'
+    limit 1
+  `;
+  if (existing.length > 0 && !done.has("001_schema.sql") && files.includes("001_schema.sql")) {
+    await sql`insert into public.schema_migrations (name) values ('001_schema.sql')`;
+    done.add("001_schema.sql");
+    console.log("migrate: recorded 001_schema.sql");
+  }
   for (const file of files.filter((name) => !done.has(name))) {
     const body = await readFile(`migrations/${file}`, "utf8");
     await sql.begin(async (tx) => {
