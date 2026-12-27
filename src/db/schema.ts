@@ -589,11 +589,14 @@ export const appliedPromotions = pgTable("applied_promotions", {
 export const outboundMessages = pgTable("outbound_messages", {
   id: uuid("id").defaultRandom().primaryKey(),
   kind: text("kind").notNull(),
+  channel: text("channel").notNull().default("email"),
   sender: text("sender").notNull(),
   recipients: text("recipients").notNull(),
   subject: text("subject").notNull(),
   body: text("body").notNull(),
   status: text("status").notNull().default("recorded"),
+  attempts: integer("attempts").notNull().default(1),
+  error: text("error"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

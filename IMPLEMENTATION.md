@@ -66,3 +66,4 @@ These items are screen layout, copy, or control behavior. They are too granular 
 | I-17 | Settings as described controls, including theme | done |
 | I-18 | Policies as named, described rules | done |
 | I-19 | Item history shows lifecycle rows | done |
+| I-20 | Notices send through email, Telegram, and WhatsApp adapters | done |

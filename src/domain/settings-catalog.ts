@@ -28,6 +28,60 @@ export const SETTING_CATALOG: CatalogEntry[] = [
     description: "כתובת הדואר שמופיעה על התראות המחסן היוצאות.",
     kind: "text",
   },
+  {
+    key: "notify_email",
+    name: "התראות בדואר",
+    description: "שליחת התראות מחסן בדואר. בלי פרטי SMTP או Resend ההודעה נרשמת כהדמיה.",
+    kind: "choice",
+    options: [
+      { value: "1", label: "פעיל" },
+      { value: "0", label: "כבוי" },
+    ],
+  },
+  {
+    key: "notify_telegram",
+    name: "התראות בטלגרם",
+    description: "שליחת אותן התראות לטלגרם. בלי אסימון בוט ההודעה נרשמת כהדמיה.",
+    kind: "choice",
+    options: [
+      { value: "1", label: "פעיל" },
+      { value: "0", label: "כבוי" },
+    ],
+  },
+  {
+    key: "notify_whatsapp",
+    name: "התראות בוואטסאפ",
+    description: "שליחת אותן התראות לוואטסאפ. בלי אסימון WhatsApp Cloud ההודעה נרשמת כהדמיה.",
+    kind: "choice",
+    options: [
+      { value: "1", label: "פעיל" },
+      { value: "0", label: "כבוי" },
+    ],
+  },
+  {
+    key: "gift_notice_recipients",
+    name: "נמעני התראת מתנה חסרה",
+    description: "כתובות דואר של נמען המנכ״ל, התפעול והשיווק, מופרדות בפסיק.",
+    kind: "text",
+  },
+  {
+    key: "ops_notice_recipients",
+    name: "נמעני כשל אינטגרציה",
+    description: "כתובות דואר של התפעול שמקבלות התראה כשקריאה חיצונית נכשלת אחרי שלושה ניסיונות.",
+    kind: "text",
+  },
+  {
+    key: "telegram_chat_ids",
+    name: "מזהי צ׳אט בטלגרם",
+    description: "מזהי הצ׳אט או הערוץ בטלגרם, מופרדים בפסיק.",
+    kind: "text",
+  },
+  {
+    key: "whatsapp_recipients",
+    name: "נמעני וואטסאפ",
+    description: "מספרי טלפון לקבלת התראות בוואטסאפ, מופרדים בפסיק.",
+    kind: "text",
+  },
 ];
 
 export const POLICY_CATALOG: CatalogEntry[] = [

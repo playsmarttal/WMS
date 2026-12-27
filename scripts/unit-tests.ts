@@ -39,6 +39,14 @@ import {
   pauseToastClock,
   toastWait,
 } from "../src/lib/toast-clock";
+import {
+  channelMode,
+  enabledNotifyChannels,
+  injectedFailure,
+  normalizeWhatsAppPhone,
+  parseRecipientList,
+  settingEnabled,
+} from "../src/domain/notify";
 
 let passed = 0;
 let failed = 0;
@@ -531,6 +539,48 @@ test("isNetworkError detects fetch failures", () => {
   assert.equal(isNetworkError(new Error("NetworkError when attempting")), true);
   assert.equal(isNetworkError(new Error("Scan failed")), false);
   assert.equal(isNetworkError("x"), false);
+});
+
+test("notification recipients split on commas and newlines", () => {
+  assert.deepEqual(parseRecipientList("tal@playsmart.local, ofir@playsmart.local"), [
+    "tal@playsmart.local",
+    "ofir@playsmart.local",
+  ]);
+  assert.deepEqual(parseRecipientList("  "), []);
+});
+
+test("Israeli WhatsApp numbers normalize to 972", () => {
+  assert.equal(normalizeWhatsAppPhone("050-0000010"), "972500000010");
+  assert.equal(normalizeWhatsAppPhone("972500000010"), "972500000010");
+  assert.equal(normalizeWhatsAppPhone("123"), null);
+});
+
+test("notification channels stay on unless a setting turns them off", () => {
+  assert.equal(settingEnabled(undefined), true);
+  assert.equal(settingEnabled("0"), false);
+  assert.deepEqual(
+    enabledNotifyChannels({ notify_email: "1", notify_telegram: "0", notify_whatsapp: "1" }),
+    ["email", "whatsapp"],
+  );
+});
+
+test("notification adapters stay simulated until host secrets exist", () => {
+  assert.equal(channelMode("email", {}), "simulated");
+  assert.equal(channelMode("email", { SMTP_HOST: "smtp.example" }), "live");
+  assert.equal(channelMode("telegram", { TELEGRAM_BOT_TOKEN: "token" }), "live");
+  assert.equal(channelMode("whatsapp", { WHATSAPP_TOKEN: "t" }), "simulated");
+  assert.equal(
+    channelMode("whatsapp", { WHATSAPP_TOKEN: "t", WHATSAPP_PHONE_NUMBER_ID: "1" }),
+    "live",
+  );
+  assert.equal(injectedFailure("telegram", { NOTIFY_FAIL: "telegram,whatsapp" }), true);
+  assert.equal(injectedFailure("email", { NOTIFY_FAIL: "telegram" }), false);
+});
+
+test("notification settings are named in the catalog", () => {
+  assert.equal(settingEntry("notify_email").name, "התראות בדואר");
+  assert.equal(settingEntry("gift_notice_recipients").kind, "text");
+  assert.equal(settingEntry("telegram_chat_ids").name.includes("טלגרם"), true);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

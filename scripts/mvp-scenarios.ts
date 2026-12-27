@@ -20,6 +20,7 @@ import {
   createPurchaseOrder,
   createReturn,
   itemHistory,
+  listDeadLetters,
   listMessages,
   receivePurchaseOrder,
   requestOrderChange,
@@ -28,6 +29,8 @@ import {
   saveProduct,
   savePromotion,
   saveUser,
+  sendNotice,
+  sendTestNotice,
   setUserActive,
   unpackOrder,
 } from "../src/domain/mvp";
@@ -237,6 +240,45 @@ async function main() {
     await applyGifts(order.order.id, picker.id);
     const report = await commissionReport();
     if (!report.length) throw new Error("commission report empty");
+  });
+
+  await scenario("warehouse notices go out on email, telegram, and whatsapp", async () => {
+    await sendTestNotice(admin.id);
+    const messages = await listMessages();
+    for (const channel of ["email", "telegram", "whatsapp"]) {
+      const row = messages.find((message) => message.kind === "test_notice" && message.channel === channel);
+      if (!row) throw new Error(`missing ${channel} test notice`);
+      if (channel === "telegram") {
+        if (row.status !== "skipped") throw new Error(`telegram status ${row.status}`);
+      } else if (row.status !== "simulated" && row.status !== "sent") {
+        throw new Error(`${channel} status ${row.status}`);
+      }
+    }
+  });
+
+  await scenario("a failed notify channel retries and lands in the dead-letter queue", async () => {
+    process.env.NOTIFY_FAIL = "whatsapp";
+    process.env.NOTIFY_RETRY_MS = "0";
+    try {
+      await sendNotice({
+        kind: "integration_failed",
+        recipients: ["ofir@playsmart.local"],
+        subject: "בדיקת כשל",
+        body: "whatsapp down",
+        channels: ["whatsapp"],
+      });
+      const messages = await listMessages();
+      const failed = messages.find(
+        (message) => message.kind === "integration_failed" && message.channel === "whatsapp" && message.status === "failed",
+      );
+      if (!failed) throw new Error("failed whatsapp notice missing");
+      const dead = await listDeadLetters();
+      if (!dead.some((row) => row.kind === "notify:whatsapp" && row.status === "open")) {
+        throw new Error("notify dead letter missing");
+      }
+    } finally {
+      delete process.env.NOTIFY_FAIL;
+    }
   });
 
   await scenario("store order packs without a courier label and hands over", async () => {

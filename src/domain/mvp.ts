@@ -32,6 +32,14 @@ import {
 } from "@/db/schema";
 import { allocateOrder } from "@/domain/allocate";
 import { recordAudit } from "@/domain/audit";
+import {
+  channelMode,
+  deliverChannel,
+  enabledNotifyChannels,
+  parseRecipientList,
+  withNotifyRetry,
+  type NotifyChannel,
+} from "@/domain/notify";
 import { presentCatalogRow } from "@/domain/settings-catalog";
 import { listStockOnHand } from "@/domain/stock";
 
@@ -58,6 +66,13 @@ export async function ensureMvpDefaults() {
   const settingDefaults = [
     ["email_sender", "warehouse@playsmart.local"],
     ["theme", "system"],
+    ["notify_email", "1"],
+    ["notify_telegram", "1"],
+    ["notify_whatsapp", "1"],
+    ["gift_notice_recipients", "tal@playsmart.local, ofir@playsmart.local, shelly@playsmart.local"],
+    ["ops_notice_recipients", "ofir@playsmart.local"],
+    ["telegram_chat_ids", ""],
+    ["whatsapp_recipients", "0500000010, 0500000003, 0500000011"],
   ] as const;
   for (const [key, value] of settingDefaults) {
     const [row] = await db.select().from(settings).where(eq(settings.key, key)).limit(1);
@@ -86,25 +101,205 @@ async function policy(key: string, fallback: string) {
   return row?.value ?? fallback;
 }
 
+async function recordOutbound(input: {
+  kind: string;
+  channel: string;
+  sender: string;
+  recipients: string[];
+  subject: string;
+  body: string;
+  status: string;
+  attempts?: number;
+  error?: string | null;
+}) {
+  const db = getDb();
+  const [row] = await db
+    .insert(outboundMessages)
+    .values({
+      kind: input.kind,
+      channel: input.channel,
+      sender: input.sender,
+      recipients: input.recipients.join(", "),
+      subject: input.subject,
+      body: input.body,
+      status: input.status,
+      attempts: input.attempts ?? 1,
+      error: input.error ?? null,
+    })
+    .returning();
+  return row;
+}
+
+async function writeDeadLetter(kind: string, payload: string, error: string) {
+  const db = getDb();
+  const [row] = await db.insert(deadLetters).values({ kind, payload, error, attempts: 3 }).returning();
+  return row;
+}
+
+async function phonesForEmails(emails: string[]) {
+  const wanted = new Set(emails.map((email) => email.trim().toLowerCase()).filter(Boolean));
+  if (wanted.size === 0) return [];
+  const db = getDb();
+  const rows = await db.select({ email: users.email, phone: users.phone }).from(users);
+  return rows
+    .filter((row) => wanted.has(row.email.toLowerCase()) && row.phone)
+    .map((row) => row.phone as string);
+}
+
+async function recipientsForChannel(channel: NotifyChannel, emailRecipients: string[]) {
+  if (channel === "email") return emailRecipients;
+  if (channel === "telegram") return parseRecipientList(await setting("telegram_chat_ids", ""));
+  const configured = parseRecipientList(await setting("whatsapp_recipients", ""));
+  if (configured.length > 0) return configured;
+  return phonesForEmails(emailRecipients);
+}
+
+export async function listNotifyChannels() {
+  await ensureMvpDefaults();
+  const settingsMap = {
+    notify_email: await setting("notify_email", "1"),
+    notify_telegram: await setting("notify_telegram", "1"),
+    notify_whatsapp: await setting("notify_whatsapp", "1"),
+    telegram_chat_ids: await setting("telegram_chat_ids", ""),
+    whatsapp_recipients: await setting("whatsapp_recipients", ""),
+    gift_notice_recipients: await setting(
+      "gift_notice_recipients",
+      "tal@playsmart.local, ofir@playsmart.local, shelly@playsmart.local",
+    ),
+  };
+  const enabled = new Set(enabledNotifyChannels(settingsMap));
+  return (["email", "telegram", "whatsapp"] as const).map((channel) => ({
+    channel,
+    enabled: enabled.has(channel),
+    mode: channelMode(channel),
+    recipients:
+      channel === "email"
+        ? settingsMap.gift_notice_recipients
+        : channel === "telegram"
+          ? settingsMap.telegram_chat_ids
+          : settingsMap.whatsapp_recipients,
+  }));
+}
+
 export async function sendNotice(input: {
   kind: string;
   recipients: string[];
   subject: string;
   body: string;
+  channels?: NotifyChannel[];
 }) {
-  const db = getDb();
+  await ensureMvpDefaults();
   const sender = await setting("email_sender", "warehouse@playsmart.local");
-  const [row] = await db
-    .insert(outboundMessages)
-    .values({
+  if (input.kind === "channel_update") {
+    return recordOutbound({
       kind: input.kind,
+      channel: "channel",
       sender,
-      recipients: input.recipients.join(", "),
+      recipients: input.recipients,
       subject: input.subject,
       body: input.body,
       status: "recorded",
-    })
-    .returning();
+    });
+  }
+
+  const settingsMap = {
+    notify_email: await setting("notify_email", "1"),
+    notify_telegram: await setting("notify_telegram", "1"),
+    notify_whatsapp: await setting("notify_whatsapp", "1"),
+  };
+  const channels = input.channels ?? enabledNotifyChannels(settingsMap);
+  const rows = [];
+  for (const channel of channels) {
+    const recipients = await recipientsForChannel(channel, input.recipients);
+    if (recipients.length === 0) {
+      rows.push(
+        await recordOutbound({
+          kind: input.kind,
+          channel,
+          sender,
+          recipients: [],
+          subject: input.subject,
+          body: input.body,
+          status: "skipped",
+          error: "לא הוגדרו נמענים לערוץ",
+        }),
+      );
+      continue;
+    }
+    try {
+      const delivered = await withNotifyRetry(() =>
+        deliverChannel({
+          kind: input.kind,
+          channel,
+          recipients,
+          subject: input.subject,
+          body: input.body,
+          sender,
+        }),
+      );
+      rows.push(
+        await recordOutbound({
+          kind: input.kind,
+          channel,
+          sender,
+          recipients,
+          subject: input.subject,
+          body: input.body,
+          status: delivered.value.mode === "live" ? "sent" : "simulated",
+          attempts: delivered.attempts,
+        }),
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "notify failed";
+      rows.push(
+        await recordOutbound({
+          kind: input.kind,
+          channel,
+          sender,
+          recipients,
+          subject: input.subject,
+          body: input.body,
+          status: "failed",
+          attempts: 3,
+          error: message,
+        }),
+      );
+      await writeDeadLetter(
+        `notify:${channel}`,
+        JSON.stringify({
+          kind: input.kind,
+          channel,
+          recipients,
+          subject: input.subject,
+          body: input.body,
+        }),
+        message,
+      );
+    }
+  }
+  return rows[0] ?? null;
+}
+
+export async function sendTestNotice(actorId: string) {
+  const recipients = parseRecipientList(
+    await setting(
+      "gift_notice_recipients",
+      "tal@playsmart.local, ofir@playsmart.local, shelly@playsmart.local",
+    ),
+  );
+  const row = await sendNotice({
+    kind: "test_notice",
+    recipients,
+    subject: "התראת בדיקה",
+    body: "בדיקת ערוצי ההתראה של המחסן.",
+  });
+  await recordAudit({
+    userId: actorId,
+    action: "test_notice_sent",
+    entityType: "outbound_message",
+    entityId: row?.id,
+    detail: recipients.join(", "),
+  });
   return row;
 }
 
@@ -992,10 +1187,15 @@ export async function applyGifts(orderId: string, actorId?: string) {
         entityId: orderId,
         detail: rule.name,
       });
-      const ceo = await db.select().from(users).where(eq(users.email, "tal@playsmart.local")).limit(1);
+      const giftRecipients = parseRecipientList(
+        await setting(
+          "gift_notice_recipients",
+          "tal@playsmart.local, ofir@playsmart.local, shelly@playsmart.local",
+        ),
+      );
       await sendNotice({
         kind: "gift_out_of_stock",
-        recipients: [ceo[0]?.email ?? "tal@playsmart.local", "ofir@playsmart.local", "shelly@playsmart.local"],
+        recipients: giftRecipients,
         subject: "מתנה חסרה במלאי",
         body: `${rule.name} · ${order.externalId}`,
       });
@@ -1099,11 +1299,11 @@ export async function reports(filters: { status?: string; productId?: string; fr
 }
 
 export async function recordDeadLetter(kind: string, payload: string, error: string) {
-  const db = getDb();
-  const [row] = await db.insert(deadLetters).values({ kind, payload, error, attempts: 3 }).returning();
+  const row = await writeDeadLetter(kind, payload, error);
+  const recipients = parseRecipientList(await setting("ops_notice_recipients", "ofir@playsmart.local"));
   await sendNotice({
     kind: "integration_failed",
-    recipients: ["ofir@playsmart.local"],
+    recipients,
     subject: "קריאה חיצונית נכשלה",
     body: error,
   });
@@ -1117,6 +1317,36 @@ export async function listDeadLetters() {
 
 export async function replayDeadLetter(id: string, actorId: string) {
   const db = getDb();
+  const [row] = await db.select().from(deadLetters).where(eq(deadLetters.id, id)).limit(1);
+  if (!row) throw new Error("רשומת תור הכשל לא נמצאה");
+  if (row.kind.startsWith("notify:")) {
+    const payload = JSON.parse(row.payload) as {
+      kind: string;
+      channel: NotifyChannel;
+      recipients: string[];
+      subject: string;
+      body: string;
+    };
+    const emailRecipients =
+      payload.channel === "email"
+        ? payload.recipients
+        : parseRecipientList(
+            await setting(
+              "gift_notice_recipients",
+              "tal@playsmart.local, ofir@playsmart.local, shelly@playsmart.local",
+            ),
+          );
+    const sent = await sendNotice({
+      kind: payload.kind,
+      recipients: emailRecipients,
+      subject: payload.subject,
+      body: payload.body,
+      channels: [payload.channel],
+    });
+    if (!sent || sent.status === "failed") {
+      throw new Error(sent?.error ?? "ההרצה מחדש נכשלה");
+    }
+  }
   await db.update(deadLetters).set({ status: "replayed" }).where(eq(deadLetters.id, id));
   await recordAudit({
     userId: actorId,

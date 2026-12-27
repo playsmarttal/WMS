@@ -257,6 +257,33 @@ export function MvpConsole({
         {error && <p className="banner banner-danger">{error}</p>}
         {!data && !error && <WaitingNotice />}
 
+        {view === "notices" && (
+          <Card>
+            <h2 className="mb-3 text-lg font-bold">{he.mvp.notifyChannels}</h2>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {((data?.channels as Array<{ channel: string; enabled: boolean; mode: string; recipients: string }> | undefined) ?? []).map((row) => (
+                <div key={row.channel} className="rounded-xl border border-[var(--line)] p-3">
+                  <p className="font-bold">
+                    {row.channel === "telegram"
+                      ? he.mvp.channelTelegram
+                      : row.channel === "whatsapp"
+                        ? he.mvp.channelWhatsApp
+                        : he.mvp.channelEmail}
+                  </p>
+                  <p className="page-sub">
+                    {!row.enabled
+                      ? he.mvp.channelOff
+                      : row.mode === "live"
+                        ? he.mvp.channelLive
+                        : he.mvp.channelSimulated}
+                  </p>
+                  <p className="mt-2 break-words text-sm">{row.recipients || "—"}</p>
+                </div>
+              ))}
+            </div>
+          </Card>
+        )}
+
         {view === "settings" || view === "policies" ? (
           <CatalogCards
             view={view}
@@ -556,7 +583,7 @@ function columnsFor(view: string, rows: Row[]) {
     coupons: ["code", "discountValue", "active"],
     influencers: ["name", "commissionValue", "active"],
     reports: ["status", "count"],
-    notices: ["kind", "subject", "body", "status"],
+    notices: ["kind", "channel", "recipients", "subject", "body", "status"],
     history: ["createdAt", "kind", "type", "quantity", "externalId", "reason"],
     requests: ["kind", "status", "detail"],
     ranked: ["sku", "qty"],
@@ -617,8 +644,10 @@ function labelFor(column: string) {
     minimumSpend: he.mvp.minimum,
     count: he.ops.status,
     kind: he.mvp.historyKind,
-    subject: he.mvp.noticesTitle,
+    subject: he.mvp.noticeSubject,
     body: he.mvp.detail,
+    recipients: he.mvp.recipients,
+    channel: he.mvp.channel,
     qty: he.mvp.quantity,
     detail: he.mvp.detail,
     createdAt: he.mvp.historyWhen,
@@ -640,7 +669,27 @@ function renderCell(column: string, value: unknown, row: Row) {
   if (column === "kind") {
     if (value === "ledger") return he.mvp.historyLedger;
     if (value === "order") return he.mvp.historyOrder;
+    if (value === "gift_out_of_stock") return he.mvp.kindGiftOos;
+    if (value === "integration_failed") return he.mvp.kindIntegrationFailed;
+    if (value === "test_notice") return he.mvp.kindTestNotice;
+    if (value === "channel_update") return he.mvp.kindChannelUpdate;
+    if (typeof value === "string" && value.startsWith("notify:")) {
+      const channel = value.slice("notify:".length);
+      if (channel === "telegram") return `${he.mvp.kindNotifyFailed} · ${he.mvp.channelTelegram}`;
+      if (channel === "whatsapp") return `${he.mvp.kindNotifyFailed} · ${he.mvp.channelWhatsApp}`;
+      if (channel === "email") return `${he.mvp.kindNotifyFailed} · ${he.mvp.channelEmail}`;
+    }
     return cell(value);
+  }
+  if (column === "channel") {
+    if (value === "telegram") return he.mvp.channelTelegram;
+    if (value === "whatsapp") return he.mvp.channelWhatsApp;
+    if (value === "email") return he.mvp.channelEmail;
+    if (value === "channel") return he.mvp.kindChannelUpdate;
+    return cell(value);
+  }
+  if (column === "recipients") {
+    return <span className="break-words">{cell(value)}</span>;
   }
   if (column === "createdAt" && value) {
     const stamp = formatWarehouseStamp(String(value));
@@ -926,6 +975,7 @@ function Form({
   if (view === "notices") {
     return (
       <div className="grid gap-3">
+        <Button onClick={() => void act("sendTestNotice")}>{he.mvp.sendTestNotice}</Button>
         {field("id", he.mvp.deadLetter)}
         <Button tone="secondary" onClick={() => void act("replayDeadLetter")}>
           {he.mvp.replay}
