@@ -1,12 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DataTable, RowButton } from "@/components/data-table";
 import { FilterBar, useTableFilters, type ColumnFilter } from "@/components/filter-bar";
 import { FloorButton } from "@/components/floor-button";
 import { ScreenGate } from "@/components/screen-gate";
-import { Ltr, Page, PageHeader, ScanPanel } from "@/components/ui";
+import { Ltr, Page, PageHeader } from "@/components/ui";
 import { useFeedback } from "@/components/ui-feedback";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { matchesTableFilters } from "@/domain/table-filters";
@@ -41,9 +41,11 @@ export default function PackPage() {
 
 function PackStation() {
   const router = useRouter();
-  const { toast } = useFeedback();
+  const { prompt, toast } = useFeedback();
+  const basketRef = useRef<HTMLInputElement>(null);
   const [rows, setRows] = useState<PackRow[]>([]);
   const [basketBarcode, setBasketBarcode] = useState(getLastBasketBarcode);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const { search, setSearch, values, setValue } = useTableFilters();
@@ -54,6 +56,7 @@ function PackStation() {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error ?? he.common.error);
         setRows(data.orders);
+        setSelectedId((current) => current ?? data.orders[0]?.id ?? null);
       })
       .catch((err: Error) => toast(humanError(err.message), "error"))
       .finally(() => setLoading(false));
@@ -63,21 +66,42 @@ function PackStation() {
     const code = barcode.trim();
     if (!code) return;
     setBusy(true);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 15000);
     try {
       setLastBasketBarcode(code);
       const res = await fetch("/api/pack/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ basketBarcode: code }),
+        signal: controller.signal,
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? he.common.error);
+      if (!data.task?.id) throw new Error(he.common.error);
       toast(he.pack.load, "success");
       router.push(`/pack/${data.task.id}`);
     } catch (err) {
-      toast(humanError(err instanceof Error ? err.message : he.common.error), "error");
+      const aborted = err instanceof DOMException && err.name === "AbortError";
+      toast(humanError(aborted ? he.common.error : err instanceof Error ? err.message : he.common.error), "error");
       setBusy(false);
+    } finally {
+      window.clearTimeout(timer);
     }
+  }
+
+  async function scanBasket() {
+    const selected = rows.find((row) => row.id === selectedId) ?? rows[0];
+    const typed = await prompt({
+      title: he.pick.basketPromptTitle,
+      body: he.pick.basketPromptBody,
+      label: he.pack.basket,
+      defaultValue: selected?.basketBarcode || basketBarcode,
+      confirmLabel: he.pack.open,
+    });
+    if (!typed) return;
+    setBasketBarcode(typed);
+    await start(typed);
   }
 
   const visible = rows.filter((row) =>
@@ -92,39 +116,14 @@ function PackStation() {
       ],
     ),
   );
+  const selected = visible.find((row) => row.id === selectedId) ?? visible[0] ?? null;
 
   return (
-    <Page>
+    <Page className="pack-station">
       <PageHeader title={he.pack.title} subtitle={he.pack.subtitle} />
-      <ScanPanel title={he.pack.basket} hint={he.pack.subtitle} />
 
-      <form
-        className="flex flex-col gap-3 sm:flex-row sm:items-end"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void start(basketBarcode);
-        }}
-      >
-        <label className="block flex-1 text-sm font-medium">
-          {he.pack.basket}
-          <input
-            value={basketBarcode}
-            onChange={(e) => setBasketBarcode(e.target.value)}
-            className="floor-input mt-1 w-full"
-            autoFocus
-          />
-        </label>
-        <FloorButton
-          type="submit"
-          icon="pack"
-          tone="violet"
-          disabled={busy || !basketBarcode.trim()}
-        >
-          {busy ? he.common.waitingTitle : he.pack.load}
-        </FloorButton>
-      </form>
-
-      {(loading || busy) && <WaitingNotice />}
+      {loading && <WaitingNotice />}
+      {busy && <WaitingNotice compact label={he.common.waiting} />}
 
       <h2 className="text-xl font-bold">{he.pack.queue}</h2>
       <FilterBar
@@ -150,7 +149,11 @@ function PackStation() {
                   icon="pack"
                   tone="violet"
                   disabled={busy}
-                  onClick={() => void start(row.basketBarcode)}
+                  onClick={() => {
+                    setSelectedId(row.id);
+                    setBasketBarcode(row.basketBarcode);
+                    void start(row.basketBarcode);
+                  }}
                 >
                   {he.pack.open}
                 </RowButton>
@@ -159,6 +162,35 @@ function PackStation() {
           ]}
         />
       )}
+
+      <div className="pack-station-scan handheld-actions">
+        <label className="block text-sm font-medium">
+          {he.pack.basket}
+          <input
+            ref={basketRef}
+            value={basketBarcode}
+            onChange={(e) => setBasketBarcode(e.target.value)}
+            onFocus={(e) => e.currentTarget.select()}
+            onClick={(e) => e.currentTarget.select()}
+            className="floor-input mt-1 w-full"
+            autoFocus
+          />
+        </label>
+        <FloorButton
+          icon="scan"
+          className="w-full"
+          disabled={busy || (!basketBarcode.trim() && !selected)}
+          onClick={() => {
+            if (basketBarcode.trim()) void start(basketBarcode);
+            else void scanBasket();
+          }}
+        >
+          {selected
+            ? `${he.pick.scanBasketFor} ${selected.externalId}`
+            : he.pack.open}
+        </FloorButton>
+        <p className="text-center text-sm text-[var(--text-muted)]">{he.pick.chooseThenScan}</p>
+      </div>
     </Page>
   );
 }

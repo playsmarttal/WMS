@@ -11,6 +11,12 @@ import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
 import { humanError } from "@/lib/human-error";
 import { formatWarehouseStamp } from "@/lib/warehouse-time";
+import {
+  THROUGHPUT_STEPS,
+  type ThroughputBucket,
+  type ThroughputStep,
+  type ThroughputUnit,
+} from "@/domain/throughput";
 
 type HoldKind = "short_pick" | "pack_exception" | "queue";
 
@@ -77,6 +83,9 @@ function OpsDashboard() {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [throughputUnit, setThroughputUnit] = useState<ThroughputUnit>("hours");
+  const [throughputStep, setThroughputStep] = useState<ThroughputStep>(1);
+  const [buckets, setBuckets] = useState<ThroughputBucket[]>([]);
 
   useEffect(() => {
     let stop = false;
@@ -85,10 +94,11 @@ function OpsDashboard() {
         if (!stop) setRefreshing(true);
       }, 300);
       try {
-        const [countsRes, holdsRes, noticesRes] = await Promise.all([
+        const [countsRes, holdsRes, noticesRes, throughputRes] = await Promise.all([
           fetch("/api/ops/counts"),
           fetch("/api/ops/holds"),
           fetch("/api/mvp?view=notices"),
+          fetch(`/api/ops/throughput?unit=${throughputUnit}&step=${throughputStep}`),
         ]);
         const countsBody = await countsRes.json().catch(() => ({}));
         const holdsBody = await holdsRes.json().catch(() => ({}));
@@ -111,6 +121,10 @@ function OpsDashboard() {
           setNotices(noticesBody.messages ?? []);
           setDeadLetters(noticesBody.deadLetters ?? []);
         }
+        if (throughputRes.ok) {
+          const throughputBody = await throughputRes.json().catch(() => ({}));
+          setBuckets(throughputBody.buckets ?? []);
+        }
       } catch (err) {
         if (!stop) {
           setError(humanError(err instanceof Error ? err.message : he.common.error));
@@ -126,7 +140,7 @@ function OpsDashboard() {
       stop = true;
       clearInterval(timer);
     };
-  }, []);
+  }, [throughputUnit, throughputStep]);
 
   async function act(
     orderId: string,
@@ -140,8 +154,10 @@ function OpsDashboard() {
           : he.ops.explainTitle;
     const explanation = await prompt({
       title,
+      body: action === "explain" ? he.ops.explainHint : undefined,
       label: he.ops.explainLabel,
-      confirmLabel: action === "cancel" ? he.ops.cancel : he.ops.explain,
+      confirmLabel:
+        action === "cancel" ? he.ops.cancel : action === "release" ? he.ops.releasePack : he.ops.explain,
     });
     if (!explanation?.trim()) return;
     setBusyId(orderId);
@@ -181,15 +197,7 @@ function OpsDashboard() {
   const waitingHandover = counts?.labeled ?? 0;
   const exceptions = (counts?.on_hold ?? 0) + (holds?.length ?? 0);
   const sameDay = (recent ?? []).filter((order) => order.type === "same_day").length;
-  const hours = [15, 14, 13, 12, 11, 10, 9];
-  const hourCounts = hours.map((hour) => {
-    const count = (recent ?? []).filter((order) => {
-      const stamp = formatWarehouseStamp(order.createdAt);
-      return Number(stamp.time.slice(0, 2)) === hour;
-    }).length;
-    return { hour, count };
-  });
-  const maxHour = Math.max(1, ...hourCounts.map((row) => row.count));
+  const maxBucket = Math.max(1, ...buckets.map((row) => row.count));
   const completedToday = (counts?.labeled ?? 0) + (counts?.handed_over ?? 0) + (counts?.handed_to_carrier ?? 0);
   const lastStamp = recent?.[0] ? formatWarehouseStamp(recent[0].createdAt) : null;
   const todayLabel = new Intl.DateTimeFormat("he-IL", {
@@ -266,6 +274,7 @@ function OpsDashboard() {
       )}
 
       <div className="two-col">
+        <div className="flex flex-col gap-4">
         <section className="card card-pad">
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -276,94 +285,47 @@ function OpsDashboard() {
               {completedToday} {he.ops.completed}
             </Badge>
           </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              className={`chip ${throughputUnit === "hours" ? "chip-active" : ""}`}
+              onClick={() => setThroughputUnit("hours")}
+            >
+              {he.ops.hours}
+            </button>
+            <button
+              type="button"
+              className={`chip ${throughputUnit === "days" ? "chip-active" : ""}`}
+              onClick={() => setThroughputUnit("days")}
+            >
+              {he.ops.days}
+            </button>
+            {THROUGHPUT_STEPS.map((step) => (
+              <button
+                key={step}
+                type="button"
+                className={`chip ${throughputStep === step ? "chip-active" : ""}`}
+                onClick={() => setThroughputStep(step)}
+              >
+                {he.ops.resolution} {step}
+              </button>
+            ))}
+          </div>
           <div className="chart">
-            {hourCounts.map((row) => (
-              <div key={row.hour} className="chart-col">
+            {buckets.map((row) => (
+              <div key={row.start} className="chart-col">
                 <span className="text-[11px] font-bold text-[var(--text-muted)]">{row.count}</span>
                 <div
-                  className={`chart-bar ${row.count === maxHour && row.count > 0 ? "hot" : ""}`}
-                  style={{ height: `${Math.max(16, (row.count / maxHour) * 120)}px` }}
+                  className={`chart-bar ${row.count === maxBucket && row.count > 0 ? "hot" : ""}`}
+                  style={{ height: `${Math.max(16, (row.count / maxBucket) * 120)}px` }}
                 />
                 <Ltr>
-                  <span className="text-[11px] text-[var(--text-muted)]">
-                    {String(row.hour).padStart(2, "0")}:00
-                  </span>
+                  <span className="text-[11px] text-[var(--text-muted)]">{row.label}</span>
                 </Ltr>
               </div>
             ))}
           </div>
         </section>
-
-        <section className="card card-pad">
-          <h2 className="text-xl font-bold">{he.ops.needsAction}</h2>
-          <p className="page-sub">{he.ops.needsActionHint}</p>
-          {holds === null ? (
-            <WaitingNotice />
-          ) : holds.length === 0 ? (
-            <p className="page-sub">{he.ops.holdsEmpty}</p>
-          ) : (
-            <ul className="mt-4 space-y-3">
-              {holds.map((hold) => (
-                <li key={hold.id} className="border-t border-[var(--border)] pt-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <div className="font-bold">{holdTitle(hold.kind)}</div>
-                      <div className="page-sub">
-                        <Ltr>{hold.externalId}</Ltr>
-                        {" · "}
-                        {hold.explanation ?? hold.recipientName}
-                      </div>
-                    </div>
-                    <Badge tone={holdTone(hold.kind)}>{holdBadge(hold.kind)}</Badge>
-                  </div>
-                  {canAct && (
-                    <div className="mt-3 flex flex-col gap-2">
-                      <FloorButton
-                        icon="check"
-                        disabled={busyId === hold.id}
-                        onClick={() => void act(hold.id, "release")}
-                      >
-                        {releaseLabel(hold.kind)}
-                      </FloorButton>
-                      <FloorButton
-                        icon="alert"
-                        tone="amber"
-                        disabled={busyId === hold.id}
-                        onClick={() => void act(hold.id, "explain")}
-                      >
-                        {he.ops.explain}
-                      </FloorButton>
-                      <FloorButton
-                        icon="cancel"
-                        tone="danger"
-                        disabled={busyId === hold.id}
-                        onClick={() => void act(hold.id, "cancel")}
-                      >
-                        {he.ops.cancel}
-                      </FloorButton>
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          {notices
-            .filter((notice) => notice.kind === "gift_out_of_stock" || notice.kind === "integration_failed")
-            .slice(0, 3)
-            .map((notice) => (
-              <p key={notice.id} className="banner banner-warning mt-3">
-                {notice.subject} · {notice.body}
-              </p>
-            ))}
-          {deadLetters
-            .filter((row) => row.status === "open")
-            .map((row) => (
-              <p key={row.id} className="banner banner-danger mt-3">
-                {he.mvp.deadLetter} · {row.kind} · {row.error}
-              </p>
-            ))}
-        </section>
-      </div>
 
       <section>
         <div className="flex items-end justify-between gap-3">
@@ -421,6 +383,79 @@ function OpsDashboard() {
           </div>
         )}
       </section>
+        </div>
+
+        <section className="card card-pad">
+          <h2 className="text-xl font-bold">{he.ops.needsAction}</h2>
+          <p className="page-sub">{he.ops.needsActionHint}</p>
+          {holds === null ? (
+            <WaitingNotice />
+          ) : holds.length === 0 ? (
+            <p className="page-sub">{he.ops.holdsEmpty}</p>
+          ) : (
+            <ul className="mt-4 space-y-3">
+              {holds.map((hold) => (
+                <li key={hold.id} className="border-t border-[var(--border)] pt-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="font-bold">{holdTitle(hold.kind)}</div>
+                      <div className="page-sub">
+                        <Ltr>{hold.externalId}</Ltr>
+                        {" · "}
+                        {hold.explanation ?? hold.recipientName}
+                      </div>
+                    </div>
+                    <Badge tone={holdTone(hold.kind)}>{holdBadge(hold.kind)}</Badge>
+                  </div>
+                  {canAct && (
+                    <div className="mt-3 flex flex-col gap-2">
+                      <FloorButton
+                        icon="check"
+                        disabled={busyId === hold.id}
+                        onClick={() => void act(hold.id, "release")}
+                      >
+                        {releaseLabel(hold.kind)}
+                      </FloorButton>
+                      <FloorButton
+                        icon="alert"
+                        tone="amber"
+                        disabled={busyId === hold.id}
+                        onClick={() => void act(hold.id, "explain")}
+                      >
+                        {he.ops.explain}
+                      </FloorButton>
+                      <p className="page-sub">{he.ops.explainHint}</p>
+                      <FloorButton
+                        icon="cancel"
+                        tone="danger"
+                        disabled={busyId === hold.id}
+                        onClick={() => void act(hold.id, "cancel")}
+                      >
+                        {he.ops.cancel}
+                      </FloorButton>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {notices
+            .filter((notice) => notice.kind === "gift_out_of_stock" || notice.kind === "integration_failed")
+            .slice(0, 3)
+            .map((notice) => (
+              <p key={notice.id} className="banner banner-warning mt-3">
+                {notice.subject} · {notice.body}
+              </p>
+            ))}
+          {deadLetters
+            .filter((row) => row.status === "open")
+            .map((row) => (
+              <p key={row.id} className="banner banner-danger mt-3">
+                {he.mvp.deadLetter} · {row.kind} · {row.error}
+              </p>
+            ))}
+        </section>
+      </div>
     </Page>
   );
 }

@@ -32,6 +32,7 @@ import {
 } from "@/db/schema";
 import { allocateOrder } from "@/domain/allocate";
 import { recordAudit } from "@/domain/audit";
+import { presentCatalogRow } from "@/domain/settings-catalog";
 import { listStockOnHand } from "@/domain/stock";
 
 const PICKING_STARTED = new Set([
@@ -54,9 +55,22 @@ export async function ensureMvpDefaults() {
     const [row] = await db.select().from(policies).where(eq(policies.key, key)).limit(1);
     if (!row) await db.insert(policies).values({ key, value });
   }
-  const [sender] = await db.select().from(settings).where(eq(settings.key, "email_sender")).limit(1);
-  if (!sender) {
-    await db.insert(settings).values({ key: "email_sender", value: "warehouse@playsmart.local" });
+  const settingDefaults = [
+    ["email_sender", "warehouse@playsmart.local"],
+    ["theme", "system"],
+  ] as const;
+  for (const [key, value] of settingDefaults) {
+    const [row] = await db.select().from(settings).where(eq(settings.key, key)).limit(1);
+    if (!row) await db.insert(settings).values({ key, value });
+  }
+  const extraPolicies = [
+    ["gift_after_cancel", "remove"],
+    ["allocation_priority", "same_day_then_earliest"],
+    ["short_pick", "hold"],
+  ] as const;
+  for (const [key, value] of extraPolicies) {
+    const [row] = await db.select().from(policies).where(eq(policies.key, key)).limit(1);
+    if (!row) await db.insert(policies).values({ key, value });
   }
 }
 
@@ -866,7 +880,8 @@ export async function itemHistory(productId: string) {
 export async function listPolicies() {
   await ensureMvpDefaults();
   const db = getDb();
-  return db.select().from(policies);
+  const rows = await db.select().from(policies);
+  return rows.map((row) => presentCatalogRow("policies", row));
 }
 
 export async function savePolicy(key: string, value: string, actorId: string) {
@@ -883,7 +898,9 @@ export async function listSettings() {
   await ensureMvpDefaults();
   const db = getDb();
   const rows = await db.select().from(settings);
-  return rows.filter((row) => row.key !== "session_signing_secret");
+  return rows
+    .filter((row) => row.key !== "session_signing_secret")
+    .map((row) => presentCatalogRow("settings", row));
 }
 
 export async function saveSetting(key: string, value: string, actorId: string) {

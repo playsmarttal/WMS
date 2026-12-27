@@ -27,6 +27,9 @@ import { matchOpenPickLine, type ScannablePickLine } from "../src/domain/pick";
 import { canUndoAudit, reversibleAuditAction } from "../src/domain/audit-privilege";
 import { issueSimulatedLabel } from "../src/domain/carrier";
 import { holdKind } from "../src/domain/holds";
+import { presentCatalogRow, policyEntry, settingEntry } from "../src/domain/settings-catalog";
+import { buildThroughputBuckets } from "../src/domain/throughput";
+import { resolveTheme } from "../src/lib/theme";
 import {
   freshToastClock,
   pauseToastClock,
@@ -292,6 +295,7 @@ test("admin role passes every screen check", () => {
   requireRole(user, ["packer"]);
 });
 
+
 test("same-day claim beats an earlier standard order for the last unit", () => {
   const claims: Claim[] = [
     {
@@ -456,6 +460,27 @@ test("hold release follows the short pick, the pack exception, or the queue", ()
   assert.equal(holdKind({ packStatus: "exception", pickStatus: "completed" }), "pack_exception");
   assert.equal(holdKind({ packStatus: null, pickStatus: "completed" }), "short_pick");
   assert.equal(holdKind({ packStatus: "cancelled", pickStatus: "open" }), "queue");
+});
+
+test("settings and policies present a name and description instead of the raw key", () => {
+  const theme = presentCatalogRow("settings", { key: "theme", value: "dark" });
+  assert.equal(theme.name, settingEntry("theme").name);
+  assert.equal(theme.displayValue, "כהה");
+  const policy = presentCatalogRow("policies", { key: "gift_oos_policy", value: "ship_without" });
+  assert.equal(policy.name, policyEntry("gift_oos_policy").name);
+  assert.match(policy.description, /מתנה/);
+});
+
+test("throughput buckets count completed work in the selected resolution", () => {
+  const now = new Date("2026-12-27T12:00:00.000Z");
+  const buckets = buildThroughputBuckets(
+    ["2026-12-27T11:10:00.000Z", "2026-12-27T11:40:00.000Z", "2026-12-26T12:00:00.000Z"],
+    "hours",
+    1,
+    now,
+  );
+  assert.equal(buckets.reduce((sum, row) => sum + row.count, 0), 2);
+  assert.equal(resolveTheme("system", true), "dark");
 });
 
 test("isNetworkError detects fetch failures", () => {
