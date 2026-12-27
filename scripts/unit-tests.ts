@@ -27,7 +27,13 @@ import { matchOpenPickLine, type ScannablePickLine } from "../src/domain/pick";
 import { canUndoAudit, reversibleAuditAction } from "../src/domain/audit-privilege";
 import { issueSimulatedLabel } from "../src/domain/carrier";
 import { holdKind } from "../src/domain/holds";
-import { presentCatalogRow, policyEntry, settingEntry } from "../src/domain/settings-catalog";
+import {
+  parseCatalogOrder,
+  presentCatalogRow,
+  policyEntry,
+  settingEntry,
+  sortCatalogRows,
+} from "../src/domain/settings-catalog";
 import { buildThroughputBuckets, isThroughputResolution, throughputStepsFor } from "../src/domain/throughput";
 import { historyReasonLabel, ledgerTypeLabel } from "../src/lib/history-labels";
 import { resolveTheme } from "../src/lib/theme";
@@ -40,9 +46,11 @@ import {
   toastWait,
 } from "../src/lib/toast-clock";
 import {
+  canSendLiveResend,
   channelMode,
   enabledNotifyChannels,
   injectedFailure,
+  isPermanentNotifyError,
   normalizeWhatsAppPhone,
   parseRecipientList,
   settingEnabled,
@@ -593,6 +601,30 @@ test("notification settings are named in the catalog", () => {
   assert.equal(settingEntry("notify_email").name, "התראות בדואר");
   assert.equal(settingEntry("gift_notice_recipients").kind, "text");
   assert.equal(settingEntry("telegram_chat_ids").name.includes("טלגרם"), true);
+});
+
+test("Resend stays off for unverified public or local sender domains", () => {
+  assert.equal(canSendLiveResend("warehouse@playsmart.local"), false);
+  assert.equal(canSendLiveResend("ops@example.com"), false);
+  assert.equal(canSendLiveResend("ops@gmail.com"), false);
+  assert.equal(canSendLiveResend("warehouse@playsmart.co.il"), true);
+  assert.equal(isPermanentNotifyError("Resend 403: The example.com domain is not verified"), true);
+  assert.equal(isPermanentNotifyError("Connection timeout"), false);
+});
+
+test("settings and policies stay in catalog order", () => {
+  const order = parseCatalogOrder("", "settings");
+  assert.equal(order[0], "theme");
+  assert.equal(order[1], "email_sender");
+  const rows = sortCatalogRows(
+    [
+      { key: "notify_email" },
+      { key: "theme" },
+      { key: "email_sender" },
+    ],
+    order,
+  );
+  assert.deepEqual(rows.map((row) => row.key).slice(0, 3), ["theme", "email_sender", "notify_email"]);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

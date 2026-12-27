@@ -16,6 +16,17 @@ export type NotifyPayload = {
 
 const DEFAULT_RETRY_MS = 200;
 const MAX_ATTEMPTS = 3;
+const NOTIFY_TIMEOUT_MS = 8_000;
+const PUBLIC_MAILBOX_DOMAINS = new Set([
+  "gmail.com",
+  "googlemail.com",
+  "yahoo.com",
+  "outlook.com",
+  "hotmail.com",
+  "example.com",
+  "example.org",
+  "example.net",
+]);
 
 export function parseRecipientList(value: string | null | undefined): string[] {
   return (value ?? "")
@@ -41,6 +52,29 @@ export function normalizeWhatsAppPhone(raw: string): string | null {
   if (digits.startsWith("972")) return digits;
   if (digits.startsWith("0")) return `972${digits.slice(1)}`;
   return digits;
+}
+
+export function senderDomain(sender: string): string | null {
+  const match = sender.trim().toLowerCase().match(/@([^>\s]+)>?$/);
+  return match?.[1] ?? null;
+}
+
+/** Resend accepts only a verified sending domain, not a public mailbox or .local address. */
+export function canSendLiveResend(sender: string): boolean {
+  const domain = senderDomain(sender);
+  if (!domain) return false;
+  if (domain.endsWith(".local") || domain.endsWith(".invalid") || domain.endsWith(".test")) return false;
+  return !PUBLIC_MAILBOX_DOMAINS.has(domain);
+}
+
+export function isPermanentNotifyError(message: string): boolean {
+  const text = message.toLowerCase();
+  return (
+    text.includes("not verified") ||
+    text.includes("resend 403") ||
+    text.includes("invalid `from`") ||
+    text.includes("invalid from")
+  );
 }
 
 export function channelMode(channel: NotifyChannel, env: NodeJS.ProcessEnv = process.env): ChannelMode {
@@ -86,6 +120,8 @@ export async function withNotifyRetry<T>(
       return { value, attempts: attempt };
     } catch (error) {
       lastError = error;
+      const message = error instanceof Error ? error.message : String(error);
+      if (isPermanentNotifyError(message)) break;
       if (attempt < attempts && delayMs > 0) await sleep(delayMs * attempt);
     }
   }
@@ -106,6 +142,9 @@ async function sendEmail(payload: NotifyPayload) {
       auth: process.env.SMTP_USER
         ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS ?? "" }
         : undefined,
+      connectionTimeout: NOTIFY_TIMEOUT_MS,
+      greetingTimeout: NOTIFY_TIMEOUT_MS,
+      socketTimeout: NOTIFY_TIMEOUT_MS,
     });
     const info = await transporter.sendMail({
       from: payload.sender,
@@ -114,6 +153,10 @@ async function sendEmail(payload: NotifyPayload) {
       text: payload.body,
     });
     return { mode, providerId: String(info.messageId ?? "smtp") };
+  }
+
+  if (!canSendLiveResend(payload.sender)) {
+    return { mode: "simulated" as const, providerId: "unverified-sender" };
   }
 
   const response = await fetch("https://api.resend.com/emails", {
@@ -128,6 +171,7 @@ async function sendEmail(payload: NotifyPayload) {
       subject: payload.subject,
       text: payload.body,
     }),
+    signal: AbortSignal.timeout(NOTIFY_TIMEOUT_MS),
   });
   if (!response.ok) {
     throw new Error(`Resend ${response.status}: ${await response.text()}`);
@@ -149,6 +193,7 @@ async function sendTelegram(payload: NotifyPayload) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ chat_id: chatId, text }),
+      signal: AbortSignal.timeout(NOTIFY_TIMEOUT_MS),
     });
     const json = (await response.json().catch(() => ({}))) as { ok?: boolean; description?: string };
     if (!response.ok || json.ok === false) {
@@ -183,6 +228,7 @@ async function sendWhatsApp(payload: NotifyPayload) {
         type: "text",
         text: { body: text },
       }),
+      signal: AbortSignal.timeout(NOTIFY_TIMEOUT_MS),
     });
     if (!response.ok) {
       throw new Error(`WhatsApp ${response.status}: ${await response.text()}`);

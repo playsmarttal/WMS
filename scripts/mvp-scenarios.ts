@@ -238,6 +238,12 @@ async function main() {
       allocate: false,
     });
     await applyGifts(order.order.id, picker.id);
+    await applyGifts(order.order.id, picker.id);
+    const notices = (await listMessages()).filter(
+      (message) => message.kind === "gift_out_of_stock" && message.body.includes(order.order.externalId),
+    );
+    const emailNotices = notices.filter((message) => message.channel === "email");
+    if (emailNotices.length > 1) throw new Error(`gift notice repeated ${emailNotices.length} times`);
     const report = await commissionReport();
     if (!report.length) throw new Error("commission report empty");
   });

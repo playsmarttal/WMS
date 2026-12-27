@@ -502,8 +502,12 @@ function CatalogCard({
   row: Row;
   onSave: (key: string, value: string) => void;
 }) {
-  const [value, setValue] = useState(String(row.value ?? ""));
+  const saved = String(row.value ?? "");
+  const [value, setValue] = useState(saved);
   const options = (row.options as Array<{ value: string; label: string }> | undefined) ?? [];
+  function commit(next = value) {
+    if (next !== saved) onSave(String(row.key), next);
+  }
   return (
     <div className="catalog-row">
       <div>
@@ -511,7 +515,15 @@ function CatalogCard({
         <p className="page-sub">{String(row.description ?? "")}</p>
       </div>
       {options.length > 0 ? (
-        <Select value={value} onChange={(event) => setValue(event.target.value)}>
+        <Select
+          value={value}
+          onChange={(event) => {
+            const next = event.target.value;
+            setValue(next);
+            commit(next);
+          }}
+          onBlur={() => commit()}
+        >
           {options.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
@@ -519,9 +531,12 @@ function CatalogCard({
           ))}
         </Select>
       ) : (
-        <TextInput value={value} onChange={(event) => setValue(event.target.value)} />
+        <TextInput
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          onBlur={() => commit()}
+        />
       )}
-      <Button onClick={() => onSave(String(row.key), value)}>{he.mvp.save}</Button>
     </div>
   );
 }
