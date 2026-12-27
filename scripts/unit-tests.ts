@@ -399,16 +399,16 @@ test("parcel entity label is Hebrew", () => {
 });
 
 test("table filters combine search and column filters", () => {
-  const searchText = "PS-100 דנה תל אביב אותו יום";
+  const searchText = "PS-100 מיכל תל אביב אותו יום";
   assert.equal(matchesTableFilters(searchText, "", []), true);
-  assert.equal(matchesTableFilters(searchText, "דנה", []), true);
+  assert.equal(matchesTableFilters(searchText, "מיכל", []), true);
   assert.equal(matchesTableFilters(searchText, "חיפה", []), false);
   assert.equal(
-    matchesTableFilters(searchText, "דנה", [{ query: "ps-100", text: "PS-100" }]),
+    matchesTableFilters(searchText, "מיכל", [{ query: "ps-100", text: "PS-100" }]),
     true,
   );
   assert.equal(
-    matchesTableFilters(searchText, "דנה", [{ query: "חיפה", text: "תל אביב" }]),
+    matchesTableFilters(searchText, "מיכל", [{ query: "חיפה", text: "תל אביב" }]),
     false,
   );
   assert.equal(

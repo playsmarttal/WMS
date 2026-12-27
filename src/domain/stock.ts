@@ -65,6 +65,38 @@ export async function listStockOnHand() {
 
   const onHandMap = new Map(balances.map((b) => [b.product_id, Number(b.on_hand)]));
   const reservedMap = new Map(reserved.map((r) => [r.productId, Number(r.qty)]));
+  const pickFaces = await queryRows<{
+    product_id: string;
+    row: string;
+    column: string;
+    bin: string;
+  }>(sql`
+    with loc_bal as (
+      select product_id, location_id, sum(delta)::int as on_hand
+      from (
+        select product_id, to_location_id as location_id, quantity as delta
+        from inventory_transactions
+        where to_location_id is not null
+        union all
+        select product_id, from_location_id as location_id, -quantity as delta
+        from inventory_transactions
+        where from_location_id is not null
+      ) x
+      where location_id is not null
+      group by product_id, location_id
+    )
+    select distinct on (loc_bal.product_id)
+      loc_bal.product_id, l.row, l.column, l.bin
+    from loc_bal
+    join locations l on l.id = loc_bal.location_id
+    where loc_bal.on_hand > 0
+    order by loc_bal.product_id,
+      case when l.location_type = 'pick' then 0 else 1 end,
+      l.row, l.column, l.bin
+  `);
+  const locationMap = new Map(
+    pickFaces.map((row) => [row.product_id, `${row.row}-${row.column}-${row.bin}`]),
+  );
   const now = Date.now();
 
   return rows.map((p) => {
@@ -75,6 +107,7 @@ export async function listStockOnHand() {
       onHand,
       reserved: res,
       available: onHand - res,
+      pickLocation: locationMap.get(p.productId) ?? null,
       stockAgeDays: p.firstReceivedAt
         ? Math.floor((now - p.firstReceivedAt.getTime()) / 86_400_000)
         : null,

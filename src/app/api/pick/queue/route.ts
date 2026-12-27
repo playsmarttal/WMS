@@ -1,8 +1,8 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, eq, inArray, sql } from "drizzle-orm";
 import { connection } from "next/server";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { orders } from "@/db/schema";
+import { orderLines, orders } from "@/db/schema";
 import { SCREEN_ROLES } from "@/domain/access";
 import { withUser } from "@/lib/api-auth";
 
@@ -30,7 +30,33 @@ export async function GET(req: Request) {
         asc(orders.createdAt),
       );
 
-    return NextResponse.json({ orders: rows });
+    const ids = rows.map((row) => row.id);
+    const lines = ids.length
+      ? await db
+          .select({
+            orderId: orderLines.orderId,
+            quantity: orderLines.quantity,
+            productId: orderLines.productId,
+          })
+          .from(orderLines)
+          .where(inArray(orderLines.orderId, ids))
+      : [];
+    const units = new Map<string, number>();
+    const skus = new Map<string, Set<string>>();
+    for (const line of lines) {
+      units.set(line.orderId, (units.get(line.orderId) ?? 0) + line.quantity);
+      const set = skus.get(line.orderId) ?? new Set<string>();
+      set.add(line.productId);
+      skus.set(line.orderId, set);
+    }
+
+    return NextResponse.json({
+      orders: rows.map((row) => ({
+        ...row,
+        unitCount: units.get(row.id) ?? 0,
+        skuCount: skus.get(row.id)?.size ?? 0,
+      })),
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
     return NextResponse.json({ error: message }, { status: 500 });

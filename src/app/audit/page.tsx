@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { FilterBar, useTableFilters } from "@/components/filter-bar";
 import { ScreenGate } from "@/components/screen-gate";
+import { Badge, Banner, Ltr, Page, PageHeader } from "@/components/ui";
 import { useFeedback } from "@/components/ui-feedback";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { reversibleAuditAction } from "@/domain/audit-privilege";
@@ -35,29 +36,28 @@ function labelOf(map: Record<string, string>, key: string | null) {
   return map[key] ?? key;
 }
 
-function actionTone(action: string) {
+function actionTone(action: string): "info" | "success" | "warning" | "danger" | "neutral" {
   if (
     action.includes("fail") ||
     action.includes("short") ||
     action.includes("exception")
   ) {
-    return "bg-amber-100 text-amber-950";
+    return "danger";
   }
-  if (action.startsWith("pick")) return "bg-orange-100 text-orange-900";
-  if (action.startsWith("pack") || action === "label_reprint") {
-    return "bg-violet-100 text-violet-900";
+  if (action.startsWith("pick") || action.startsWith("pack") || action === "label_reprint") {
+    return "info";
   }
   if (action === "handover" || action.startsWith("handover")) {
-    return "bg-emerald-100 text-emerald-900";
+    return "success";
   }
   if (
     action.startsWith("allocate") ||
     action.startsWith("order") ||
     action.startsWith("gift")
   ) {
-    return "bg-cyan-100 text-cyan-900";
+    return "warning";
   }
-  return "bg-slate-100 text-slate-800";
+  return "neutral";
 }
 
 export default function AuditPage() {
@@ -156,10 +156,9 @@ function AuditTable() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
-      <h1 className="text-2xl font-semibold">{he.audit.title}</h1>
-      <p className="mt-1 text-zinc-600">{he.audit.subtitle}</p>
-      {canUndo && <p className="mt-2 text-sm text-zinc-500">{he.audit.undoNote}</p>}
+    <Page>
+      <PageHeader title={he.audit.title} subtitle={he.audit.subtitle} />
+      {canUndo && <p className="page-sub">{he.audit.undoNote}</p>}
 
       <FilterBar
         search={search}
@@ -194,34 +193,30 @@ function AuditTable() {
         ]}
       />
 
-      {error && (
-        <p className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-red-700">
-          {error}
-        </p>
-      )}
+      {error && <Banner tone="danger">{error}</Banner>}
 
       {loading && <WaitingNotice />}
 
       {!loading && events.length === 0 && (
-        <p className="mt-6 text-lg text-zinc-500">{he.audit.empty}</p>
+        <p className="page-sub">{he.audit.empty}</p>
       )}
 
       {events.length > 0 && (
-        <div className="mt-5 overflow-auto rounded-2xl border border-zinc-200 bg-white shadow-sm">
-          <p className="border-b border-zinc-100 px-4 py-2 text-sm text-zinc-500">
+        <div className="table-wrap">
+          <p className="border-b border-[var(--border)] px-4 py-2 text-sm text-[var(--text-muted)]">
             {he.audit.showing} {events.length}
           </p>
-          <table className="w-full min-w-[760px] border-collapse text-right text-base">
-            <thead className="sticky top-0 bg-zinc-100 text-zinc-700">
+          <table className="data-table">
+            <thead>
               <tr>
-                <th className="px-4 py-3 font-semibold">{he.audit.date}</th>
-                <th className="px-4 py-3 font-semibold">{he.audit.time}</th>
-                <th className="px-4 py-3 font-semibold">{he.audit.user}</th>
-                <th className="px-4 py-3 font-semibold">{he.audit.action}</th>
-                <th className="px-4 py-3 font-semibold">{he.audit.entity}</th>
-                <th className="px-4 py-3 font-semibold">{he.audit.detail}</th>
+                <th>{he.audit.date}</th>
+                <th>{he.audit.time}</th>
+                <th>{he.audit.user}</th>
+                <th>{he.audit.action}</th>
+                <th>{he.audit.entity}</th>
+                <th>{he.audit.detail}</th>
                 {(canUndo || events.some((event) => event.undone)) && (
-                  <th className="px-4 py-3 font-semibold">{he.audit.undo}</th>
+                  <th>{he.audit.undo}</th>
                 )}
               </tr>
             </thead>
@@ -229,35 +224,29 @@ function AuditTable() {
               {events.map((event) => {
                 const stamp = formatWarehouseStamp(event.createdAt);
                 return (
-                  <tr key={event.id} className="border-t border-zinc-100 odd:bg-white even:bg-zinc-50">
-                    <td className="whitespace-nowrap px-4 py-3 text-zinc-700" dir="ltr">
-                      {stamp.date}
+                  <tr key={event.id}>
+                    <td>
+                      <Ltr>{stamp.date}</Ltr>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-zinc-700" dir="ltr">
-                      {stamp.time}
+                    <td>
+                      <Ltr>{stamp.time}</Ltr>
                     </td>
-                    <td className="px-4 py-3 font-medium">{event.userName ?? "—"}</td>
-                    <td className="px-4 py-3">
-                      <span className={`inline-block rounded-full px-3 py-1 text-sm font-bold ${actionTone(event.action)}`}>
-                        {labelOf(actionLabels, event.action)}
-                      </span>
+                    <td className="font-medium">{event.userName ?? "—"}</td>
+                    <td>
+                      <Badge tone={actionTone(event.action)}>{labelOf(actionLabels, event.action)}</Badge>
                     </td>
-                    <td className="px-4 py-3">{labelOf(entityLabels, event.entityType)}</td>
-                    <td className="max-w-xs px-4 py-3 break-words text-zinc-700">
-                      {event.detail || "—"}
-                    </td>
+                    <td>{labelOf(entityLabels, event.entityType)}</td>
+                    <td className="max-w-xs break-words">{event.detail || "—"}</td>
                     {(canUndo || events.some((item) => item.undone)) && (
-                      <td className="px-4 py-3">
+                      <td>
                         {event.undone ? (
-                          <span className="inline-block rounded-full bg-zinc-200 px-3 py-1 text-sm font-bold text-zinc-700">
-                            {he.audit.undone}
-                          </span>
+                          <Badge tone="neutral">{he.audit.undone}</Badge>
                         ) : canUndo && reversibleAuditAction(event.action) ? (
                           <button
                             type="button"
                             disabled={busyId !== null}
                             onClick={() => void undo(event)}
-                            className="rounded-lg border border-red-300 bg-white px-3 py-2 text-sm font-bold text-red-700 disabled:opacity-50"
+                            className="btn btn-danger"
                           >
                             {busyId === event.id ? he.common.waiting : he.audit.undo}
                           </button>
@@ -271,6 +260,6 @@ function AuditTable() {
           </table>
         </div>
       )}
-    </main>
+    </Page>
   );
 }

@@ -18,16 +18,17 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   if (!onLogin && (!ready || !user)) {
     return (
-      <main className="mx-auto flex w-full max-w-xl flex-1 px-4 py-10">
+      <main className="page">
         <WaitingNotice />
       </main>
     );
   }
 
+  if (onLogin) return children;
+
   return (
-    <>
-      {!onLogin && <AppHeader />}
-      {children}
-    </>
+    <div className="app-shell">
+      <AppHeader>{children}</AppHeader>
+    </div>
   );
 }

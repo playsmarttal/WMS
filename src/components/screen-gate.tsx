@@ -16,18 +16,18 @@ const SCREEN_LABEL: Record<Screen, string> = {
   stock: he.nav.stock,
   ops: he.nav.ops,
   audit: he.nav.audit,
-  users: "משתמשים",
-  products: "מוצרים",
-  receiving: "קבלה",
-  locations: "מיקומים",
-  returns: "החזרות",
-  counts: "ספירה",
-  policies: "מדיניות",
-  promotions: "מבצעים",
-  reports: "דוחות",
-  notices: "התראות",
-  history: "היסטוריית פריט",
-  settings: "הגדרות",
+  users: he.nav.users,
+  products: he.nav.products,
+  receiving: he.nav.receiving,
+  locations: he.nav.locations,
+  returns: he.nav.returns,
+  counts: he.nav.counts,
+  policies: he.nav.policies,
+  promotions: he.nav.promotions,
+  reports: he.nav.reports,
+  notices: he.nav.notices,
+  history: he.nav.history,
+  settings: he.nav.settings,
 };
 
 export function ScreenGate({
@@ -43,7 +43,7 @@ export function ScreenGate({
 
   if (!ready) {
     return (
-      <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-10">
+      <main className="page">
         <WaitingNotice />
       </main>
     );
@@ -71,10 +71,10 @@ function Forbidden({ screen, roles }: { screen: Screen; roles: string[] }) {
   }, [roles, screen, toast]);
 
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-4 px-6 py-10">
-      <h1 className="text-3xl font-semibold text-red-800">{he.access.deniedTitle}</h1>
-      <p className="text-lg text-zinc-700">{he.access.deniedBody}</p>
-      <div className="rounded-2xl border border-red-200 bg-red-50 p-5 text-lg text-red-950">
+    <main className="page max-w-xl">
+      <h1 className="page-title text-[var(--danger)]">{he.access.deniedTitle}</h1>
+      <p className="page-sub">{he.access.deniedBody}</p>
+      <div className="banner banner-danger">
         <p>
           <span className="font-semibold">{he.access.screen}: </span>
           {SCREEN_LABEL[screen]}
