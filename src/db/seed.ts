@@ -2,6 +2,7 @@ import { config } from "dotenv";
 import { and, eq, sql } from "drizzle-orm";
 import { applyGuards } from "./guards";
 import { getDb } from "./index";
+import { STOREFRONT_PRODUCTS } from "./storefront-catalog";
 import {
   auditEvents,
   baskets,
@@ -557,6 +558,24 @@ async function main() {
     locB.id,
     25,
   );
+  for (const item of STOREFRONT_PRODUCTS) {
+    if (insertedProducts.some((product) => product.sku === item.sku)) continue;
+    const product = await ensureProduct({
+      sku: item.sku,
+      barcode: item.barcode,
+      description: item.description,
+      sizeClass: item.sizeClass,
+      consumerPrice: item.consumerPrice,
+      storePrice: item.storePrice,
+      recommendedAge: item.recommendedAge,
+      lengthCm: item.lengthCm,
+      widthCm: item.widthCm,
+      heightCm: item.heightCm,
+      giftEligible: item.giftEligible,
+    });
+    insertedProducts.push(product);
+    await ensureOpeningStock(product.id, product.sku, locA.id, 40);
+  }
 
   const basketCodes = [
     "BASKET-01",
