@@ -6,6 +6,8 @@ The source requirements remain in [PlaySmart WMS System Specification & Requirem
 
 The product-level items from this pass are written into that document as USR-11 to USR-13, SYS-1, SYS-3, PRD-6, PAK-1, PAK-15, HLD-1, PRM-23, NFR-14, and the matching Interface, Style Guide, Policies, PoC Acceptance, and MVP Acceptance text.
 
+A later spec cleanup kept Open Questions as the decision source, restored QA2 and QA3, pointed stale requirement IDs at the current rows, and filled the empty Workflow, Acronyms, and acceptance gaps. Screen-level notes stay in this file.
+
 ## What belongs in the requirements document
 
 These items change product behavior, access, or recorded warehouse rules:
