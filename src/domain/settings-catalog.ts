@@ -28,6 +28,60 @@ export const SETTING_CATALOG: CatalogEntry[] = [
     description: "כתובת הדואר שמופיעה על התראות המחסן היוצאות.",
     kind: "text",
   },
+  {
+    key: "notify_email",
+    name: "התראות בדואר",
+    description: "שליחת התראות מחסן בדואר אלקטרוני.",
+    kind: "choice",
+    options: [
+      { value: "1", label: "פעיל" },
+      { value: "0", label: "כבוי" },
+    ],
+  },
+  {
+    key: "notify_whatsapp",
+    name: "התראות בוואטסאפ",
+    description: "שליחת התראות מחסן בוואטסאפ.",
+    kind: "choice",
+    options: [
+      { value: "1", label: "פעיל" },
+      { value: "0", label: "כבוי" },
+    ],
+  },
+  {
+    key: "notify_telegram",
+    name: "התראות בטלגרם",
+    description: "שליחת התראות מחסן בטלגרם.",
+    kind: "choice",
+    options: [
+      { value: "1", label: "פעיל" },
+      { value: "0", label: "כבוי" },
+    ],
+  },
+  {
+    key: "gift_notice_recipients",
+    name: "נמעני התראת מתנה",
+    description: "כתובות דואר שמקבלות התראה כשמתנה חסרה במלאי.",
+    kind: "text",
+  },
+  {
+    key: "ops_notice_recipients",
+    name: "נמעני התראות תפעול",
+    description: "כתובות דואר שמקבלות התראות תפעול.",
+    kind: "text",
+  },
+  {
+    key: "whatsapp_recipients",
+    name: "נמעני וואטסאפ",
+    description: "מספרי טלפון שמקבלים התראות וואטסאפ.",
+    kind: "text",
+  },
+  {
+    key: "telegram_chat_ids",
+    name: "מזהי צ׳אט בטלגרם",
+    description: "מזהי שיחה שמקבלים התראות טלגרם.",
+    kind: "text",
+  },
 ];
 
 export const POLICY_CATALOG: CatalogEntry[] = [

@@ -485,6 +485,13 @@ test("throughput buckets count completed work in the selected resolution", () =>
   );
   assert.equal(buckets.reduce((sum, row) => sum + row.count, 0), 2);
   assert.equal(resolveTheme("system", true), "dark");
+  const halfHours = buildThroughputBuckets([], "hours", 0.5, now);
+  assert.equal(halfHours.length, 24);
+  assert.ok(halfHours.every((row) => /:(00|30)$/.test(row.label)));
+  const days = buildThroughputBuckets([], "days", 0.5, now);
+  assert.ok(days.every((row) => /^\d{2}\/\d{2}$/.test(row.label) || row.label === "12:00"));
+  const wholeDays = buildThroughputBuckets([], "days", 1, now);
+  assert.ok(wholeDays.every((row) => /^\d{2}\/\d{2}$/.test(row.label)));
 });
 
 test("item history labels ledger types and reasons in Hebrew", () => {

@@ -12,7 +12,7 @@ const SCREEN_LABEL: Record<Screen, string> = {
   pick: he.nav.pick,
   pack: he.nav.pack,
   handover: he.nav.handover,
-  orders: he.nav.orders,
+  orders: he.nav.desk,
   stock: he.nav.stock,
   ops: he.nav.ops,
   audit: he.nav.audit,

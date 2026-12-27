@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { FloorButton } from "@/components/floor-button";
 import { Icon } from "@/components/icons";
+import { OrderDetailOverlay } from "@/components/order-detail";
 import { ScreenGate } from "@/components/screen-gate";
 import { Badge, Banner, Ltr, Page, PageHeader, StatusBadge } from "@/components/ui";
 import { useFeedback } from "@/components/ui-feedback";
@@ -82,7 +83,7 @@ function OpsDashboard() {
   const [canAct, setCanAct] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
+  const [openOrderId, setOpenOrderId] = useState<string | null>(null);
   const [throughputUnit, setThroughputUnit] = useState<ThroughputUnit>("hours");
   const [throughputStep, setThroughputStep] = useState<ThroughputStep>(1);
   const [buckets, setBuckets] = useState<ThroughputBucket[]>([]);
@@ -90,9 +91,6 @@ function OpsDashboard() {
   useEffect(() => {
     let stop = false;
     async function load() {
-      const slow = window.setTimeout(() => {
-        if (!stop) setRefreshing(true);
-      }, 300);
       try {
         const [countsRes, holdsRes, noticesRes, throughputRes] = await Promise.all([
           fetch("/api/ops/counts"),
@@ -130,8 +128,7 @@ function OpsDashboard() {
           setError(humanError(err instanceof Error ? err.message : he.common.error));
         }
       } finally {
-        window.clearTimeout(slow);
-        if (!stop) setRefreshing(false);
+        /* Keep the current screen in place while the next snapshot arrives. */
       }
     }
     void load();
@@ -215,9 +212,6 @@ function OpsDashboard() {
       />
 
       {counts === null && <WaitingNotice />}
-      {counts !== null && refreshing && (
-        <WaitingNotice label={he.common.updating} compact />
-      )}
       {error && <Banner tone="danger">{error}</Banner>}
 
       {counts !== null && (
@@ -279,7 +273,9 @@ function OpsDashboard() {
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="text-xl font-bold">{he.ops.throughput}</h2>
-              <p className="page-sub">{he.ops.throughputHint}</p>
+              <p className="page-sub">
+                {throughputUnit === "days" ? he.ops.throughputHintDays : he.ops.throughputHint}
+              </p>
             </div>
             <Badge tone="info">
               {completedToday} {he.ops.completed}
@@ -312,18 +308,26 @@ function OpsDashboard() {
             ))}
           </div>
           <div className="chart">
-            {buckets.map((row) => (
-              <div key={row.start} className="chart-col">
-                <span className="text-[11px] font-bold text-[var(--text-muted)]">{row.count}</span>
-                <div
-                  className={`chart-bar ${row.count === maxBucket && row.count > 0 ? "hot" : ""}`}
-                  style={{ height: `${Math.max(16, (row.count / maxBucket) * 120)}px` }}
-                />
-                <Ltr>
-                  <span className="text-[11px] text-[var(--text-muted)]">{row.label}</span>
-                </Ltr>
-              </div>
-            ))}
+            {buckets.map((row, index) => {
+              const dense = buckets.length > 12;
+              const showLabel =
+                !dense ||
+                row.label.endsWith(":00") ||
+                /^\d{2}\/\d{2}$/.test(row.label) ||
+                index === buckets.length - 1;
+              return (
+                <div key={row.start} className={`chart-col ${showLabel ? "" : "is-muted"}`}>
+                  <span className="text-[11px] font-bold text-[var(--text-muted)]">{row.count}</span>
+                  <div
+                    className={`chart-bar ${row.count === maxBucket && row.count > 0 ? "hot" : ""}`}
+                    style={{ height: `${Math.max(16, (row.count / maxBucket) * 120)}px` }}
+                  />
+                  <Ltr>
+                    <span className="chart-label">{row.label}</span>
+                  </Ltr>
+                </div>
+              );
+            })}
           </div>
         </section>
 
@@ -357,7 +361,11 @@ function OpsDashboard() {
                 {recent.map((order) => {
                   const stamp = formatWarehouseStamp(order.createdAt);
                   return (
-                    <tr key={order.id}>
+                    <tr
+                      key={order.id}
+                      className="clickable-row"
+                      onClick={() => setOpenOrderId(order.id)}
+                    >
                       <td>
                         <Ltr><span className="order-id">#{order.externalId}</span></Ltr>
                       </td>
@@ -400,7 +408,9 @@ function OpsDashboard() {
                     <div>
                       <div className="font-bold">{holdTitle(hold.kind)}</div>
                       <div className="page-sub">
-                        <Ltr>{hold.externalId}</Ltr>
+                        <button type="button" className="order-id" onClick={() => setOpenOrderId(hold.id)}>
+                          <Ltr>{hold.externalId}</Ltr>
+                        </button>
                         {" · "}
                         {hold.explanation ?? hold.recipientName}
                       </div>
@@ -456,6 +466,7 @@ function OpsDashboard() {
             ))}
         </section>
       </div>
+      <OrderDetailOverlay orderId={openOrderId} onClose={() => setOpenOrderId(null)} />
     </Page>
   );
 }

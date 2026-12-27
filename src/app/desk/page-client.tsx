@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/icons";
+import { OrderDetailOverlay } from "@/components/order-detail";
 import { ScreenGate } from "@/components/screen-gate";
 import { Badge, Chip, Ltr, Page, PageHeader, StatusBadge } from "@/components/ui";
 import { WaitingNotice } from "@/components/waiting-notice";
@@ -47,6 +48,7 @@ function OrdersDesk() {
   const [source, setSource] = useState("");
   const [delivery, setDelivery] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [openOrderId, setOpenOrderId] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/mvp?view=orders")
@@ -87,7 +89,7 @@ function OrdersDesk() {
         title={he.mvp.deskTitle}
         subtitle={he.mvp.deskSubtitle}
         action={
-          <Link href="/orders" className="btn btn-primary">
+          <Link href="/shop" className="btn btn-primary">
             <Icon name="plus" size={18} />
             {he.mvp.newOrder}
           </Link>
@@ -161,7 +163,11 @@ function OrdersDesk() {
               {visible.map((row) => {
                 const stamp = formatWarehouseStamp(row.createdAt);
                 return (
-                  <tr key={row.id}>
+                  <tr
+                    key={row.id}
+                    className="clickable-row"
+                    onClick={() => setOpenOrderId(row.id)}
+                  >
                     <td>
                       <Ltr><span className="order-id">#{row.externalId}</span></Ltr>
                     </td>
@@ -193,6 +199,7 @@ function OrdersDesk() {
           </div>
         </div>
       )}
+      <OrderDetailOverlay orderId={openOrderId} onClose={() => setOpenOrderId(null)} />
     </Page>
   );
 }

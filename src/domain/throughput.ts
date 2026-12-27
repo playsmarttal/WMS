@@ -8,6 +8,8 @@ export type ThroughputBucket = {
   count: number;
 };
 
+const ZONE = "Asia/Jerusalem";
+
 export function isThroughputStep(value: number): value is ThroughputStep {
   return (THROUGHPUT_STEPS as readonly number[]).includes(value);
 }
@@ -25,13 +27,13 @@ export function buildThroughputBuckets(
   now = new Date(),
 ): ThroughputBucket[] {
   const { bucketMs, bucketCount } = throughputWindowMs(unit, step);
-  const end = now.getTime();
+  const end = alignBucketStart(now, unit, step).getTime() + bucketMs;
   const start = end - bucketMs * bucketCount;
   const counts = Array.from({ length: bucketCount }, () => 0);
 
   for (const stamp of stamps) {
     const time = stamp instanceof Date ? stamp.getTime() : new Date(stamp).getTime();
-    if (Number.isNaN(time) || time < start || time > end) continue;
+    if (Number.isNaN(time) || time < start || time >= end) continue;
     const index = Math.min(bucketCount - 1, Math.floor((time - start) / bucketMs));
     counts[index] += 1;
   }
@@ -47,16 +49,62 @@ export function buildThroughputBuckets(
 }
 
 function formatBucketLabel(date: Date, unit: ThroughputUnit, step: ThroughputStep) {
+  const parts = zoneParts(date);
+  if (unit === "days" && step >= 1) return `${parts.day}/${parts.month}`;
+  if (unit === "days") return parts.hour === "00" ? `${parts.day}/${parts.month}` : "12:00";
+  return `${parts.hour}:${parts.minute}`;
+}
+
+function alignBucketStart(now: Date, unit: ThroughputUnit, step: ThroughputStep) {
+  const parts = zoneParts(now);
+  if (unit === "hours") {
+    const minutes = Number(parts.hour) * 60 + Number(parts.minute);
+    const stepMin = step * 60;
+    const floored = Math.floor(minutes / stepMin) * stepMin;
+    return fromZone(parts.year, parts.month, parts.day, Math.floor(floored / 60), floored % 60);
+  }
+  if (step < 1) {
+    const hour = Number(parts.hour) < 12 ? 0 : 12;
+    return fromZone(parts.year, parts.month, parts.day, hour, 0);
+  }
+  const midnight = fromZone(parts.year, parts.month, parts.day, 0, 0);
+  if (step === 1) return midnight;
+  const dayMs = 24 * 60 * 60 * 1000;
+  const epochDay = Math.floor(midnight.getTime() / dayMs);
+  const alignedDay = epochDay - (epochDay % step);
+  return new Date(alignedDay * dayMs);
+}
+
+function zoneParts(date: Date) {
   const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Jerusalem",
-    day: "2-digit",
+    timeZone: ZONE,
+    year: "numeric",
     month: "2-digit",
+    day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
   }).formatToParts(date);
   const read = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((part) => part.type === type)?.value ?? "";
-  if (unit === "days" && step >= 1) return `${read("day")}/${read("month")}`;
-  return `${read("hour")}:${read("minute")}`;
+  return {
+    year: read("year"),
+    month: read("month"),
+    day: read("day"),
+    hour: read("hour"),
+    minute: read("minute"),
+  };
+}
+
+function fromZone(year: string, month: string, day: string, hour: number, minute: number) {
+  const utcGuess = Date.UTC(Number(year), Number(month) - 1, Number(day), hour, minute);
+  const shown = zoneParts(new Date(utcGuess));
+  const shownUtc = Date.UTC(
+    Number(shown.year),
+    Number(shown.month) - 1,
+    Number(shown.day),
+    Number(shown.hour),
+    Number(shown.minute),
+  );
+  return new Date(utcGuess - (shownUtc - utcGuess));
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { FloorAnchor, FloorButton, FloorLink } from "@/components/floor-button";
 import { Badge, Banner, Ltr, Page, ScanPanel, StatusBadge } from "@/components/ui";
@@ -43,7 +44,8 @@ function deliveryLabel(method?: string) {
 }
 
 export function PackTaskClient({ taskId }: { taskId: string }) {
-  const { prompt, toast } = useFeedback();
+  const router = useRouter();
+  const { prompt, confirm, toast } = useFeedback();
   const inputRef = useRef<HTMLInputElement>(null);
   const [task, setTask] = useState<PackTask | null>(null);
   const [activeLineId, setActiveLineId] = useState<string | null>(null);
@@ -137,6 +139,33 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
       setError(message);
       toast(message, "error");
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function returnToQueue() {
+    const ok = await confirm({
+      title: he.pack.cancelTitle,
+      body: he.pack.cancelBody,
+      confirmLabel: he.pack.cancelConfirm,
+    });
+    if (!ok) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/pack/cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ packTaskId: taskId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? he.common.error);
+      toast(he.pack.cancelDone, "success");
+      router.push("/pack");
+    } catch (err) {
+      const message = humanError(err instanceof Error ? err.message : he.common.error);
+      setError(message);
+      toast(message, "error");
       setBusy(false);
     }
   }
@@ -363,15 +392,26 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
             </div>
           )}
           {task.status === "in_progress" && (
-            <FloorButton
-              icon="alert"
-              tone="amber"
-              disabled={busy}
-              onClick={() => void raiseException()}
-              className="w-full"
-            >
-              {he.pack.exceptionTitle}
-            </FloorButton>
+            <>
+              <FloorButton
+                icon="cancel"
+                tone="light"
+                disabled={busy}
+                onClick={() => void returnToQueue()}
+                className="w-full"
+              >
+                {he.pack.cancel}
+              </FloorButton>
+              <FloorButton
+                icon="alert"
+                tone="amber"
+                disabled={busy}
+                onClick={() => void raiseException()}
+                className="w-full"
+              >
+                {he.pack.exceptionTitle}
+              </FloorButton>
+            </>
           )}
           {task.status === "completed" && task.parcel && (
             <div className="space-y-3">

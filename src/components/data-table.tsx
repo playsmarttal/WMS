@@ -5,18 +5,26 @@ export function DataTable<T extends { id: string }>({
   columns,
   rows,
   empty,
+  onRowClick,
 }: {
   columns: Array<{
     header: string;
     cell: (row: T) => ReactNode;
     className?: string;
+    width?: string;
   }>;
   rows: T[];
   empty: string;
+  onRowClick?: (row: T) => void;
 }) {
   return (
     <div className="table-wrap mt-2 max-h-[70vh]">
       <table className="data-table">
+        <colgroup>
+          {columns.map((column) => (
+            <col key={column.header} style={column.width ? { width: column.width } : undefined} />
+          ))}
+        </colgroup>
         <thead className="sticky top-0 z-10">
           <tr>
             {columns.map((column) => (
@@ -33,7 +41,11 @@ export function DataTable<T extends { id: string }>({
             </tr>
           )}
           {rows.map((row) => (
-            <tr key={row.id}>
+            <tr
+              key={row.id}
+              className={onRowClick ? "clickable-row" : undefined}
+              onClick={onRowClick ? () => onRowClick(row) : undefined}
+            >
               {columns.map((column) => (
                 <td key={column.header} className={column.className}>
                   {column.cell(row)}
