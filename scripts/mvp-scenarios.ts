@@ -35,6 +35,12 @@ import {
   unpackOrder,
 } from "../src/domain/mvp";
 import { baskets } from "../src/db/schema";
+import { drainChannels, drainNotify } from "../src/lib/service-clients";
+
+async function settleServices(fail?: string) {
+  await drainNotify(fail);
+  await drainChannels();
+}
 
 let passed = 0;
 let failed = 0;
@@ -239,6 +245,7 @@ async function main() {
     });
     await applyGifts(order.order.id, picker.id);
     await applyGifts(order.order.id, picker.id);
+    await settleServices();
     const notices = (await listMessages()).filter(
       (message) => message.kind === "gift_out_of_stock" && message.body.includes(order.order.externalId),
     );
@@ -250,6 +257,7 @@ async function main() {
 
   await scenario("warehouse notices go out on email, telegram, and whatsapp", async () => {
     await sendTestNotice(admin.id);
+    await settleServices();
     const messages = await listMessages();
     for (const channel of ["email", "telegram", "whatsapp"]) {
       const row = messages.find((message) => message.kind === "test_notice" && message.channel === channel);
@@ -273,6 +281,7 @@ async function main() {
         body: "whatsapp down",
         channels: ["whatsapp"],
       });
+      await settleServices("whatsapp");
       const messages = await listMessages();
       const failed = messages.find(
         (message) => message.kind === "integration_failed" && message.channel === "whatsapp" && message.status === "failed",
@@ -340,8 +349,9 @@ async function main() {
     if (!returned.id) throw new Error("return missing");
     const history = await itemHistory(product.id);
     if (!history.some((entry) => entry.kind === "order")) throw new Error("history missing orders");
+    await settleServices();
     const messages = await listMessages();
-    if (!messages.some((message) => message.kind === "channel_update")) {
+    if (!messages.some((message) => message.kind === "channel_update" && message.status === "recorded")) {
       throw new Error("channel update missing");
     }
   });

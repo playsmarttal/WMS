@@ -1,0 +1,13 @@
+{
+  "name": "@playsmart/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/server.ts",
+    "dev": "tsx src/server.ts"
+  },
+  "dependencies": {
+    "@playsmart/contract": "*"
+  }
+}

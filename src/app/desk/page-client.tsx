@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/icons";
 import { OrderDetailOverlay } from "@/components/order-detail";
@@ -89,10 +88,10 @@ function OrdersDesk() {
         title={he.mvp.deskTitle}
         subtitle={he.mvp.deskSubtitle}
         action={
-          <Link href="/shop" className="btn btn-primary">
+          <a href={process.env.NEXT_PUBLIC_SHOP_URL ?? "http://127.0.0.1:3001/shop"} className="btn btn-primary">
             <Icon name="plus" size={18} />
             {he.mvp.newOrder}
-          </Link>
+          </a>
         }
       />
 

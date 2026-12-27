@@ -31,7 +31,15 @@ npm run dev
 
 Open http://localhost:3000 and sign in with an active seeded email, for example `tal@playsmart.local`.
 
-The demo shop is at http://localhost:3000/shop. It uses a synthetic 100-item catalog and a fake checkout. A completed demo order is written to the warehouse as a `website` channel order.
+The demo shop is a separate app. Start the warehouse, the shop, and the sidecar services:
+
+```bash
+npm run dev
+npm run dev:shop
+npm run dev:services
+```
+
+The shop is at http://localhost:3001/shop. It reads catalog and availability from the warehouse API and posts checkout orders to the warehouse. It does not import warehouse domain code.
 
 ## Checks
 
@@ -40,13 +48,14 @@ npm run test:unit
 npm run test:scenarios
 npm run test:mvp
 npm run build
+npm run build:shop
 ```
 
 CI runs the same checks and blocks deploy when they fail.
 
 ## Render
 
-This app is a **Node** web service (see `render.yaml` `runtime: node`). There is **no Dockerfile**.
+Each process is a **Node** web service (see `render.yaml` `runtime: node`). There is **no Dockerfile**. The warehouse, shop, notify, channels, shipping, MCP, agent, and BI services share one Postgres until a later database split.
 
 If deploy fails with `failed to read dockerfile: open Dockerfile: no such file or directory`, the service Environment is still **Docker**.
 
@@ -61,13 +70,18 @@ Set these on the service:
 
 | Variable | Where |
 |---|---|
-| `DATABASE_URL` | Postgres connection string |
-| `GOOGLE_CLIENT_ID` | Google OAuth client |
-| `GOOGLE_CLIENT_SECRET` | Google OAuth client |
-| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` | Optional live email |
-| `RESEND_API_KEY` | Optional live email when SMTP is unset |
-| `TELEGRAM_BOT_TOKEN` | Optional live Telegram bot |
-| `WHATSAPP_TOKEN` / `WHATSAPP_PHONE_NUMBER_ID` | Optional live WhatsApp Cloud API |
+| `DATABASE_URL` | Same Postgres connection string on warehouse, notify, channels, shipping, and BI |
+| `SERVICE_TOKEN` | Shared secret on every service |
+| `WAREHOUSE_URL` | Warehouse public URL, on shop and MCP |
+| `SHOP_URL` / `NEXT_PUBLIC_SHOP_URL` | Shop public URL, on the warehouse |
+| `NOTIFY_URL` / `CHANNELS_URL` / `SHIPPING_URL` | Sidecar URLs, on the warehouse |
+| `MCP_URL` | MCP URL, on the agent runtime |
+| `GOOGLE_CLIENT_ID` | Google OAuth client, warehouse only |
+| `GOOGLE_CLIENT_SECRET` | Google OAuth client, warehouse only |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` | Optional live email, notify service only |
+| `RESEND_API_KEY` | Optional live email when SMTP is unset, notify service only |
+| `TELEGRAM_BOT_TOKEN` | Optional live Telegram bot, notify service only |
+| `WHATSAPP_TOKEN` / `WHATSAPP_PHONE_NUMBER_ID` | Optional live WhatsApp Cloud API, notify service only |
 
 Do not set `WMS_ALLOW_HEADER_AUTH` or `WMS_LOCAL_SIGNIN` on Render.
 

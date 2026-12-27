@@ -25,7 +25,7 @@ import { matchesTableFilters } from "../src/domain/table-filters";
 import { he } from "../src/i18n/he";
 import { matchOpenPickLine, type ScannablePickLine } from "../src/domain/pick";
 import { canUndoAudit, reversibleAuditAction } from "../src/domain/audit-privilege";
-import { issueSimulatedLabel } from "../src/domain/carrier";
+import { issueSimulatedLabel } from "../apps/shipping/src/label";
 import { holdKind } from "../src/domain/holds";
 import {
   parseCatalogOrder,
@@ -38,23 +38,25 @@ import { buildThroughputBuckets, isThroughputResolution, throughputStepsFor } fr
 import { historyReasonLabel, ledgerTypeLabel } from "../src/lib/history-labels";
 import { resolveTheme } from "../src/lib/theme";
 import { STOREFRONT_PRODUCTS } from "../src/db/storefront-catalog";
-import { deliveryToWarehouse, shippingFee } from "../src/lib/shop-pricing";
-import { shopCheckoutSchema } from "../src/lib/validators";
+import { deliveryToWarehouse, shippingFee } from "../apps/shop/src/lib/shop-pricing";
+import { shopCheckoutSchema } from "../apps/shop/src/lib/validators";
 import {
   freshToastClock,
   pauseToastClock,
   toastWait,
 } from "../src/lib/toast-clock";
 import {
-  canSendLiveResend,
-  channelMode,
   enabledNotifyChannels,
-  injectedFailure,
-  isPermanentNotifyError,
-  normalizeWhatsAppPhone,
   parseRecipientList,
   settingEnabled,
 } from "../src/domain/notify";
+import {
+  canSendLiveResend,
+  channelMode,
+  injectedFailure,
+  isPermanentNotifyError,
+  normalizeWhatsAppPhone,
+} from "../apps/notify/src/deliver";
 
 let passed = 0;
 let failed = 0;

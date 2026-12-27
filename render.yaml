@@ -1,7 +1,7 @@
-# PlaySmart WMS — Render Blueprint (Native Node, NOT Docker).
+# PlaySmart — Render Blueprint (Native Node, NOT Docker).
 # There is no Dockerfile in this repo. If the dashboard Environment is
 # Docker, deploy fails with: open Dockerfile: no such file or directory.
-# Fix: Service → Settings → Environment = Node, clear Dockerfile path.
+# Each process below is a separate web service. They share one Postgres for now.
 services:
   - type: web
     name: playsmart-wms
@@ -23,6 +23,50 @@ services:
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
+      - key: SERVICE_TOKEN
+        sync: false
+      - key: NOTIFY_URL
+        sync: false
+      - key: CHANNELS_URL
+        sync: false
+      - key: SHIPPING_URL
+        sync: false
+      - key: SHOP_URL
+        sync: false
+      - key: NEXT_PUBLIC_SHOP_URL
+        sync: false
+
+  - type: web
+    name: playsmart-shop
+    runtime: node
+    region: frankfurt
+    buildCommand: npm ci && npm run build:shop
+    startCommand: npm run start -w @playsmart/shop
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22.14.0"
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      - key: WAREHOUSE_URL
+        sync: false
+      - key: SERVICE_TOKEN
+        sync: false
+
+  - type: web
+    name: playsmart-notify
+    runtime: node
+    region: frankfurt
+    buildCommand: npm ci
+    startCommand: npm run start -w @playsmart/notify
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22.14.0"
+      - key: DATABASE_URL
+        sync: false
+      - key: SERVICE_TOKEN
+        sync: false
       - key: SMTP_HOST
         sync: false
       - key: SMTP_PORT
@@ -38,4 +82,79 @@ services:
       - key: WHATSAPP_TOKEN
         sync: false
       - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+
+  - type: web
+    name: playsmart-channels
+    runtime: node
+    region: frankfurt
+    buildCommand: npm ci
+    startCommand: npm run start -w @playsmart/channels
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22.14.0"
+      - key: DATABASE_URL
+        sync: false
+      - key: SERVICE_TOKEN
+        sync: false
+
+  - type: web
+    name: playsmart-shipping
+    runtime: node
+    region: frankfurt
+    buildCommand: npm ci
+    startCommand: npm run start -w @playsmart/shipping
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22.14.0"
+      - key: DATABASE_URL
+        sync: false
+      - key: SERVICE_TOKEN
+        sync: false
+
+  - type: web
+    name: playsmart-mcp
+    runtime: node
+    region: frankfurt
+    buildCommand: npm ci
+    startCommand: npm run start -w @playsmart/mcp
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22.14.0"
+      - key: WAREHOUSE_URL
+        sync: false
+      - key: SERVICE_TOKEN
+        sync: false
+
+  - type: web
+    name: playsmart-agent
+    runtime: node
+    region: frankfurt
+    buildCommand: npm ci
+    startCommand: npm run start -w @playsmart/agent
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22.14.0"
+      - key: MCP_URL
+        sync: false
+      - key: SERVICE_TOKEN
+        sync: false
+
+  - type: web
+    name: playsmart-bi
+    runtime: node
+    region: frankfurt
+    buildCommand: npm ci
+    startCommand: npm run start -w @playsmart/bi
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22.14.0"
+      - key: DATABASE_URL
+        sync: false
+      - key: SERVICE_TOKEN
         sync: false
