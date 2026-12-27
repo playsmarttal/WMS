@@ -6,13 +6,20 @@ import {
   loadSessionView,
   resolveUser,
 } from "@/domain/session";
+import { signSessionEmail } from "@/domain/session-cookie";
+import { allowLocalSignIn, googleSignInConfigured } from "@/lib/security";
 import { parseBody, sessionSwitchSchema } from "@/lib/validators";
 
 export async function GET(req: Request) {
   await connection();
   try {
     const { user } = await loadSessionView(req);
-    return NextResponse.json({ user, users: user ? [user] : [] });
+    return NextResponse.json({
+      user,
+      users: user ? [user] : [],
+      localSignIn: allowLocalSignIn(),
+      googleConfigured: googleSignInConfigured(),
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
     return NextResponse.json({ error: message }, { status: 500 });
@@ -22,8 +29,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   await connection();
   try {
-    const googleConfigured = Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
-    if (googleConfigured && process.env.WMS_LOCAL_SIGNIN !== "1") {
+    if (!allowLocalSignIn()) {
       return NextResponse.json({ error: "יש להתחבר עם Google" }, { status: 403 });
     }
     const body = parseBody(sessionSwitchSchema, await req.json());
@@ -46,7 +52,7 @@ export async function POST(req: Request) {
       detail: user.email,
     });
     const res = NextResponse.json({ user });
-    res.cookies.set(SESSION_COOKIE, user.email, {
+    res.cookies.set(SESSION_COOKIE, await signSessionEmail(user.email), {
       path: "/",
       sameSite: "lax",
       httpOnly: true,

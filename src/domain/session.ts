@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { getDb } from "@/db";
 import { roles, userRoles, users } from "@/db/schema";
 import { deniedText } from "@/domain/access";
+import { readSessionEmail } from "@/domain/session-cookie";
 import { allowHeaderAuth } from "@/lib/security";
 
 export type SessionUser = {
@@ -83,7 +84,7 @@ async function requestEmail(req: Request): Promise<string | null> {
   }
   try {
     const jar = await cookies();
-    return jar.get(COOKIE)?.value?.trim() || null;
+    return readSessionEmail(jar.get(COOKIE)?.value);
   } catch {
     return null;
   }
@@ -107,7 +108,7 @@ export async function sessionFromRequest(req: Request): Promise<SessionUser | nu
   }
   try {
     const jar = await cookies();
-    const email = jar.get(COOKIE)?.value?.trim();
+    const email = await readSessionEmail(jar.get(COOKIE)?.value);
     if (!email) return null;
     return await resolveUser(email);
   } catch {

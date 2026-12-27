@@ -863,10 +863,12 @@ export async function savePolicy(key: string, value: string, actorId: string) {
 export async function listSettings() {
   await ensureMvpDefaults();
   const db = getDb();
-  return db.select().from(settings);
+  const rows = await db.select().from(settings);
+  return rows.filter((row) => row.key !== "session_signing_secret");
 }
 
 export async function saveSetting(key: string, value: string, actorId: string) {
+  if (key === "session_signing_secret") throw new Error("Cannot change the session secret");
   const db = getDb();
   const [existing] = await db.select().from(settings).where(eq(settings.key, key)).limit(1);
   if (existing) {

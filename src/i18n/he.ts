@@ -201,6 +201,11 @@ export const he = {
   login: {
     title: "כניסה",
     subtitle: "בחרו משתמש. בגרסה הזו אין סיסמה.",
+    googleHint: "הכניסה מתבצעת עם חשבון Google. האימייל חייב להתאים למשתמש פעיל שנוצר מראש.",
+    google: "כניסה עם Google",
+    googleMissing: "כניסת Google עדיין לא הוגדרה.",
+    localEmail: "אימייל של משתמש פעיל",
+    localSubmit: "כניסה מקומית כשאין ספק Google",
     switchUser: "החלף",
     current: "מחובר עכשיו",
   },

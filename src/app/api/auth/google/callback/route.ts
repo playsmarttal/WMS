@@ -1,13 +1,22 @@
 import { NextResponse } from "next/server";
 import { recordAudit } from "@/domain/audit";
 import { resolveUser, SESSION_COOKIE } from "@/domain/session";
+import { signSessionEmail } from "@/domain/session-cookie";
+import { OAUTH_STATE_COOKIE } from "../route";
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const code = url.searchParams.get("code");
+  const state = url.searchParams.get("state");
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  if (!code || !clientId || !clientSecret) {
+  const cookieState = req.headers
+    .get("cookie")
+    ?.split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${OAUTH_STATE_COOKIE}=`))
+    ?.slice(OAUTH_STATE_COOKIE.length + 1);
+  if (!code || !clientId || !clientSecret || !state || !cookieState || state !== cookieState) {
     return NextResponse.redirect(new URL("/login", url.origin));
   }
   const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
@@ -31,12 +40,14 @@ export async function GET(req: Request) {
     const user = await resolveUser(profile.email);
     await recordAudit({ userId: user.id, action: "login", entityType: "user", entityId: user.id, detail: user.email });
     const res = NextResponse.redirect(new URL("/", url.origin));
-    res.cookies.set(SESSION_COOKIE, user.email, {
+    res.cookies.set(SESSION_COOKIE, await signSessionEmail(user.email), {
       path: "/",
       sameSite: "lax",
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
+      maxAge: 60 * 60 * 24 * 30,
     });
+    res.cookies.set(OAUTH_STATE_COOKIE, "", { path: "/", maxAge: 0 });
     return res;
   } catch {
     await recordAudit({ action: "login_failed", entityType: "user", detail: profile.email });

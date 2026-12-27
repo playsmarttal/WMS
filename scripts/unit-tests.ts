@@ -62,7 +62,7 @@ test("allowHeaderAuth respects env", () => {
   process.env.NODE_ENV = "production";
   assert.equal(allowHeaderAuth(), false);
   process.env.WMS_ALLOW_HEADER_AUTH = "1";
-  assert.equal(allowHeaderAuth(), true);
+  assert.equal(allowHeaderAuth(), false);
   process.env.WMS_ALLOW_HEADER_AUTH = prev;
   process.env.NODE_ENV = prevNode;
 });
