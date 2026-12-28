@@ -4,8 +4,6 @@
 import assert from "node:assert/strict";
 import { escapeHtml, allowHeaderAuth } from "../src/lib/security";
 import { appOrigin } from "../src/lib/app-origin";
-import { verifiedGoogleEmail } from "../src/lib/google-profile";
-import { requireActor } from "../src/domain/actor";
 import {
   parseBody,
   pickScanSchema,
@@ -14,6 +12,8 @@ import {
 } from "../src/lib/validators";
 import { percentile, winningClaimIds, type Claim } from "../src/domain/claim";
 import { canAccess } from "../src/domain/access";
+import { requireActor } from "../src/domain/actor";
+import { verifiedGoogleEmail } from "../src/lib/google-profile";
 import { humanError } from "../src/lib/human-error";
 import { groupUserRoles, requireRole, type SessionUser } from "../src/domain/session";
 import {
@@ -117,6 +117,21 @@ test("allowHeaderAuth respects env", () => {
   assert.equal(allowHeaderAuth(), false);
   process.env.WMS_ALLOW_HEADER_AUTH = prev;
   process.env.NODE_ENV = prevNode;
+});
+
+test("Google sign-in needs an email that Google has verified", () => {
+  assert.equal(verifiedGoogleEmail({ email: " Tal@Example.com ", email_verified: true }), "tal@example.com");
+  assert.equal(verifiedGoogleEmail({ email: "tal@example.com", email_verified: "true" }), "tal@example.com");
+  assert.equal(verifiedGoogleEmail({ email: "tal@example.com", email_verified: false }), null);
+  assert.equal(verifiedGoogleEmail({ email: "tal@example.com" }), null);
+  assert.equal(verifiedGoogleEmail({ email_verified: true }), null);
+  assert.equal(verifiedGoogleEmail(null), null);
+});
+
+test("a warehouse action without a signed-in person is refused", () => {
+  assert.throws(() => requireActor(""));
+  assert.throws(() => requireActor(undefined as unknown as string));
+  assert.equal(requireActor("user-1"), "user-1");
 });
 
 test("parseBody rejects invalid pick scan", () => {
@@ -554,21 +569,6 @@ test("settings and policies stay in catalog order", () => {
     order,
   );
   assert.deepEqual(rows.map((row) => row.key).slice(0, 3), ["theme", "email_sender", "notify_email"]);
-});
-
-test("Google sign-in needs an email that Google has verified", () => {
-  assert.equal(verifiedGoogleEmail({ email: " Tal@Example.com ", email_verified: true }), "tal@example.com");
-  assert.equal(verifiedGoogleEmail({ email: "tal@example.com", email_verified: "true" }), "tal@example.com");
-  assert.equal(verifiedGoogleEmail({ email: "tal@example.com", email_verified: false }), null);
-  assert.equal(verifiedGoogleEmail({ email: "tal@example.com" }), null);
-  assert.equal(verifiedGoogleEmail({ email_verified: true }), null);
-  assert.equal(verifiedGoogleEmail(null), null);
-});
-
-test("a warehouse action without a signed-in person is refused", () => {
-  assert.throws(() => requireActor(""));
-  assert.throws(() => requireActor(undefined as unknown as string));
-  assert.equal(requireActor("user-1"), "user-1");
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);
