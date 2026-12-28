@@ -39,6 +39,7 @@ export const pickCancelSchema = z.object({
 
 export const packStartSchema = z.object({
   basketBarcode: z.string().trim().min(1).max(64),
+  orderId: uuid.optional(),
 });
 
 export const packScanSchema = z.object({

@@ -50,55 +50,24 @@ export function FilterBar({
   }
 
   return (
-    <div className="mt-5 flex flex-col gap-4">
-      <div className="flex w-full max-w-xl flex-col gap-3">
-        <label htmlFor={searchId} className="text-sm font-medium text-[var(--text)]">
-          {he.filters.search}
-        </label>
-        <div className="search-field">
-          <Icon name="search" size={16} />
-          <input
-            id={searchId}
-            value={search}
-            onChange={(event) => onSearchChange(event.target.value)}
-          />
-        </div>
-      </div>
-
+    <div className="mt-5 flex flex-col gap-3">
       <div className="flex flex-wrap items-end gap-3">
-        {shown.map((id) => {
-          const field = fields.find((item) => item.id === id);
-          if (!field) return null;
-          const value = values[field.id] ?? "";
-          return (
-            <FilterFrame key={field.id} label={field.label} onRemove={() => remove(field.id)}>
-              {field.options ? (
-                <select
-                  value={value}
-                  onChange={(event) => onValueChange(field.id, event.target.value)}
-                  className={controlClass}
-                >
-                  <option value="">{he.filters.all}</option>
-                  {field.options.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  value={value}
-                  dir={field.dir}
-                  onChange={(event) => onValueChange(field.id, event.target.value)}
-                  className={controlClass}
-                />
-              )}
-            </FilterFrame>
-          );
-        })}
+        <div className="flex min-w-56 flex-1 flex-col gap-2">
+          <label htmlFor={searchId} className="text-sm font-medium text-[var(--text)]">
+            {he.filters.search}
+          </label>
+          <div className="search-field">
+            <Icon name="search" size={16} />
+            <input
+              id={searchId}
+              value={search}
+              onChange={(event) => onSearchChange(event.target.value)}
+            />
+          </div>
+        </div>
 
         {remaining.length > 0 && (
-          <div className="flex min-w-44 flex-col gap-3">
+          <div className="flex min-w-44 flex-col gap-2">
             <label
               htmlFor={`${searchId}-add`}
               className="flex items-center gap-2 text-sm font-medium text-[var(--text)]"
@@ -122,6 +91,41 @@ export function FilterBar({
           </div>
         )}
       </div>
+
+      {shown.length > 0 && (
+        <div className="flex flex-wrap items-end gap-3">
+          {shown.map((id) => {
+            const field = fields.find((item) => item.id === id);
+            if (!field) return null;
+            const value = values[field.id] ?? "";
+            return (
+              <FilterFrame key={field.id} label={field.label} onRemove={() => remove(field.id)}>
+                {field.options ? (
+                  <select
+                    value={value}
+                    onChange={(event) => onValueChange(field.id, event.target.value)}
+                    className={controlClass}
+                  >
+                    <option value="">{he.filters.all}</option>
+                    {field.options.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    value={value}
+                    dir={field.dir}
+                    onChange={(event) => onValueChange(field.id, event.target.value)}
+                    className={controlClass}
+                  />
+                )}
+              </FilterFrame>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -136,7 +140,7 @@ function FilterFrame({
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-w-52 flex-col gap-3 text-sm font-medium text-[var(--text)]">
+    <div className="flex min-w-52 flex-col gap-2 text-sm font-medium text-[var(--text)]">
       <span className="flex items-center justify-between gap-3">
         <span>{label}</span>
         <button
@@ -148,7 +152,10 @@ function FilterFrame({
           {he.filters.remove}
         </button>
       </span>
-      {children}
+      <label className="contents">
+        <span className="sr-only">{label}</span>
+        {children}
+      </label>
     </div>
   );
 }

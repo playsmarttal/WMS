@@ -2,6 +2,7 @@
 
 import { useEffect, type ReactNode } from "react";
 import { SessionProvider } from "@/components/session-context";
+import { ThemeBootstrap } from "@/components/theme-bootstrap";
 import { FeedbackProvider, useFeedback } from "@/components/ui-feedback";
 import { prefetchCatalog } from "@/lib/catalog-cache";
 import { he } from "@/i18n/he";
@@ -33,6 +34,7 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <FeedbackProvider>
       <SessionProvider>
+        <ThemeBootstrap />
         <LocalPersistenceBootstrap>{children}</LocalPersistenceBootstrap>
       </SessionProvider>
     </FeedbackProvider>

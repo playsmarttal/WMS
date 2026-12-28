@@ -25,13 +25,28 @@ import { matchesTableFilters } from "../src/domain/table-filters";
 import { he } from "../src/i18n/he";
 import { matchOpenPickLine, type ScannablePickLine } from "../src/domain/pick";
 import { canUndoAudit, reversibleAuditAction } from "../src/domain/audit-privilege";
-import { issueSimulatedLabel } from "../src/domain/carrier";
 import { holdKind } from "../src/domain/holds";
+import {
+  parseCatalogOrder,
+  presentCatalogRow,
+  policyEntry,
+  settingEntry,
+  sortCatalogRows,
+} from "../src/domain/settings-catalog";
+import { buildThroughputBuckets, isThroughputResolution, throughputStepsFor } from "../src/domain/throughput";
+import { historyReasonLabel, ledgerTypeLabel } from "../src/lib/history-labels";
+import { resolveTheme } from "../src/lib/theme";
+import { STOREFRONT_PRODUCTS } from "../src/db/storefront-catalog";
 import {
   freshToastClock,
   pauseToastClock,
   toastWait,
 } from "../src/lib/toast-clock";
+import {
+  enabledNotifyChannels,
+  parseRecipientList,
+  settingEnabled,
+} from "../src/domain/notify";
 
 let passed = 0;
 let failed = 0;
@@ -292,6 +307,7 @@ test("admin role passes every screen check", () => {
   requireRole(user, ["packer"]);
 });
 
+
 test("same-day claim beats an earlier standard order for the last unit", () => {
   const claims: Claim[] = [
     {
@@ -442,20 +458,55 @@ test("an expanded toast keeps its remaining time until collapse", () => {
   assert.equal(toastWait(opened, 20_000), 5000);
 });
 
-test("a simulated carrier failure creates no label", () => {
-  assert.throws(
-    () => issueSimulatedLabel("task-1", { fail: true }),
-    /השליח לא ענה/,
-  );
-  const label = issueSimulatedLabel("task-1", { fail: false, now: 1_700_000_000_000 });
-  assert.match(label.tracking, /^PS-SIM-/);
-  assert.match(label.labelUrl, /task-1/);
-});
-
 test("hold release follows the short pick, the pack exception, or the queue", () => {
   assert.equal(holdKind({ packStatus: "exception", pickStatus: "completed" }), "pack_exception");
   assert.equal(holdKind({ packStatus: null, pickStatus: "completed" }), "short_pick");
   assert.equal(holdKind({ packStatus: "cancelled", pickStatus: "open" }), "queue");
+});
+
+test("settings and policies present a name and description instead of the raw key", () => {
+  const theme = presentCatalogRow("settings", { key: "theme", value: "dark" });
+  assert.equal(theme.name, settingEntry("theme").name);
+  assert.equal(theme.displayValue, "כהה");
+  const policy = presentCatalogRow("policies", { key: "gift_oos_policy", value: "ship_without" });
+  assert.equal(policy.name, policyEntry("gift_oos_policy").name);
+  assert.match(policy.description, /מתנה/);
+});
+
+test("throughput buckets count completed work in the selected resolution", () => {
+  const now = new Date("2026-12-27T12:00:00.000Z");
+  const buckets = buildThroughputBuckets(
+    ["2026-12-27T11:10:00.000Z", "2026-12-27T11:40:00.000Z", "2026-12-26T12:00:00.000Z"],
+    "hours",
+    1,
+    now,
+  );
+  assert.equal(buckets.reduce((sum, row) => sum + row.count, 0), 2);
+  assert.equal(resolveTheme("system", true), "dark");
+  const halfHours = buildThroughputBuckets([], "hours", 0.5, now);
+  assert.equal(halfHours.length, 24);
+  assert.ok(halfHours.every((row) => /:(00|30)$/.test(row.label)));
+  const wholeDays = buildThroughputBuckets([], "days", 1, now);
+  assert.ok(wholeDays.every((row) => /^\d{2}\/\d{2}$/.test(row.label)));
+});
+
+test("half-day resolution is available for hours and closed for days", () => {
+  assert.deepEqual(throughputStepsFor("hours"), [0.5, 1, 2, 4]);
+  assert.deepEqual(throughputStepsFor("days"), [1, 2, 4]);
+  assert.equal(isThroughputResolution("hours", 0.5), true);
+  assert.equal(isThroughputResolution("days", 0.5), false);
+});
+
+test("item history labels ledger types and reasons in Hebrew", () => {
+  assert.equal(ledgerTypeLabel("opening_balance"), he.mvp.ledgerOpening);
+  assert.equal(ledgerTypeLabel("pick"), he.mvp.ledgerPick);
+  assert.equal(historyReasonLabel("customer order"), he.mvp.reasonCustomerOrder);
+  assert.equal(historyReasonLabel("damaged 2"), `${he.mvp.reasonDamaged} 2`);
+});
+
+test("the demo storefront catalog has 100 unique SKUs", () => {
+  assert.equal(STOREFRONT_PRODUCTS.length, 100);
+  assert.equal(new Set(STOREFRONT_PRODUCTS.map((item) => item.sku)).size, 100);
 });
 
 test("isNetworkError detects fetch failures", () => {
@@ -463,6 +514,44 @@ test("isNetworkError detects fetch failures", () => {
   assert.equal(isNetworkError(new Error("NetworkError when attempting")), true);
   assert.equal(isNetworkError(new Error("Scan failed")), false);
   assert.equal(isNetworkError("x"), false);
+});
+
+test("notification recipients split on commas and newlines", () => {
+  assert.deepEqual(parseRecipientList("tal@playsmart.local, ofir@playsmart.local"), [
+    "tal@playsmart.local",
+    "ofir@playsmart.local",
+  ]);
+  assert.deepEqual(parseRecipientList("  "), []);
+});
+
+test("notification channels stay on unless a setting turns them off", () => {
+  assert.equal(settingEnabled(undefined), true);
+  assert.equal(settingEnabled("0"), false);
+  assert.deepEqual(
+    enabledNotifyChannels({ notify_email: "1", notify_telegram: "0", notify_whatsapp: "1" }),
+    ["email", "whatsapp"],
+  );
+});
+
+test("notification settings are named in the catalog", () => {
+  assert.equal(settingEntry("notify_email").name, "התראות בדואר");
+  assert.equal(settingEntry("gift_notice_recipients").kind, "text");
+  assert.equal(settingEntry("telegram_chat_ids").name.includes("טלגרם"), true);
+});
+
+test("settings and policies stay in catalog order", () => {
+  const order = parseCatalogOrder("", "settings");
+  assert.equal(order[0], "theme");
+  assert.equal(order[1], "email_sender");
+  const rows = sortCatalogRows(
+    [
+      { key: "notify_email" },
+      { key: "theme" },
+      { key: "email_sender" },
+    ],
+    order,
+  );
+  assert.deepEqual(rows.map((row) => row.key).slice(0, 3), ["theme", "email_sender", "notify_email"]);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -32,7 +32,18 @@ import {
 } from "@/db/schema";
 import { allocateOrder } from "@/domain/allocate";
 import { recordAudit } from "@/domain/audit";
+import { enabledNotifyChannels, parseRecipientList, type NotifyChannel } from "@/domain/notify";
+import { drainChannels, drainNotify, notifyChannelStatus, replayNotify } from "@/lib/service-clients";
+import {
+  parseCatalogOrder,
+  POLICIES_ORDER_KEY,
+  presentCatalogRow,
+  SETTING_CATALOG,
+  SETTINGS_ORDER_KEY,
+  sortCatalogRows,
+} from "@/domain/settings-catalog";
 import { listStockOnHand } from "@/domain/stock";
+import { he } from "@/i18n/he";
 
 const PICKING_STARTED = new Set([
   "in_picking",
@@ -54,9 +65,29 @@ export async function ensureMvpDefaults() {
     const [row] = await db.select().from(policies).where(eq(policies.key, key)).limit(1);
     if (!row) await db.insert(policies).values({ key, value });
   }
-  const [sender] = await db.select().from(settings).where(eq(settings.key, "email_sender")).limit(1);
-  if (!sender) {
-    await db.insert(settings).values({ key: "email_sender", value: "warehouse@playsmart.local" });
+  const settingDefaults = [
+    ["email_sender", "warehouse@playsmart.local"],
+    ["theme", "system"],
+    ["notify_email", "1"],
+    ["notify_telegram", "1"],
+    ["notify_whatsapp", "1"],
+    ["gift_notice_recipients", "tal@playsmart.local, ofir@playsmart.local, shelly@playsmart.local"],
+    ["ops_notice_recipients", "ofir@playsmart.local"],
+    ["telegram_chat_ids", ""],
+    ["whatsapp_recipients", "0500000010, 0500000003, 0500000011"],
+  ] as const;
+  for (const [key, value] of settingDefaults) {
+    const [row] = await db.select().from(settings).where(eq(settings.key, key)).limit(1);
+    if (!row) await db.insert(settings).values({ key, value });
+  }
+  const extraPolicies = [
+    ["gift_after_cancel", "remove"],
+    ["allocation_priority", "same_day_then_earliest"],
+    ["short_pick", "hold"],
+  ] as const;
+  for (const [key, value] of extraPolicies) {
+    const [row] = await db.select().from(policies).where(eq(policies.key, key)).limit(1);
+    if (!row) await db.insert(policies).values({ key, value });
   }
 }
 
@@ -72,25 +103,192 @@ async function policy(key: string, fallback: string) {
   return row?.value ?? fallback;
 }
 
+async function recordOutbound(input: {
+  kind: string;
+  channel: string;
+  sender: string;
+  recipients: string[];
+  subject: string;
+  body: string;
+  status: string;
+  attempts?: number;
+  error?: string | null;
+}) {
+  const db = getDb();
+  const [row] = await db
+    .insert(outboundMessages)
+    .values({
+      kind: input.kind,
+      channel: input.channel,
+      sender: input.sender,
+      recipients: input.recipients.join(", "),
+      subject: input.subject,
+      body: input.body,
+      status: input.status,
+      attempts: input.attempts ?? 1,
+      error: input.error ?? null,
+    })
+    .returning();
+  return row;
+}
+
+async function writeDeadLetter(kind: string, payload: string, error: string) {
+  const db = getDb();
+  const [existing] = await db
+    .select()
+    .from(deadLetters)
+    .where(and(eq(deadLetters.kind, kind), eq(deadLetters.payload, payload), eq(deadLetters.status, "open")))
+    .limit(1);
+  if (existing) {
+    const [row] = await db
+      .update(deadLetters)
+      .set({ error, attempts: existing.attempts + 1 })
+      .where(eq(deadLetters.id, existing.id))
+      .returning();
+    return row;
+  }
+  const [row] = await db.insert(deadLetters).values({ kind, payload, error, attempts: 3 }).returning();
+  return row;
+}
+
+async function phonesForEmails(emails: string[]) {
+  const wanted = new Set(emails.map((email) => email.trim().toLowerCase()).filter(Boolean));
+  if (wanted.size === 0) return [];
+  const db = getDb();
+  const rows = await db.select({ email: users.email, phone: users.phone }).from(users);
+  return rows
+    .filter((row) => wanted.has(row.email.toLowerCase()) && row.phone)
+    .map((row) => row.phone as string);
+}
+
+async function recipientsForChannel(channel: NotifyChannel, emailRecipients: string[]) {
+  if (channel === "email") return emailRecipients;
+  if (channel === "telegram") return parseRecipientList(await setting("telegram_chat_ids", ""));
+  const configured = parseRecipientList(await setting("whatsapp_recipients", ""));
+  if (configured.length > 0) return configured;
+  return phonesForEmails(emailRecipients);
+}
+
+export async function listNotifyChannels() {
+  await ensureMvpDefaults();
+  const settingsMap = {
+    notify_email: await setting("notify_email", "1"),
+    notify_telegram: await setting("notify_telegram", "1"),
+    notify_whatsapp: await setting("notify_whatsapp", "1"),
+    telegram_chat_ids: await setting("telegram_chat_ids", ""),
+    whatsapp_recipients: await setting("whatsapp_recipients", ""),
+    gift_notice_recipients: await setting(
+      "gift_notice_recipients",
+      "tal@playsmart.local, ofir@playsmart.local, shelly@playsmart.local",
+    ),
+  };
+  const enabled = new Set(enabledNotifyChannels(settingsMap));
+  const remote = await notifyChannelStatus();
+  const modes = new Map(remote.channels.map((row) => [row.channel, row.mode]));
+  return (["email", "telegram", "whatsapp"] as const).map((channel) => ({
+    channel,
+    enabled: enabled.has(channel),
+    mode: modes.get(channel) ?? "simulated",
+    recipients:
+      channel === "email"
+        ? settingsMap.gift_notice_recipients
+        : channel === "telegram"
+          ? settingsMap.telegram_chat_ids
+          : settingsMap.whatsapp_recipients,
+  }));
+}
+
 export async function sendNotice(input: {
   kind: string;
   recipients: string[];
   subject: string;
   body: string;
+  channels?: NotifyChannel[];
 }) {
-  const db = getDb();
+  await ensureMvpDefaults();
   const sender = await setting("email_sender", "warehouse@playsmart.local");
-  const [row] = await db
-    .insert(outboundMessages)
-    .values({
+  if (input.kind === "channel_update") {
+    const row = await recordOutbound({
       kind: input.kind,
+      channel: "channel",
       sender,
-      recipients: input.recipients.join(", "),
+      recipients: input.recipients,
       subject: input.subject,
       body: input.body,
-      status: "recorded",
-    })
-    .returning();
+      status: "queued",
+      attempts: 0,
+    });
+    void drainChannels().catch(() => undefined);
+    return row;
+  }
+
+  const settingsMap = {
+    notify_email: await setting("notify_email", "1"),
+    notify_telegram: await setting("notify_telegram", "1"),
+    notify_whatsapp: await setting("notify_whatsapp", "1"),
+  };
+  const channels = input.channels ?? enabledNotifyChannels(settingsMap);
+  const rows = [];
+  for (const channel of channels) {
+    const recipients = await recipientsForChannel(channel, input.recipients);
+    if (recipients.length === 0) {
+      rows.push(
+        await recordOutbound({
+          kind: input.kind,
+          channel,
+          sender,
+          recipients: [],
+          subject: input.subject,
+          body: input.body,
+          status: "skipped",
+          error: "לא הוגדרו נמענים לערוץ",
+        }),
+      );
+      continue;
+    }
+    rows.push(
+      await recordOutbound({
+        kind: input.kind,
+        channel,
+        sender,
+        recipients,
+        subject: input.subject,
+        body: input.body,
+        status: "queued",
+        attempts: 0,
+      }),
+    );
+  }
+  const fail =
+    process.env.ALLOW_TEST_OVERRIDES === "1" ? process.env.NOTIFY_FAIL : undefined;
+  if (process.env.ALLOW_TEST_OVERRIDES === "1") {
+    await drainNotify(fail).catch(() => undefined);
+  } else {
+    void drainNotify().catch(() => undefined);
+  }
+  return rows[0] ?? null;
+}
+
+export async function sendTestNotice(actorId: string) {
+  const recipients = parseRecipientList(
+    await setting(
+      "gift_notice_recipients",
+      "tal@playsmart.local, ofir@playsmart.local, shelly@playsmart.local",
+    ),
+  );
+  const row = await sendNotice({
+    kind: "test_notice",
+    recipients,
+    subject: "התראת בדיקה",
+    body: "בדיקת ערוצי ההתראה של המחסן.",
+  });
+  await recordAudit({
+    userId: actorId,
+    action: "test_notice_sent",
+    entityType: "outbound_message",
+    entityId: row?.id,
+    detail: recipients.join(", "),
+  });
   return row;
 }
 
@@ -574,6 +772,53 @@ export async function listOrders() {
   }));
 }
 
+export async function getOrderDetail(orderId: string) {
+  const db = getDb();
+  const [order] = await db
+    .select({
+      id: orders.id,
+      externalId: orders.externalId,
+      status: orders.status,
+      type: orders.type,
+      recipientName: orders.recipientName,
+      recipientPhone: orders.recipientPhone,
+      shipStreet: orders.shipStreet,
+      shipHouseNumber: orders.shipHouseNumber,
+      shipCity: orders.shipCity,
+      notes: orders.notes,
+      deliveryMethod: orders.deliveryMethod,
+      deliveryInstruction: orders.deliveryInstruction,
+      couponCodeSnapshot: orders.couponCodeSnapshot,
+      channelName: channels.name,
+      createdAt: orders.createdAt,
+    })
+    .from(orders)
+    .innerJoin(channels, eq(channels.id, orders.channelId))
+    .where(eq(orders.id, orderId))
+    .limit(1);
+  if (!order) throw new Error(he.ops.holdMissing);
+  const lines = await db
+    .select({
+      id: orderLines.id,
+      sku: products.sku,
+      description: products.description,
+      quantity: orderLines.quantity,
+      type: orderLines.type,
+    })
+    .from(orderLines)
+    .innerJoin(products, eq(products.id, orderLines.productId))
+    .where(eq(orderLines.orderId, orderId));
+  const history = await db
+    .select({
+      status: orderStatusHistory.status,
+      createdAt: orderStatusHistory.createdAt,
+    })
+    .from(orderStatusHistory)
+    .where(eq(orderStatusHistory.orderId, orderId))
+    .orderBy(orderStatusHistory.createdAt);
+  return { ...order, lines, history };
+}
+
 export async function requestOrderChange(input: {
   orderId: string;
   kind: "cancel" | "edit";
@@ -866,7 +1111,12 @@ export async function itemHistory(productId: string) {
 export async function listPolicies() {
   await ensureMvpDefaults();
   const db = getDb();
-  return db.select().from(policies);
+  const rows = await db.select().from(policies);
+  const order = parseCatalogOrder(await setting(POLICIES_ORDER_KEY, ""), "policies");
+  return sortCatalogRows(
+    rows.map((row) => presentCatalogRow("policies", row)),
+    order,
+  );
 }
 
 export async function savePolicy(key: string, value: string, actorId: string) {
@@ -883,7 +1133,13 @@ export async function listSettings() {
   await ensureMvpDefaults();
   const db = getDb();
   const rows = await db.select().from(settings);
-  return rows.filter((row) => row.key !== "session_signing_secret");
+  const order = parseCatalogOrder(await setting(SETTINGS_ORDER_KEY, ""), "settings");
+  return sortCatalogRows(
+    rows
+      .filter((row) => row.key !== "session_signing_secret" && SETTING_CATALOG.some((entry) => entry.key === row.key))
+      .map((row) => presentCatalogRow("settings", row)),
+    order,
+  );
 }
 
 export async function saveSetting(key: string, value: string, actorId: string) {
@@ -968,6 +1224,9 @@ export async function applyGifts(orderId: string, actorId?: string) {
     const stock = await listStockOnHand();
     const available = Number(stock.find((row) => row.productId === rule.giftProductId)?.onHand ?? 0);
     if (available < rule.giftQuantity) {
+      const [fresh] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
+      const marker = `[מתנה חסרה: ${rule.name}]`;
+      if ((fresh?.notes ?? "").includes(marker)) continue;
       await recordAudit({
         userId: actorId,
         action: "gift_oos_at_ingest",
@@ -975,14 +1234,19 @@ export async function applyGifts(orderId: string, actorId?: string) {
         entityId: orderId,
         detail: rule.name,
       });
-      const ceo = await db.select().from(users).where(eq(users.email, "tal@playsmart.local")).limit(1);
+      const giftRecipients = parseRecipientList(
+        await setting(
+          "gift_notice_recipients",
+          "tal@playsmart.local, ofir@playsmart.local, shelly@playsmart.local",
+        ),
+      );
       await sendNotice({
         kind: "gift_out_of_stock",
-        recipients: [ceo[0]?.email ?? "tal@playsmart.local", "ofir@playsmart.local", "shelly@playsmart.local"],
+        recipients: giftRecipients,
         subject: "מתנה חסרה במלאי",
         body: `${rule.name} · ${order.externalId}`,
       });
-      const flagged = `${order.notes ?? ""} [מתנה חסרה: ${rule.name}]`.trim();
+      const flagged = `${fresh?.notes ?? order.notes ?? ""} ${marker}`.trim();
       await db.update(orders).set({ notes: flagged, updatedAt: new Date() }).where(eq(orders.id, orderId));
       if (missingPolicy === "wait") {
         await db.update(orders).set({ status: "on_hold", updatedAt: new Date() }).where(eq(orders.id, orderId));
@@ -1069,24 +1333,74 @@ export async function reports(filters: { status?: string; productId?: string; fr
     })
     .from(orderLines)
     .innerJoin(products, eq(products.id, orderLines.productId))
+    .innerJoin(orders, eq(orders.id, orderLines.orderId))
+    .where(sql`${orders.status} <> 'cancelled' and ${orderLines.type} <> 'gift'`)
     .groupBy(orderLines.productId, products.sku);
   const ranked = sold
     .filter((row) => !filters.productId || row.productId === filters.productId)
     .map((row) => ({ sku: row.sku, qty: Number(row.qty) }))
     .sort((a, b) => b.qty - a.qty);
+  const stock = (await listStockOnHand())
+    .map((row) => ({ sku: row.sku, onHand: row.onHand, available: row.available }))
+    .sort((a, b) => b.onHand - a.onHand)
+    .slice(0, 8);
+  let cashIn = 0;
+  const cashByDay = new Map<string, number>();
+  for (const order of orderRows) {
+    if (order.status === "cancelled") continue;
+    if (filters.from && order.createdAt < new Date(filters.from)) continue;
+    if (filters.to && order.createdAt > new Date(filters.to)) continue;
+    const day = order.createdAt.toISOString().slice(0, 10);
+    cashByDay.set(day, cashByDay.get(day) ?? 0);
+  }
+  const priced = await db
+    .select({
+      orderId: orderLines.orderId,
+      qty: orderLines.quantity,
+      price: orderLines.unitPrice,
+      type: orderLines.type,
+      status: orders.status,
+      createdAt: orders.createdAt,
+      discount: orders.discountAmount,
+    })
+    .from(orderLines)
+    .innerJoin(orders, eq(orders.id, orderLines.orderId));
+  const seenDiscount = new Set<string>();
+  for (const row of priced) {
+    if (row.status === "cancelled" || row.type === "gift") continue;
+    if (filters.from && row.createdAt < new Date(filters.from)) continue;
+    if (filters.to && row.createdAt > new Date(filters.to)) continue;
+    const amount = Number(row.price) * row.qty;
+    cashIn += amount;
+    const day = row.createdAt.toISOString().slice(0, 10);
+    cashByDay.set(day, (cashByDay.get(day) ?? 0) + amount);
+    if (!seenDiscount.has(row.orderId)) {
+      seenDiscount.add(row.orderId);
+      cashIn -= Number(row.discount ?? 0);
+      cashByDay.set(day, (cashByDay.get(day) ?? 0) - Number(row.discount ?? 0));
+    }
+  }
   return {
     counts: [...counts.entries()].map(([status, count]) => ({ status, count })),
     bestSellers: ranked.slice(0, 5),
     slowMovers: [...ranked].reverse().slice(0, 5),
+    stock,
+    cashFlow: {
+      total: Math.round(cashIn),
+      days: [...cashByDay.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .slice(-8)
+        .map(([day, amount]) => ({ day, amount: Math.round(amount) })),
+    },
   };
 }
 
 export async function recordDeadLetter(kind: string, payload: string, error: string) {
-  const db = getDb();
-  const [row] = await db.insert(deadLetters).values({ kind, payload, error, attempts: 3 }).returning();
+  const row = await writeDeadLetter(kind, payload, error);
+  const recipients = parseRecipientList(await setting("ops_notice_recipients", "ofir@playsmart.local"));
   await sendNotice({
     kind: "integration_failed",
-    recipients: ["ofir@playsmart.local"],
+    recipients,
     subject: "קריאה חיצונית נכשלה",
     body: error,
   });
@@ -1100,6 +1414,37 @@ export async function listDeadLetters() {
 
 export async function replayDeadLetter(id: string, actorId: string) {
   const db = getDb();
+  const [row] = await db.select().from(deadLetters).where(eq(deadLetters.id, id)).limit(1);
+  if (!row) throw new Error("רשומת תור הכשל לא נמצאה");
+  if (row.kind.startsWith("notify:")) {
+    const payload = JSON.parse(row.payload) as {
+      kind: string;
+      channel: NotifyChannel;
+      recipients: string[];
+      subject: string;
+      body: string;
+    };
+    const emailRecipients =
+      payload.channel === "email"
+        ? payload.recipients
+        : parseRecipientList(
+            await setting(
+              "gift_notice_recipients",
+              "tal@playsmart.local, ofir@playsmart.local, shelly@playsmart.local",
+            ),
+          );
+    const sent = await replayNotify({
+      kind: payload.kind,
+      channel: payload.channel,
+      recipients: payload.channel === "email" ? payload.recipients : emailRecipients,
+      subject: payload.subject,
+      body: payload.body,
+      sender: await setting("email_sender", "warehouse@playsmart.local"),
+    });
+    if (sent.status === "failed") {
+      throw new Error(sent.error ?? "ההרצה מחדש נכשלה");
+    }
+  }
   await db.update(deadLetters).set({ status: "replayed" }).where(eq(deadLetters.id, id));
   await recordAudit({
     userId: actorId,

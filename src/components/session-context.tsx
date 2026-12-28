@@ -28,6 +28,7 @@ type SessionApi = {
   localSignIn: boolean;
   googleConfigured: boolean;
   switchTo: (email: string) => Promise<boolean>;
+  signOut: () => Promise<void>;
 };
 
 const SessionContext = createContext<SessionApi | null>(null);
@@ -75,6 +76,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
   }, [toast]);
 
+  const signOut = useCallback(async () => {
+    try {
+      await fetch("/api/session", { method: "DELETE" });
+    } catch {
+      /* cookie is cleared below either way */
+    }
+    setUser(null);
+    setUsers([]);
+  }, []);
+
   const switchTo = useCallback(
     async (email: string) => {
       try {
@@ -108,7 +119,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [pathname, router]);
 
   return (
-    <SessionContext.Provider value={{ user, users, ready, localSignIn, googleConfigured, switchTo }}>
+    <SessionContext.Provider value={{ user, users, ready, localSignIn, googleConfigured, switchTo, signOut }}>
       {children}
     </SessionContext.Provider>
   );

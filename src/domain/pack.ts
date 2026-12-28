@@ -17,8 +17,8 @@ import {
 } from "@/db/schema";
 import { recordAudit } from "@/domain/audit";
 import { suggestBoxForPack } from "@/domain/boxes";
-import { issueSimulatedLabel } from "@/domain/carrier";
 import { he } from "@/i18n/he";
+import { requestShippingLabel } from "@/lib/service-clients";
 
 async function defaultPackerId() {
   const db = getDb();
@@ -44,7 +44,7 @@ async function actorId(userId?: string) {
 
 export async function listPackQueue() {
   const db = getDb();
-  return db
+  const waiting = await db
     .select({
       id: orders.id,
       externalId: orders.externalId,
@@ -64,9 +64,29 @@ export async function listPackQueue() {
       sql`case when ${orders.type} = 'same_day' then 0 else 1 end`,
       asc(orders.createdAt),
     );
+  const active = await db
+    .select({
+      id: orders.id,
+      externalId: orders.externalId,
+      type: orders.type,
+      recipientName: orders.recipientName,
+      shipCity: orders.shipCity,
+      notes: orders.notes,
+      basketBarcode: baskets.barcode,
+      packTaskId: packTasks.id,
+    })
+    .from(orders)
+    .innerJoin(packTasks, eq(packTasks.orderId, orders.id))
+    .innerJoin(baskets, eq(packTasks.basketId, baskets.id))
+    .where(and(eq(orders.status, "in_packing"), eq(packTasks.status, "in_progress")))
+    .orderBy(desc(packTasks.startedAt));
+  return [
+    ...active.map((row) => ({ ...row, packing: true })),
+    ...waiting.map((row) => ({ ...row, packTaskId: null as string | null, packing: false })),
+  ];
 }
 
-export async function startPack(basketBarcode: string, userId?: string) {
+export async function startPack(basketBarcode: string, userId?: string, orderId?: string) {
   const db = getDb();
   const packerId = await actorId(userId);
   const stationId = await defaultStationId();
@@ -90,12 +110,28 @@ export async function startPack(basketBarcode: string, userId?: string) {
         eq(pickTasks.basketId, basket.id),
         eq(pickTasks.status, "completed"),
         eq(orders.status, "waiting_for_packing"),
+        ...(orderId ? [eq(orders.id, orderId)] : []),
       ),
     )
     .orderBy(desc(pickTasks.completedAt))
     .limit(1);
 
   if (!pick) {
+    const [openPack] = await db
+      .select({ id: packTasks.id })
+      .from(packTasks)
+      .innerJoin(orders, eq(packTasks.orderId, orders.id))
+      .where(
+        and(
+          eq(packTasks.basketId, basket.id),
+          eq(packTasks.status, "in_progress"),
+          eq(orders.status, "in_packing"),
+          ...(orderId ? [eq(orders.id, orderId)] : []),
+        ),
+      )
+      .orderBy(desc(packTasks.startedAt))
+      .limit(1);
+    if (openPack) return getPackTask(openPack.id);
     throw new Error("No completed pick waiting for packing on this basket");
   }
 
@@ -151,6 +187,45 @@ export async function startPack(basketBarcode: string, userId?: string) {
   });
 
   return getPackTask(packTask.id);
+}
+
+export async function cancelPack(packTaskId: string, userId?: string) {
+  const db = getDb();
+  const packerId = await actorId(userId);
+  const task = await getPackTask(packTaskId);
+  if (task.status !== "in_progress") {
+    throw new Error(he.pack.cancelBlocked);
+  }
+
+  await db
+    .update(packTasks)
+    .set({
+      status: "cancelled",
+      cancelReason: "returned to packing queue",
+      updatedAt: new Date(),
+    })
+    .where(eq(packTasks.id, packTaskId));
+
+  await db
+    .update(orders)
+    .set({ status: "waiting_for_packing", updatedAt: new Date() })
+    .where(eq(orders.id, task.orderId));
+
+  await db.insert(orderStatusHistory).values({
+    orderId: task.orderId,
+    status: "waiting_for_packing",
+    userId: packerId,
+  });
+
+  await recordAudit({
+    userId: packerId,
+    action: "pack_cancel",
+    entityType: "pack_task",
+    entityId: packTaskId,
+    detail: task.externalId,
+  });
+
+  return getPackTask(packTaskId);
 }
 
 export async function getPackTask(packTaskId: string) {
@@ -411,15 +486,25 @@ export async function completePack(
   let carrierName: string | null;
   if (courier) {
     try {
-      const label = issueSimulatedLabel(packTaskId, {
-        fail: options?.simulateCarrierFailure,
-      });
+      const label = await requestShippingLabel(packTaskId, options?.simulateCarrierFailure);
       tracking = label.tracking;
       labelUrl = label.labelUrl;
       carrierName = label.carrierName;
     } catch (error) {
-      const { recordDeadLetter } = await import("@/domain/mvp");
-      await recordDeadLetter("courier", packTaskId, error instanceof Error ? error.message : "courier failed");
+      const { sendNotice } = await import("@/domain/mvp");
+      const { parseRecipientList } = await import("@/domain/notify");
+      const { settings } = await import("@/db/schema");
+      const [ops] = await db
+        .select()
+        .from(settings)
+        .where(eq(settings.key, "ops_notice_recipients"))
+        .limit(1);
+      await sendNotice({
+        kind: "integration_failed",
+        recipients: parseRecipientList(ops?.value ?? "ofir@playsmart.local"),
+        subject: "קריאה חיצונית נכשלה",
+        body: error instanceof Error ? error.message : "courier failed",
+      });
       throw error;
     }
   } else {

@@ -1,7 +1,7 @@
 # PlaySmart WMS — Render Blueprint (Native Node, NOT Docker).
 # There is no Dockerfile in this repo. If the dashboard Environment is
 # Docker, deploy fails with: open Dockerfile: no such file or directory.
-# Fix: Service → Settings → Environment = Node, clear Dockerfile path.
+# Shop, notify, channels, shipping, MCP, agent, and BI deploy from their own repos.
 services:
   - type: web
     name: playsmart-wms
@@ -22,4 +22,16 @@ services:
       - key: DATABASE_URL
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SERVICE_TOKEN
+        sync: false
+      - key: NOTIFY_URL
+        sync: false
+      - key: CHANNELS_URL
+        sync: false
+      - key: SHIPPING_URL
+        sync: false
+      - key: SHOP_URL
+        sync: false
+      - key: NEXT_PUBLIC_SHOP_URL
         sync: false

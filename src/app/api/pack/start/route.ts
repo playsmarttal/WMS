@@ -11,7 +11,7 @@ export async function POST(req: Request) {
   if (auth instanceof NextResponse) return auth;
   try {
     const body = parseBody(packStartSchema, await req.json());
-    const task = await startPack(body.basketBarcode, auth.user.id);
+    const task = await startPack(body.basketBarcode, auth.user.id, body.orderId);
     return NextResponse.json({ task });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";

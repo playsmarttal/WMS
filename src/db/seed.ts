@@ -2,6 +2,7 @@ import { config } from "dotenv";
 import { and, eq, sql } from "drizzle-orm";
 import { applyGuards } from "./guards";
 import { getDb } from "./index";
+import { STOREFRONT_PRODUCTS } from "./storefront-catalog";
 import {
   auditEvents,
   baskets,
@@ -557,6 +558,24 @@ async function main() {
     locB.id,
     25,
   );
+  for (const item of STOREFRONT_PRODUCTS) {
+    if (insertedProducts.some((product) => product.sku === item.sku)) continue;
+    const product = await ensureProduct({
+      sku: item.sku,
+      barcode: item.barcode,
+      description: item.description,
+      sizeClass: item.sizeClass,
+      consumerPrice: item.consumerPrice,
+      storePrice: item.storePrice,
+      recommendedAge: item.recommendedAge,
+      lengthCm: item.lengthCm,
+      widthCm: item.widthCm,
+      heightCm: item.heightCm,
+      giftEligible: item.giftEligible,
+    });
+    insertedProducts.push(product);
+    await ensureOpeningStock(product.id, product.sku, locA.id, 40);
+  }
 
   const basketCodes = [
     "BASKET-01",
@@ -1210,14 +1229,14 @@ async function main() {
   const purchasingRole = await ensureRole("purchasing", ["purchasing"]);
   const developerRole = await ensureRole("developer", ["audit"]);
   const operationsRole = await ensureRole("operations", ["ops"]);
-  const dana = await ensureUser("דנה · קבלה", "dana@playsmart.local", "0500000020");
   const noa = await ensureUser("נועה · רכש", "noa@playsmart.local", "0500000021");
   const yael = await ensureUser("יעל · אריזה", "yael@playsmart.local", "0500000022");
-  await setUserRoles(dana.id, [receivingRole.id]);
+  await removeUser("dana@playsmart.local", ofir.id);
+  await setUserRoles(ofir.id, [operationsRole.id, opsRole.id, receivingRole.id]);
   await setUserRoles(noa.id, [purchasingRole.id]);
   await setUserRoles(yael.id, [packerRole.id]);
   await setUserRoles(ben.id, [developerRole.id]);
-  await setUserRoles(ofir.id, [operationsRole.id, opsRole.id]);
+  await setUserRoles(ofir.id, [operationsRole.id, opsRole.id, receivingRole.id]);
   console.log(
     "Seed complete: catalog, locations, baskets, pipeline orders (pick/pack/handover/ops), audit, scan metrics.",
   );

@@ -20,6 +20,7 @@ import {
   createPurchaseOrder,
   createReturn,
   itemHistory,
+  listDeadLetters,
   listMessages,
   receivePurchaseOrder,
   requestOrderChange,
@@ -28,10 +29,18 @@ import {
   saveProduct,
   savePromotion,
   saveUser,
+  sendNotice,
+  sendTestNotice,
   setUserActive,
   unpackOrder,
 } from "../src/domain/mvp";
 import { baskets } from "../src/db/schema";
+import { drainChannels, drainNotify } from "../src/lib/service-clients";
+
+async function settleServices(fail?: string) {
+  await drainNotify(fail);
+  await drainChannels();
+}
 
 let passed = 0;
 let failed = 0;
@@ -235,8 +244,56 @@ async function main() {
       allocate: false,
     });
     await applyGifts(order.order.id, picker.id);
+    await applyGifts(order.order.id, picker.id);
+    await settleServices();
+    const notices = (await listMessages()).filter(
+      (message) => message.kind === "gift_out_of_stock" && message.body.includes(order.order.externalId),
+    );
+    const emailNotices = notices.filter((message) => message.channel === "email");
+    if (emailNotices.length > 1) throw new Error(`gift notice repeated ${emailNotices.length} times`);
     const report = await commissionReport();
     if (!report.length) throw new Error("commission report empty");
+  });
+
+  await scenario("warehouse notices go out on email, telegram, and whatsapp", async () => {
+    await sendTestNotice(admin.id);
+    await settleServices();
+    const messages = await listMessages();
+    for (const channel of ["email", "telegram", "whatsapp"]) {
+      const row = messages.find((message) => message.kind === "test_notice" && message.channel === channel);
+      if (!row) throw new Error(`missing ${channel} test notice`);
+      if (channel === "telegram") {
+        if (row.status !== "skipped") throw new Error(`telegram status ${row.status}`);
+      } else if (row.status !== "simulated" && row.status !== "sent") {
+        throw new Error(`${channel} status ${row.status}`);
+      }
+    }
+  });
+
+  await scenario("a failed notify channel retries and lands in the dead-letter queue", async () => {
+    process.env.NOTIFY_FAIL = "whatsapp";
+    process.env.NOTIFY_RETRY_MS = "0";
+    try {
+      await sendNotice({
+        kind: "integration_failed",
+        recipients: ["ofir@playsmart.local"],
+        subject: "בדיקת כשל",
+        body: "whatsapp down",
+        channels: ["whatsapp"],
+      });
+      await settleServices("whatsapp");
+      const messages = await listMessages();
+      const failed = messages.find(
+        (message) => message.kind === "integration_failed" && message.channel === "whatsapp" && message.status === "failed",
+      );
+      if (!failed) throw new Error("failed whatsapp notice missing");
+      const dead = await listDeadLetters();
+      if (!dead.some((row) => row.kind === "notify:whatsapp" && row.status === "open")) {
+        throw new Error("notify dead letter missing");
+      }
+    } finally {
+      delete process.env.NOTIFY_FAIL;
+    }
   });
 
   await scenario("store order packs without a courier label and hands over", async () => {
@@ -292,15 +349,18 @@ async function main() {
     if (!returned.id) throw new Error("return missing");
     const history = await itemHistory(product.id);
     if (!history.some((entry) => entry.kind === "order")) throw new Error("history missing orders");
+    await settleServices();
     const messages = await listMessages();
-    if (!messages.some((message) => message.kind === "channel_update")) {
+    if (!messages.some((message) => message.kind === "channel_update" && message.status === "recorded")) {
       throw new Error("channel update missing");
     }
   });
 
   await scenario("seeded users exist", async () => {
+    const [ofir] = await db.select().from(users).where(eq(users.email, "ofir@playsmart.local")).limit(1);
+    if (!ofir) throw new Error("operations user missing");
     const [dana] = await db.select().from(users).where(eq(users.email, "dana@playsmart.local")).limit(1);
-    if (!dana) throw new Error("receiving user missing");
+    if (dana) throw new Error("removed receiving user is still present");
   });
 
   console.log(`\n${passed} passed, ${failed} failed`);

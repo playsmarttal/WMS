@@ -1,0 +1,210 @@
+export type CatalogOption = { value: string; label: string };
+
+export type CatalogEntry = {
+  key: string;
+  name: string;
+  description: string;
+  kind: "toggle" | "choice" | "text";
+  options?: CatalogOption[];
+  trueValue?: string;
+  falseValue?: string;
+};
+
+export const SETTING_CATALOG: CatalogEntry[] = [
+  {
+    key: "theme",
+    name: "ערכת נושא",
+    description: "בחירת מראה בהיר, כהה, או לפי הגדרת המכשיר.",
+    kind: "choice",
+    options: [
+      { value: "light", label: "בהיר" },
+      { value: "dark", label: "כהה" },
+      { value: "system", label: "לפי המערכת" },
+    ],
+  },
+  {
+    key: "email_sender",
+    name: "כתובת שולח להתראות",
+    description: "כתובת הדואר שמופיעה על התראות המחסן היוצאות.",
+    kind: "text",
+  },
+  {
+    key: "notify_email",
+    name: "התראות בדואר",
+    description: "שליחת התראות מחסן בדואר. בלי פרטי SMTP או Resend ההודעה נרשמת כהדמיה.",
+    kind: "choice",
+    options: [
+      { value: "1", label: "פעיל" },
+      { value: "0", label: "כבוי" },
+    ],
+  },
+  {
+    key: "notify_whatsapp",
+    name: "התראות בוואטסאפ",
+    description: "שליחת אותן התראות לוואטסאפ. בלי אסימון WhatsApp Cloud ההודעה נרשמת כהדמיה.",
+    kind: "choice",
+    options: [
+      { value: "1", label: "פעיל" },
+      { value: "0", label: "כבוי" },
+    ],
+  },
+  {
+    key: "notify_telegram",
+    name: "התראות בטלגרם",
+    description: "שליחת אותן התראות לטלגרם. בלי אסימון בוט ההודעה נרשמת כהדמיה.",
+    kind: "choice",
+    options: [
+      { value: "1", label: "פעיל" },
+      { value: "0", label: "כבוי" },
+    ],
+  },
+  {
+    key: "gift_notice_recipients",
+    name: "נמעני התראת מתנה חסרה",
+    description: "כתובות דואר של נמען המנכ״ל, התפעול והשיווק, מופרדות בפסיק.",
+    kind: "text",
+  },
+  {
+    key: "ops_notice_recipients",
+    name: "נמעני כשל אינטגרציה",
+    description: "כתובות דואר של התפעול שמקבלות התראה כשקריאה חיצונית נכשלת אחרי שלושה ניסיונות.",
+    kind: "text",
+  },
+  {
+    key: "whatsapp_recipients",
+    name: "נמעני וואטסאפ",
+    description: "מספרי טלפון לקבלת התראות בוואטסאפ, מופרדים בפסיק.",
+    kind: "text",
+  },
+  {
+    key: "telegram_chat_ids",
+    name: "מזהי צ׳אט בטלגרם",
+    description: "מזהי הצ׳אט או הערוץ בטלגרם, מופרדים בפסיק.",
+    kind: "text",
+  },
+];
+
+export const POLICY_CATALOG: CatalogEntry[] = [
+  {
+    key: "gift_oos_policy",
+    name: "מתנה חסרה במלאי",
+    description: "מה עושים כשמוצר המתנה במבצע אזל בזמן קליטת ההזמנה.",
+    kind: "choice",
+    options: [
+      { value: "ship_without", label: "לשלוח בלי המתנה" },
+      { value: "wait", label: "להמתין למלאי" },
+      { value: "substitute", label: "להחליף במתנה אחרת" },
+    ],
+  },
+  {
+    key: "gift_after_cancel",
+    name: "מתנה אחרי ביטול",
+    description: "מה קורה לשורת המתנה כשההזמנה מבוטלת.",
+    kind: "choice",
+    options: [
+      { value: "keep", label: "להשאיר את המתנה" },
+      { value: "remove", label: "להסיר את המתנה" },
+      { value: "expect_back", label: "לצפות להחזרת המתנה" },
+    ],
+  },
+  {
+    key: "allocation_priority",
+    name: "עדיפות הקצאת מלאי",
+    description: "סדר הקצאת היחידות האחרונות כשכמה הזמנות ממתינות.",
+    kind: "choice",
+    options: [{ value: "same_day_then_earliest", label: "משלוח היום, ואחר כך ההזמנה המוקדמת" }],
+  },
+  {
+    key: "short_pick",
+    name: "חוסר בליקוט",
+    description: "מה קורה להזמנה כשהמלקט מדווח על חוסר במדף.",
+    kind: "choice",
+    options: [
+      { value: "hold", label: "להעביר להחזקה" },
+      { value: "release_to_pack", label: "לשחרר לאריזה" },
+      { value: "cancel", label: "לבטל את ההזמנה" },
+    ],
+  },
+  {
+    key: "reservation",
+    name: "שריון מלאי",
+    description: "האם הזמנה משוריינת רק כשכל הכמות זמינה.",
+    kind: "choice",
+    options: [{ value: "all_or_nothing", label: "הכל או כלום" }],
+  },
+  {
+    key: "parcels_per_order",
+    name: "חבילות להזמנה",
+    description: "כמה חבילות מותר לשלוח על הזמנה אחת.",
+    kind: "choice",
+    options: [{ value: "one", label: "חבילה אחת" }],
+  },
+];
+
+export const SETTINGS_ORDER_KEY = "settings_order";
+export const POLICIES_ORDER_KEY = "policies_order";
+
+const SETTING_BY_KEY = new Map(SETTING_CATALOG.map((entry) => [entry.key, entry]));
+const POLICY_BY_KEY = new Map(POLICY_CATALOG.map((entry) => [entry.key, entry]));
+
+export function catalogKeys(catalog: "settings" | "policies"): string[] {
+  return (catalog === "settings" ? SETTING_CATALOG : POLICY_CATALOG).map((entry) => entry.key);
+}
+
+export function parseCatalogOrder(stored: string | null | undefined, catalog: "settings" | "policies"): string[] {
+  const defaults = catalogKeys(catalog);
+  const seen = new Set<string>();
+  const order: string[] = [];
+  for (const key of (stored ?? "").split(/[,;\n]/).map((item) => item.trim()).filter(Boolean)) {
+    if (!defaults.includes(key) || seen.has(key)) continue;
+    seen.add(key);
+    order.push(key);
+  }
+  for (const key of defaults) {
+    if (!seen.has(key)) order.push(key);
+  }
+  return order;
+}
+
+export function sortCatalogRows<T extends { key: string }>(rows: T[], order: string[]): T[] {
+  const rank = new Map(order.map((key, index) => [key, index]));
+  return [...rows].sort((left, right) => (rank.get(left.key) ?? 999) - (rank.get(right.key) ?? 999));
+}
+
+export function settingEntry(key: string): CatalogEntry {
+  return (
+    SETTING_BY_KEY.get(key) ?? {
+      key,
+      name: "הגדרת מערכת",
+      description: "הגדרה שמורה במערכת. המפתח הפנימי אינו מוצג.",
+      kind: "text",
+    }
+  );
+}
+
+export function policyEntry(key: string): CatalogEntry {
+  return (
+    POLICY_BY_KEY.get(key) ?? {
+      key,
+      name: "מדיניות מחסן",
+      description: "כלל מחסן שמור. המפתח הפנימי אינו מוצג.",
+      kind: "text",
+    }
+  );
+}
+
+export function presentCatalogRow(
+  catalog: "settings" | "policies",
+  row: { key: string; value: string },
+) {
+  const entry = catalog === "settings" ? settingEntry(row.key) : policyEntry(row.key);
+  const option = entry.options?.find((item) => item.value === row.value);
+  return {
+    ...row,
+    name: entry.name,
+    description: entry.description,
+    kind: entry.kind,
+    options: entry.options ?? [],
+    displayValue: option?.label ?? row.value,
+  };
+}

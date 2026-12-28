@@ -21,6 +21,6 @@
 
 ## Render checklist
 
-1. Keep secrets only in Render env (`DATABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, optional `WMS_API_TOKEN`).
+1. Keep secrets only in Render env (`DATABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, optional `WMS_API_TOKEN`, and notification provider keys `SMTP_PASS`, `RESEND_API_KEY`, `TELEGRAM_BOT_TOKEN`, `WHATSAPP_TOKEN`).
 2. Do **not** set `WMS_ALLOW_HEADER_AUTH=1` in production.
 3. Prefer setting `WMS_API_TOKEN` once UI can send it (or keep unset for open PoC demo).

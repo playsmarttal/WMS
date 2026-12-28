@@ -39,6 +39,9 @@ export type IconName =
   | "warn"
   | "left"
   | "right"
+  | "up"
+  | "down"
+  | "menu"
   | "receiving"
   | "counts"
   | "grid"
@@ -183,6 +186,20 @@ const GLYPHS: Record<IconName, Glyph> = {
     viewBox: "0 0 7 12",
     strokeWidth: 1.3,
     d: "M0.64988 0.649682L6.0002 6L0.64988 11.3503",
+  },
+  up: {
+    viewBox: "0 0 12 7",
+    strokeWidth: 1.3,
+    d: "M0.65 6.0002 6 0.64988 11.35 6.0002",
+  },
+  down: {
+    viewBox: "0 0 12 7",
+    strokeWidth: 1.3,
+    d: "M0.65 0.64988 6 6.0002 11.35 0.64988",
+  },
+  menu: {
+    ...NEW,
+    paths: ["M4.5 7h15", "M4.5 12h15", "M4.5 17h15"],
   },
   basket: {
     viewBox: "0 0 14 12",
