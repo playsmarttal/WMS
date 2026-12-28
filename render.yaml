@@ -7,6 +7,8 @@ services:
     name: playsmart-wms
     runtime: node
     region: frankfurt
+    # The build never touches the database. Migrations are `npm run release`:
+    # by hand, or as the Pre-Deploy Command on a paid instance (see README).
     buildCommand: npm ci && npm run build
     startCommand: npm run start
     healthCheckPath: /api/health

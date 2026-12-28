@@ -94,13 +94,19 @@ Notification provider secrets belong on the notify service only.
 
 Do not set `WMS_ALLOW_HEADER_AUTH` or `WMS_LOCAL_SIGNIN` on Render.
 
-Seed demo data once after the first deploy:
+The build only compiles the app. It never opens the database, so a branch or preview build cannot change data.
 
-```bash
-npm run db:seed
-```
+### Database changes
 
-The build also runs `scripts/seed-storefront.mjs`, which adds any missing demo-shop products and opening stock on an existing database.
+Run these by hand, from a shell where `DATABASE_URL` points at the intended database:
+
+| Command | What it does |
+|---|---|
+| `npm run release` | Applies migrations that have not run yet |
+| `npm run db:seed-empty` | Adds demo data, only when the database has no users |
+| `npm run db:add-admin -- name@example.com "Full name"` | Makes one person an admin. Refuses a disabled user |
+
+When a pull request adds a file under `migrations/`, back up the database and run `npm run release` before the new version goes live. On a paid Render instance, set **Pre-Deploy Command** to `npm run release` instead, and Render runs it before each deploy. Free instances do not support that setting.
 
 ## MVP scope
 

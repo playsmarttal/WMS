@@ -1,5 +1,5 @@
 import { config } from "dotenv";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { applyGuards } from "./guards";
 import { getDb } from "./index";
 import { STOREFRONT_PRODUCTS } from "./storefront-catalog";
@@ -66,49 +66,6 @@ async function ensureUser(name: string, email: string, phone: string) {
   }
   const [row] = await db.insert(users).values({ name, email, phone, username }).returning();
   return row;
-}
-
-/** Drop a person who is not on the floor. Their rows move to the warehouse worker. */
-async function removeUser(email: string, replacementId: string) {
-  const db = getDb();
-  const existing = await db.select().from(users).where(eq(users.email, email)).limit(1);
-  const person = existing[0];
-  if (!person) return;
-  await db
-    .update(pickTasks)
-    .set({ pickerId: replacementId, updatedAt: new Date() })
-    .where(eq(pickTasks.pickerId, person.id));
-  await db
-    .update(packTasks)
-    .set({ packerId: replacementId, updatedAt: new Date() })
-    .where(eq(packTasks.packerId, person.id));
-  await db.execute(
-    sql`ALTER TABLE inventory_transactions DISABLE TRIGGER inventory_transactions_no_update`,
-  );
-  try {
-    await db
-      .update(inventoryTransactions)
-      .set({ userId: replacementId })
-      .where(eq(inventoryTransactions.userId, person.id));
-  } finally {
-    await db.execute(
-      sql`ALTER TABLE inventory_transactions ENABLE TRIGGER inventory_transactions_no_update`,
-    );
-  }
-  await db
-    .update(scanEvents)
-    .set({ userId: replacementId })
-    .where(eq(scanEvents.userId, person.id));
-  await db
-    .update(auditEvents)
-    .set({ userId: replacementId })
-    .where(eq(auditEvents.userId, person.id));
-  await db
-    .update(orderStatusHistory)
-    .set({ userId: replacementId })
-    .where(eq(orderStatusHistory.userId, person.id));
-  await db.delete(userRoles).where(eq(userRoles.userId, person.id));
-  await db.delete(users).where(eq(users.id, person.id));
 }
 
 async function setUserRoles(userId: string, roleIds: string[]) {
@@ -1231,7 +1188,6 @@ async function main() {
   const operationsRole = await ensureRole("operations", ["ops"]);
   const noa = await ensureUser("נועה · רכש", "noa@playsmart.local", "0500000021");
   const yael = await ensureUser("יעל · אריזה", "yael@playsmart.local", "0500000022");
-  await removeUser("dana@playsmart.local", ofir.id);
   await setUserRoles(ofir.id, [operationsRole.id, opsRole.id, receivingRole.id]);
   await setUserRoles(noa.id, [purchasingRole.id]);
   await setUserRoles(yael.id, [packerRole.id]);
