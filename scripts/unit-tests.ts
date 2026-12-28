@@ -25,7 +25,6 @@ import { matchesTableFilters } from "../src/domain/table-filters";
 import { he } from "../src/i18n/he";
 import { matchOpenPickLine, type ScannablePickLine } from "../src/domain/pick";
 import { canUndoAudit, reversibleAuditAction } from "../src/domain/audit-privilege";
-import { issueSimulatedLabel } from "../src/domain/carrier";
 import { holdKind } from "../src/domain/holds";
 import {
   parseCatalogOrder,
@@ -38,20 +37,13 @@ import { buildThroughputBuckets, isThroughputResolution, throughputStepsFor } fr
 import { historyReasonLabel, ledgerTypeLabel } from "../src/lib/history-labels";
 import { resolveTheme } from "../src/lib/theme";
 import { STOREFRONT_PRODUCTS } from "../src/db/storefront-catalog";
-import { deliveryToWarehouse, shippingFee } from "../src/lib/shop-pricing";
-import { shopCheckoutSchema } from "../src/lib/validators";
 import {
   freshToastClock,
   pauseToastClock,
   toastWait,
 } from "../src/lib/toast-clock";
 import {
-  canSendLiveResend,
-  channelMode,
   enabledNotifyChannels,
-  injectedFailure,
-  isPermanentNotifyError,
-  normalizeWhatsAppPhone,
   parseRecipientList,
   settingEnabled,
 } from "../src/domain/notify";
@@ -466,16 +458,6 @@ test("an expanded toast keeps its remaining time until collapse", () => {
   assert.equal(toastWait(opened, 20_000), 5000);
 });
 
-test("a simulated carrier failure creates no label", () => {
-  assert.throws(
-    () => issueSimulatedLabel("task-1", { fail: true }),
-    /השליח לא ענה/,
-  );
-  const label = issueSimulatedLabel("task-1", { fail: false, now: 1_700_000_000_000 });
-  assert.match(label.tracking, /^PS-SIM-/);
-  assert.match(label.labelUrl, /task-1/);
-});
-
 test("hold release follows the short pick, the pack exception, or the queue", () => {
   assert.equal(holdKind({ packStatus: "exception", pickStatus: "completed" }), "pack_exception");
   assert.equal(holdKind({ packStatus: null, pickStatus: "completed" }), "short_pick");
@@ -527,33 +509,6 @@ test("the demo storefront catalog has 100 unique SKUs", () => {
   assert.equal(new Set(STOREFRONT_PRODUCTS.map((item) => item.sku)).size, 100);
 });
 
-test("shop shipping follows the published PlaySmart fee bands", () => {
-  assert.equal(shippingFee("self_pickup", 20), 0);
-  assert.equal(shippingFee("pickup_point", 50), 15);
-  assert.equal(shippingFee("pickup_point", 199), 0);
-  assert.equal(shippingFee("courier", 100), 25);
-  assert.equal(shippingFee("courier", 349), 0);
-  assert.equal(shippingFee("express", 100), 39);
-  assert.deepEqual(deliveryToWarehouse("express"), {
-    deliveryMethod: "courier",
-    type: "same_day",
-  });
-});
-
-test("shop checkout requires a demo payment confirmation", () => {
-  assert.throws(() =>
-    parseBody(shopCheckoutSchema, {
-      recipientName: "לקוח",
-      recipientPhone: "0501234567",
-      shipStreet: "אלנבי",
-      shipCity: "תל אביב",
-      delivery: "courier",
-      demoPayment: false,
-      lines: [{ productId: "11111111-1111-4111-8111-111111111111", quantity: 1 }],
-    }),
-  );
-});
-
 test("isNetworkError detects fetch failures", () => {
   assert.equal(isNetworkError(new TypeError("Failed to fetch")), true);
   assert.equal(isNetworkError(new Error("NetworkError when attempting")), true);
@@ -569,12 +524,6 @@ test("notification recipients split on commas and newlines", () => {
   assert.deepEqual(parseRecipientList("  "), []);
 });
 
-test("Israeli WhatsApp numbers normalize to 972", () => {
-  assert.equal(normalizeWhatsAppPhone("050-0000010"), "972500000010");
-  assert.equal(normalizeWhatsAppPhone("972500000010"), "972500000010");
-  assert.equal(normalizeWhatsAppPhone("123"), null);
-});
-
 test("notification channels stay on unless a setting turns them off", () => {
   assert.equal(settingEnabled(undefined), true);
   assert.equal(settingEnabled("0"), false);
@@ -584,32 +533,10 @@ test("notification channels stay on unless a setting turns them off", () => {
   );
 });
 
-test("notification adapters stay simulated until host secrets exist", () => {
-  assert.equal(channelMode("email", {}), "simulated");
-  assert.equal(channelMode("email", { SMTP_HOST: "smtp.example" }), "live");
-  assert.equal(channelMode("telegram", { TELEGRAM_BOT_TOKEN: "token" }), "live");
-  assert.equal(channelMode("whatsapp", { WHATSAPP_TOKEN: "t" }), "simulated");
-  assert.equal(
-    channelMode("whatsapp", { WHATSAPP_TOKEN: "t", WHATSAPP_PHONE_NUMBER_ID: "1" }),
-    "live",
-  );
-  assert.equal(injectedFailure("telegram", { NOTIFY_FAIL: "telegram,whatsapp" }), true);
-  assert.equal(injectedFailure("email", { NOTIFY_FAIL: "telegram" }), false);
-});
-
 test("notification settings are named in the catalog", () => {
   assert.equal(settingEntry("notify_email").name, "התראות בדואר");
   assert.equal(settingEntry("gift_notice_recipients").kind, "text");
   assert.equal(settingEntry("telegram_chat_ids").name.includes("טלגרם"), true);
-});
-
-test("Resend stays off for unverified public or local sender domains", () => {
-  assert.equal(canSendLiveResend("warehouse@playsmart.local"), false);
-  assert.equal(canSendLiveResend("ops@example.com"), false);
-  assert.equal(canSendLiveResend("ops@gmail.com"), false);
-  assert.equal(canSendLiveResend("warehouse@playsmart.co.il"), true);
-  assert.equal(isPermanentNotifyError("Resend 403: The example.com domain is not verified"), true);
-  assert.equal(isPermanentNotifyError("Connection timeout"), false);
 });
 
 test("settings and policies stay in catalog order", () => {

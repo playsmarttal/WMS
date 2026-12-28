@@ -11,13 +11,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const onLogin = path === "/login";
-  const onShop = path === "/shop" || path.startsWith("/shop/");
+  const onShopRedirect = path === "/shop" || path.startsWith("/shop/");
 
   useEffect(() => {
-    if (ready && !user && !onLogin && !onShop) router.replace("/login");
-  }, [ready, user, onLogin, onShop, router]);
+    if (ready && !user && !onLogin && !onShopRedirect) router.replace("/login");
+  }, [ready, user, onLogin, onShopRedirect, router]);
 
-  if (onShop) return children;
+  if (onShopRedirect) return children;
 
   if (!onLogin && (!ready || !user)) {
     return (

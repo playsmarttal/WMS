@@ -2,7 +2,9 @@
 
 Hebrew-first warehouse system: users, catalog, simulated channels, receiving, locations, pick, pack, handover, returns, counts, promotions, reports, and notices.
 
-BI, MCP, and agents are outside this MVP. Sales channels and the courier are simulated. Warehouse notices go out by email, Telegram, and WhatsApp, and stay simulated until the host has provider secrets. One order ships as one parcel. Data is synthetic.
+This repository is the warehouse only. Pick, pack, stock, orders, and inventory stay here. The demo shop, notice delivery, sales-channel updates, courier labels, MCP, agent runtime, and BI live in separate GitHub repositories and talk to the warehouse over HTTP.
+
+BI, MCP, and agents are outside this MVP. Sales channels and the courier are simulated. Warehouse notices go out by email, Telegram, and WhatsApp, and stay simulated until the notify service has provider secrets. One order ships as one parcel. Data is synthetic.
 
 ## Stack
 
@@ -10,6 +12,17 @@ BI, MCP, and agents are outside this MVP. Sales channels and the courier are sim
 - **DB:** Postgres via Drizzle ORM
 - **Auth:** Google sign-in when the Google email matches an active user. Local email sign-in is available only outside production.
 - **Host:** Render (see `render.yaml`)
+- **Shared HTTP contract:** [`@playsmart/contract`](https://github.com/playsmarttal/contract) (`github:playsmarttal/contract`)
+
+## Related repositories
+
+- Shop: https://github.com/playsmarttal/shop
+- Notify: https://github.com/playsmarttal/notify
+- Channels: https://github.com/playsmarttal/channels
+- Shipping: https://github.com/playsmarttal/shipping
+- MCP: https://github.com/playsmarttal/mcp
+- Agent: https://github.com/playsmarttal/agent
+- BI: https://github.com/playsmarttal/bi
 
 ## Local setup
 
@@ -31,22 +44,31 @@ npm run dev
 
 Open http://localhost:3000 and sign in with an active seeded email, for example `tal@playsmart.local`.
 
-The demo shop is at http://localhost:3000/shop. It uses a synthetic 100-item catalog and a fake checkout. A completed demo order is written to the warehouse as a `website` channel order.
+3. Clone and start the separate services when you need the shop or sidecars:
+
+```bash
+npm run clone:services
+npm run dev:services
+npm start --prefix .services/shop
+```
+
+The shop is at http://localhost:3001/shop. It reads catalog and availability from the warehouse API and posts checkout orders to the warehouse. `/shop` on the warehouse redirects to the shop URL.
 
 ## Checks
 
 ```bash
+npm run clone:services
 npm run test:unit
 npm run test:scenarios
 npm run test:mvp
 npm run build
 ```
 
-CI runs the same checks and blocks deploy when they fail.
+CI clones the published service repos, runs the warehouse checks, and blocks deploy when they fail.
 
 ## Render
 
-This app is a **Node** web service (see `render.yaml` `runtime: node`). There is **no Dockerfile**.
+The warehouse is a **Node** web service (see `render.yaml` `runtime: node`). There is **no Dockerfile**. Shop, notify, channels, shipping, MCP, agent, and BI deploy from their own repositories. They share one Postgres until a later database split.
 
 If deploy fails with `failed to read dockerfile: open Dockerfile: no such file or directory`, the service Environment is still **Docker**.
 
@@ -57,17 +79,18 @@ If deploy fails with `failed to read dockerfile: open Dockerfile: no such file o
 5. Confirm **Start Command**: `npm run start`
 6. Confirm **Health Check Path**: `/api/health`
 
-Set these on the service:
+Set these on the warehouse service:
 
 | Variable | Where |
 |---|---|
-| `DATABASE_URL` | Postgres connection string |
+| `DATABASE_URL` | Warehouse Postgres connection string |
+| `SERVICE_TOKEN` | Shared secret on every service |
+| `SHOP_URL` / `NEXT_PUBLIC_SHOP_URL` | Shop public URL |
+| `NOTIFY_URL` / `CHANNELS_URL` / `SHIPPING_URL` | Sidecar URLs |
 | `GOOGLE_CLIENT_ID` | Google OAuth client |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth client |
-| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` | Optional live email |
-| `RESEND_API_KEY` | Optional live email when SMTP is unset |
-| `TELEGRAM_BOT_TOKEN` | Optional live Telegram bot |
-| `WHATSAPP_TOKEN` / `WHATSAPP_PHONE_NUMBER_ID` | Optional live WhatsApp Cloud API |
+
+Notification provider secrets belong on the notify service only.
 
 Do not set `WMS_ALLOW_HEADER_AUTH` or `WMS_LOCAL_SIGNIN` on Render.
 

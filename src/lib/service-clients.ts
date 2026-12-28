@@ -1,0 +1,51 @@
+import {
+  channelsBaseUrl,
+  notifyBaseUrl,
+  serviceJson,
+  shippingBaseUrl,
+  type ShippingLabel,
+} from "@playsmart/contract";
+
+export async function drainNotify(fail?: string) {
+  return serviceJson<{ processed: number }>(`${notifyBaseUrl()}/drain`, {
+    method: "POST",
+    body: JSON.stringify(fail ? { fail } : {}),
+  });
+}
+
+export async function notifyChannelStatus() {
+  try {
+    return await serviceJson<{
+      channels: Array<{ channel: string; mode: "live" | "simulated" }>;
+    }>(`${notifyBaseUrl()}/status`);
+  } catch {
+    return {
+      channels: [
+        { channel: "email", mode: "simulated" as const },
+        { channel: "telegram", mode: "simulated" as const },
+        { channel: "whatsapp", mode: "simulated" as const },
+      ],
+    };
+  }
+}
+
+export async function replayNotify(payload: unknown) {
+  return serviceJson<{ status: string; error?: string | null }>(`${notifyBaseUrl()}/replay`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function drainChannels() {
+  return serviceJson<{ processed: number }>(`${channelsBaseUrl()}/drain`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export async function requestShippingLabel(packTaskId: string, fail?: boolean): Promise<ShippingLabel> {
+  return serviceJson<ShippingLabel>(`${shippingBaseUrl()}/labels`, {
+    method: "POST",
+    body: JSON.stringify({ packTaskId, fail: Boolean(fail) }),
+  });
+}

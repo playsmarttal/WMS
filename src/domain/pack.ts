@@ -17,8 +17,8 @@ import {
 } from "@/db/schema";
 import { recordAudit } from "@/domain/audit";
 import { suggestBoxForPack } from "@/domain/boxes";
-import { issueSimulatedLabel } from "@/domain/carrier";
 import { he } from "@/i18n/he";
+import { requestShippingLabel } from "@/lib/service-clients";
 
 async function defaultPackerId() {
   const db = getDb();
@@ -486,15 +486,25 @@ export async function completePack(
   let carrierName: string | null;
   if (courier) {
     try {
-      const label = issueSimulatedLabel(packTaskId, {
-        fail: options?.simulateCarrierFailure,
-      });
+      const label = await requestShippingLabel(packTaskId, options?.simulateCarrierFailure);
       tracking = label.tracking;
       labelUrl = label.labelUrl;
       carrierName = label.carrierName;
     } catch (error) {
-      const { recordDeadLetter } = await import("@/domain/mvp");
-      await recordDeadLetter("courier", packTaskId, error instanceof Error ? error.message : "courier failed");
+      const { sendNotice } = await import("@/domain/mvp");
+      const { parseRecipientList } = await import("@/domain/notify");
+      const { settings } = await import("@/db/schema");
+      const [ops] = await db
+        .select()
+        .from(settings)
+        .where(eq(settings.key, "ops_notice_recipients"))
+        .limit(1);
+      await sendNotice({
+        kind: "integration_failed",
+        recipients: parseRecipientList(ops?.value ?? "ofir@playsmart.local"),
+        subject: "קריאה חיצונית נכשלה",
+        body: error instanceof Error ? error.message : "courier failed",
+      });
       throw error;
     }
   } else {

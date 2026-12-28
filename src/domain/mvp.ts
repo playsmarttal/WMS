@@ -32,14 +32,8 @@ import {
 } from "@/db/schema";
 import { allocateOrder } from "@/domain/allocate";
 import { recordAudit } from "@/domain/audit";
-import {
-  channelMode,
-  deliverChannel,
-  enabledNotifyChannels,
-  parseRecipientList,
-  withNotifyRetry,
-  type NotifyChannel,
-} from "@/domain/notify";
+import { enabledNotifyChannels, parseRecipientList, type NotifyChannel } from "@/domain/notify";
+import { drainChannels, drainNotify, notifyChannelStatus, replayNotify } from "@/lib/service-clients";
 import {
   parseCatalogOrder,
   POLICIES_ORDER_KEY,
@@ -189,10 +183,12 @@ export async function listNotifyChannels() {
     ),
   };
   const enabled = new Set(enabledNotifyChannels(settingsMap));
+  const remote = await notifyChannelStatus();
+  const modes = new Map(remote.channels.map((row) => [row.channel, row.mode]));
   return (["email", "telegram", "whatsapp"] as const).map((channel) => ({
     channel,
     enabled: enabled.has(channel),
-    mode: channelMode(channel),
+    mode: modes.get(channel) ?? "simulated",
     recipients:
       channel === "email"
         ? settingsMap.gift_notice_recipients
@@ -212,15 +208,18 @@ export async function sendNotice(input: {
   await ensureMvpDefaults();
   const sender = await setting("email_sender", "warehouse@playsmart.local");
   if (input.kind === "channel_update") {
-    return recordOutbound({
+    const row = await recordOutbound({
       kind: input.kind,
       channel: "channel",
       sender,
       recipients: input.recipients,
       subject: input.subject,
       body: input.body,
-      status: "recorded",
+      status: "queued",
+      attempts: 0,
     });
+    void drainChannels().catch(() => undefined);
+    return row;
   }
 
   const settingsMap = {
@@ -247,60 +246,25 @@ export async function sendNotice(input: {
       );
       continue;
     }
-    try {
-      const delivered = await withNotifyRetry(() =>
-        deliverChannel({
-          kind: input.kind,
-          channel,
-          recipients,
-          subject: input.subject,
-          body: input.body,
-          sender,
-        }),
-      );
-      rows.push(
-        await recordOutbound({
-          kind: input.kind,
-          channel,
-          sender,
-          recipients,
-          subject: input.subject,
-          body: input.body,
-          status: delivered.value.mode === "live" ? "sent" : "simulated",
-          attempts: delivered.attempts,
-          error:
-            delivered.value.providerId === "unverified-sender"
-              ? "כתובת השולח אינה על דומיין מאומת. ההודעה נרשמה כהדמיה."
-              : null,
-        }),
-      );
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "notify failed";
-      rows.push(
-        await recordOutbound({
-          kind: input.kind,
-          channel,
-          sender,
-          recipients,
-          subject: input.subject,
-          body: input.body,
-          status: "failed",
-          attempts: 3,
-          error: message,
-        }),
-      );
-      await writeDeadLetter(
-        `notify:${channel}`,
-        JSON.stringify({
-          kind: input.kind,
-          channel,
-          recipients,
-          subject: input.subject,
-          body: input.body,
-        }),
-        message,
-      );
-    }
+    rows.push(
+      await recordOutbound({
+        kind: input.kind,
+        channel,
+        sender,
+        recipients,
+        subject: input.subject,
+        body: input.body,
+        status: "queued",
+        attempts: 0,
+      }),
+    );
+  }
+  const fail =
+    process.env.ALLOW_TEST_OVERRIDES === "1" ? process.env.NOTIFY_FAIL : undefined;
+  if (process.env.ALLOW_TEST_OVERRIDES === "1") {
+    await drainNotify(fail).catch(() => undefined);
+  } else {
+    void drainNotify().catch(() => undefined);
   }
   return rows[0] ?? null;
 }
@@ -1469,15 +1433,16 @@ export async function replayDeadLetter(id: string, actorId: string) {
               "tal@playsmart.local, ofir@playsmart.local, shelly@playsmart.local",
             ),
           );
-    const sent = await sendNotice({
+    const sent = await replayNotify({
       kind: payload.kind,
-      recipients: emailRecipients,
+      channel: payload.channel,
+      recipients: payload.channel === "email" ? payload.recipients : emailRecipients,
       subject: payload.subject,
       body: payload.body,
-      channels: [payload.channel],
+      sender: await setting("email_sender", "warehouse@playsmart.local"),
     });
-    if (!sent || sent.status === "failed") {
-      throw new Error(sent?.error ?? "ההרצה מחדש נכשלה");
+    if (sent.status === "failed") {
+      throw new Error(sent.error ?? "ההרצה מחדש נכשלה");
     }
   }
   await db.update(deadLetters).set({ status: "replayed" }).where(eq(deadLetters.id, id));
