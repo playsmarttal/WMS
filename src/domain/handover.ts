@@ -6,20 +6,9 @@ import {
   orders,
   packTaskLines,
   parcels,
-  users,
 } from "@/db/schema";
+import { requireActor } from "@/domain/actor";
 import { recordAudit } from "@/domain/audit";
-
-async function defaultUserId() {
-  const db = getDb();
-  const [u] = await db
-    .select()
-    .from(users)
-    .where(eq(users.email, "rotem@playsmart.local"))
-    .limit(1);
-  if (!u) throw new Error("Default user missing — run npm run db:seed");
-  return u.id;
-}
 
 export async function listAwaitingHandover() {
   const db = getDb();
@@ -44,9 +33,9 @@ export async function listAwaitingHandover() {
     .orderBy(parcels.createdAt);
 }
 
-export async function handoverByTracking(tracking: string, userId?: string) {
+export async function handoverByTracking(tracking: string, userId: string) {
   const db = getDb();
-  const uid = userId ?? (await defaultUserId());
+  const uid = requireActor(userId);
   const code = tracking.trim();
 
   const [parcel] = await db

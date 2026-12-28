@@ -281,6 +281,13 @@ async function main() {
     if (!u) throw new Error("picker missing");
   });
 
+  await scenario("a missing email never signs in as a demo user", async () => {
+    for (const email of [undefined, null, "", "   "]) {
+      const found = await resolveUser(email).catch(() => null);
+      if (found) throw new Error(`no email resolved to ${found.email}`);
+    }
+  });
+
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 }

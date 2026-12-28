@@ -59,7 +59,8 @@ export async function listActiveUsers(): Promise<SessionUser[]> {
 }
 
 export async function resolveUser(email?: string | null): Promise<SessionUser> {
-  const target = (email ?? "").trim() || "rotem@playsmart.local";
+  const target = (email ?? "").trim();
+  if (!target) throw new Error("User not found: no email");
   const [person] = groupUserRoles(await userRoleQuery(target));
   if (!person) throw new Error(`User not found: ${target}`);
   return person;

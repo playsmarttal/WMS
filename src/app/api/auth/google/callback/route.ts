@@ -3,6 +3,7 @@ import { recordAudit } from "@/domain/audit";
 import { resolveUser, SESSION_COOKIE } from "@/domain/session";
 import { signSessionEmail } from "@/domain/session-cookie";
 import { appOrigin } from "@/lib/app-origin";
+import { verifiedGoogleEmail, type GoogleProfile } from "@/lib/google-profile";
 import { OAUTH_REDIRECT_COOKIE, OAUTH_STATE_COOKIE } from "../route";
 
 function cookieValue(req: Request, name: string): string | undefined {
@@ -56,9 +57,9 @@ export async function GET(req: Request) {
   const profileRes = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
     headers: { authorization: `Bearer ${token.access_token}` },
   });
-  const profile = (await profileRes.json()) as { email?: string };
+  const profile = (await profileRes.json().catch(() => ({}))) as GoogleProfile;
   try {
-    const user = await resolveUser(profile.email);
+    const user = await resolveUser(profileRes.ok ? verifiedGoogleEmail(profile) : null);
     await recordAudit({ userId: user.id, action: "login", entityType: "user", entityId: user.id, detail: user.email });
     const res = NextResponse.redirect(new URL("/", origin));
     res.cookies.set(SESSION_COOKIE, await signSessionEmail(user.email), {
