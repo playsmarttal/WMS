@@ -183,8 +183,18 @@ test("a product scan finds the only open line with that barcode", () => {
   assert.equal(matchOpenPickLine(scanLines, "PS-1001"), "line-a");
 });
 
-test("a shared location needs the product when both lines are still open", () => {
-  assert.throws(() => matchOpenPickLine(scanLines, "A-01-01"), /יותר משורה אחת/);
+test("a shelf shared by several lines can be scanned, and scanned again", () => {
+  assert.equal(matchOpenPickLine(scanLines, "A-01-01"), "line-a");
+  const scanned = scanLines.map((line) => ({ ...line, locationScanned: true }));
+  assert.equal(matchOpenPickLine(scanned, "A-01-01"), "line-a");
+});
+
+test("the same product twice on one shelf fills the first open line", () => {
+  const lines = [
+    { ...scanLines[0], location: "A-01-01", locationScanned: true },
+    { ...scanLines[0], id: "gift", location: "A-01-01", locationScanned: true },
+  ];
+  assert.equal(matchOpenPickLine(lines, "PS-1001"), "line-a");
 });
 
 test("a repeated product uses the line whose location was already scanned", () => {

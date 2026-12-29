@@ -9,7 +9,7 @@ process.env.WMS_ALLOW_HEADER_AUTH = "1";
 import { spawnSync } from "node:child_process";
 import { eq } from "drizzle-orm";
 import { getDb } from "../src/db";
-import { baskets, products, users } from "../src/db/schema";
+import { baskets, inventoryTransactions, locations, products, users } from "../src/db/schema";
 import { createSimulatedOrder } from "../src/domain/orders";
 import {
   completePick,
@@ -117,6 +117,55 @@ async function main() {
     });
     if (t1.lines[0].pickedQty !== 1 || t2.lines[0].pickedQty !== 1) {
       throw new Error("idempotency failed");
+    }
+    await completePick(task.id, picker.id);
+  });
+
+  await scenario("two products on one shelf are picked after one shelf scan", async () => {
+    const tag = Date.now();
+    const [shelf] = await db
+      .insert(locations)
+      .values({ row: "SH", column: String(tag), bin: "1", locationType: "pick" })
+      .returning();
+    const pair = await db
+      .insert(products)
+      .values(
+        [1, 2].map((n) => ({
+          sku: `SH-${tag}-${n}`,
+          barcode: `SH${tag}${n}`,
+          description: `Shelf ${n}`,
+          consumerPrice: "10",
+        })),
+      )
+      .returning();
+    await db.insert(inventoryTransactions).values(
+      pair.map((product) => ({
+        type: "opening_balance" as const,
+        productId: product.id,
+        toLocationId: shelf.id,
+        quantity: 5,
+      })),
+    );
+    const { order } = await createSimulatedOrder({
+      type: "standard",
+      priceTier: "consumer",
+      recipientName: "Shelf",
+      recipientPhone: "050",
+      shipStreet: "a",
+      shipCity: "b",
+      lines: pair.map((product) => ({ productId: product.id, quantity: 1 })),
+      userId: picker.id,
+    });
+    const [spare] = await db.insert(baskets).values({ barcode: `SH-${tag}` }).returning();
+    const task = await startPick(order.id, spare.barcode, picker.id);
+    const codes = [task.lines[0].location, pair[1].barcode, pair[0].barcode];
+    for (const [index, barcode] of codes.entries()) {
+      await scanPickLine({
+        pickTaskId: task.id,
+        barcode,
+        clientScanId: `scenario-shelf-${tag}-${index}`,
+        userId: picker.id,
+      });
     }
     await completePick(task.id, picker.id);
   });
