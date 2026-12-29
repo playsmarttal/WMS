@@ -766,6 +766,7 @@ body {
 }
 
 .notification-settings {
+  scroll-margin-top: 96px;
   grid-column: 1 / -1;
 }
 
