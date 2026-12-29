@@ -12,33 +12,18 @@ import {
   products,
   scanEvents,
   stockAllocations,
-  users,
 } from "@/db/schema";
+import { requireActor } from "@/domain/actor";
 import { recordAudit } from "@/domain/audit";
 import { availableQty } from "@/domain/stock";
-
-async function defaultPickerId() {
-  const db = getDb();
-  const [picker] = await db
-    .select()
-    .from(users)
-    .where(eq(users.email, "rotem@playsmart.local"))
-    .limit(1);
-  if (!picker) throw new Error("Picker user missing — run npm run db:seed");
-  return picker.id;
-}
-
-async function actorId(userId?: string) {
-  return userId ?? (await defaultPickerId());
-}
 
 export async function startPick(
   orderId: string,
   basketBarcode: string,
-  userId?: string,
+  userId: string,
 ) {
   const db = getDb();
-  const pickerId = await actorId(userId);
+  const pickerId = requireActor(userId);
 
   const [order] = await db
     .select()
@@ -229,10 +214,10 @@ export async function scanPickLine(input: {
   pickTaskId?: string;
   barcode: string;
   clientScanId: string;
-  userId?: string;
+  userId: string;
 }) {
   const db = getDb();
-  const pickerId = await actorId(input.userId);
+  const pickerId = requireActor(input.userId);
 
   // Idempotent replay (NFR-6): same clientScanId returns current task
   const [prior] = await db
@@ -347,11 +332,11 @@ export async function scanPickLine(input: {
 /** R10: line complete when qty met or marked short. */
 export async function markShort(
   pickTaskLineId: string,
-  userId?: string,
+  userId: string,
   foundQty?: number,
 ) {
   const db = getDb();
-  const pickerId = await actorId(userId);
+  const pickerId = requireActor(userId);
 
   const [row] = await db
     .select({
@@ -434,9 +419,9 @@ export async function markShort(
   return getPickTask(row.task.id);
 }
 
-export async function completePick(pickTaskId: string, userId?: string) {
+export async function completePick(pickTaskId: string, userId: string) {
   const db = getDb();
-  const pickerId = await actorId(userId);
+  const pickerId = requireActor(userId);
   const task = await getPickTask(pickTaskId);
 
   if (task.status !== "in_progress") {
@@ -485,11 +470,11 @@ export async function completePick(pickTaskId: string, userId?: string) {
 
 export async function cancelPick(
   pickTaskId: string,
-  reason?: string,
-  userId?: string,
+  reason: string | undefined,
+  userId: string,
 ) {
   const db = getDb();
-  const pickerId = await actorId(userId);
+  const pickerId = requireActor(userId);
   const task = await getPickTask(pickTaskId);
 
   if (task.status !== "in_progress" && task.status !== "open") {

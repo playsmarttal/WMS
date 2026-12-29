@@ -273,6 +273,13 @@ async function main() {
     if (!rejected) throw new Error("product scan was accepted before location");
   });
 
+  await scenario("a missing email never signs in as a demo user", async () => {
+    for (const email of [undefined, null, "", "   "]) {
+      const found = await resolveUser(email).catch(() => null);
+      if (found) throw new Error(`no email resolved to ${found.email}`);
+    }
+  });
+
   await scenario("session users exist", async () => {
     const [u] = await db
       .select()
