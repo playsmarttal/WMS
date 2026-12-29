@@ -56,7 +56,17 @@ import { groupFailures } from "../src/lib/failure-text";
 import { shopPublicUrl } from "../src/lib/shop-url";
 import { addDays, buildForecast, holidayOn, seasonDays, type DailySale } from "../src/domain/forecast";
 import { sampleSales } from "../src/domain/forecast-sample";
-import { forecastQuerySchema } from "../src/lib/validators";
+import { forecastQuerySchema, insightsQuerySchema } from "../src/lib/validators";
+import { biViewsFor, canOpenBiView } from "../src/domain/bi-views";
+import { SAMPLE_COUPONS, sampleOrders } from "../src/domain/insights-sample";
+import {
+  buildInsights,
+  countEmptyDays,
+  trendOf,
+  type InsightInput,
+  type SaleLine,
+  type SaleOrder,
+} from "../src/domain/sales-insights";
 
 let passed = 0;
 let failed = 0;
@@ -764,13 +774,169 @@ test("sample sales are the same every time and give a useful mix", () => {
   assert.ok(rows.some((row) => row.state === "now") && rows.some((row) => row.state === "ok"));
 });
 
-test("forecast settings are checked, and buyers can open the screen", () => {
+test("forecast settings are checked", () => {
   assert.deepEqual(forecastQuerySchema.parse({}), { source: "real", leadDays: 14, coverDays: 28 });
   for (const bad of [{ leadDays: "0" }, { leadDays: "x" }, { coverDays: "900" }, { source: "other" }]) {
     assert.equal(forecastQuerySchema.safeParse(bad).success, false);
   }
-  assert.equal(canAccess(["purchasing"], "forecast"), true);
-  assert.equal(canAccess(["picker"], "forecast"), false);
+});
+
+/** Orders for one or more products. Days count back from today; 1 is yesterday. */
+type Sale = { ago: number; quantity: number; price?: number; code?: string; product?: string; first?: boolean; discount?: number };
+function insightsFor(sales: Sale[], extra: Partial<InsightInput> = {}) {
+  const orderRows: SaleOrder[] = [];
+  const lineRows: SaleLine[] = [];
+  sales.forEach((sale, i) => {
+    orderRows.push({
+      id: `o${i}`,
+      day: addDays("2026-06-01", -sale.ago),
+      code: sale.code ?? null,
+      discount: sale.discount ?? 0,
+      channel: "website",
+      store: false,
+      firstOrder: sale.first ?? false,
+    });
+    lineRows.push({ orderId: `o${i}`, productId: sale.product ?? "a", quantity: sale.quantity, unitPrice: sale.price ?? 10 });
+  });
+  return buildInsights({
+    today: "2026-06-01",
+    days: 28,
+    orders: orderRows,
+    lines: lineRows,
+    products: ["a", "b"].map((id) => ({ productId: id, sku: `PS-${id}`, description: id, category: null })),
+    coupons: [{ code: "NOA10", influencer: "נועה", commissionPct: 10 }, { code: "SUMMER", influencer: null, commissionPct: 0 }],
+    lifts: {},
+    emptyDays: new Map(),
+    firstSold: new Map([["a", "2025-01-01"], ["b", "2025-01-01"]]),
+    comparable: true,
+    ...extra,
+  });
+}
+const daily = (from: number, to: number, sale: Partial<Sale> = {}): Sale[] =>
+  Array.from({ length: to - from + 1 }, (_, i) => ({ ago: from + i, quantity: 1, ...sale }));
+
+test("each role lands on its own business view", () => {
+  assert.equal(biViewsFor(["marketing"])[0], "marketing");
+  assert.equal(biViewsFor(["sales"])[0], "sales");
+  assert.equal(biViewsFor(["ops"])[0], "operations");
+  assert.equal(biViewsFor(["purchasing"])[0], "operations");
+  assert.deepEqual(biViewsFor(["admin"]), ["management", "marketing", "sales", "operations"]);
+  assert.deepEqual(biViewsFor(["picker"]), []);
+  assert.equal(canOpenBiView(["sales"], "marketing"), false);
+  assert.equal(canAccess(["picker"], "bi"), false);
+  assert.equal(canAccess(["purchasing"], "bi"), true);
+});
+
+test("influencer results use net sales, any letter case, and count new customers", () => {
+  const { influencers, totals } = insightsFor([
+    { ago: 1, quantity: 10, code: " noa10 ", discount: 10, first: true },
+    { ago: 2, quantity: 10, code: "NOA10" },
+    { ago: 3, quantity: 20 },
+    { ago: 4, quantity: 1, code: "SUMMER" },
+    { ago: 40, quantity: 1, code: "NOA10" },
+  ]);
+  const noa = influencers[0];
+  assert.equal(noa.name, "נועה");
+  assert.deepEqual([noa.orders, noa.previousOrders, noa.revenue, noa.commission], [2, 1, 190, 19]);
+  assert.equal(noa.newCustomerPct, 50);
+  assert.equal(influencers[1].known, false);
+  assert.equal(influencers[1].commission, 0);
+  assert.equal(totals.influencerPct, 50);
+  assert.equal(totals.revenue, 400);
+});
+
+test("small swings are not called a trend", () => {
+  assert.equal(trendOf(12, 9), "steady");
+  assert.equal(trendOf(4, 0), "steady");
+  assert.equal(trendOf(60, 28), "up");
+  assert.equal(trendOf(5, 28), "down");
+});
+
+test("a rise is linked to the influencer whose code brought it", () => {
+  const { products } = insightsFor([...daily(1, 56), ...daily(1, 28, { quantity: 2, code: "NOA10" })]);
+  assert.deepEqual(products[0].reasons, [{ kind: "influencer", influencer: "נועה", units: 56, of: 84 }]);
+});
+
+test("a drop is linked to days without stock", () => {
+  const { products } = insightsFor([...daily(20, 28), ...daily(29, 56)], {
+    emptyDays: new Map([["a", { now: 19, before: 0 }]]),
+  });
+  assert.equal(products[0].trend, "down");
+  assert.deepEqual(products[0].reasons, [{ kind: "stock", days: 19 }]);
+});
+
+test("a lower price can explain a rise but never a drop", () => {
+  const rise = insightsFor([...daily(1, 28, { quantity: 3, price: 8 }), ...daily(29, 56)]);
+  assert.deepEqual(rise.products[0].reasons, [{ kind: "price", changePct: -20 }]);
+  const drop = insightsFor([...daily(1, 28, { price: 8 }), ...daily(29, 56, { quantity: 3 })]);
+  assert.deepEqual(drop.products[0].reasons, [{ kind: "unknown" }]);
+});
+
+test("one large order and a new product are named as such", () => {
+  const bulk = insightsFor([...daily(1, 56), { ago: 5, quantity: 60 }]);
+  assert.deepEqual(bulk.products[0].reasons, [{ kind: "bulk", units: 60, of: 88 }]);
+  const fresh = insightsFor(daily(1, 20), { firstSold: new Map([["a", "2026-05-12"]]) });
+  assert.deepEqual(fresh.products[0].reasons, [{ kind: "new", since: "2026-05-12" }]);
+});
+
+test("the end of a season explains a drop after it", () => {
+  // 28 days ending 1 January 2027, against the four weeks around Hanukkah.
+  const { products } = insightsFor([], {
+    today: "2026-12-29",
+    lifts: { hanukkah: 1 },
+    orders: [
+      { id: "x", day: "2026-11-20", code: null, discount: 0, channel: "website", store: false, firstOrder: false },
+      { id: "y", day: "2026-12-20", code: null, discount: 0, channel: "website", store: false, firstOrder: false },
+      ...Array.from({ length: 9 }, (_, i) => ({
+        id: `x${i}`, day: "2026-11-21", code: null, discount: 0, channel: "website", store: false, firstOrder: false,
+      })),
+    ],
+    lines: [
+      { orderId: "x", productId: "a", quantity: 20, unitPrice: 1 },
+      ...Array.from({ length: 9 }, (_, i) => ({ orderId: `x${i}`, productId: "a", quantity: 20, unitPrice: 1 })),
+      { orderId: "y", productId: "a", quantity: 110, unitPrice: 1 },
+    ],
+  });
+  assert.equal(products[0].trend, "down");
+  const [reason] = products[0].reasons;
+  assert.ok(reason.kind === "season" && reason.season === "hanukkah" && reason.ending);
+});
+
+test("without an earlier period there are no trends and no reasons", () => {
+  const { products } = insightsFor(daily(1, 28, { quantity: 5 }), { comparable: false });
+  assert.equal(products[0].changePct, null);
+  assert.deepEqual(products[0].reasons, []);
+});
+
+test("an empty shelf is counted only for days with nothing at all", () => {
+  const moves = [
+    { day: "2026-05-01", change: 5 },
+    { day: "2026-05-11", change: -5 },
+    { day: "2026-05-15", change: 3 },
+  ];
+  assert.equal(countEmptyDays(moves, "2026-05-10", 10), 3);
+});
+
+test("sample orders are repeatable, and named as samples", () => {
+  const items = STOREFRONT_PRODUCTS.map((item) => ({
+    productId: item.sku, sku: item.sku, description: item.description, category: item.category,
+    consumerPrice: Number(item.consumerPrice),
+  }));
+  const sample = sampleOrders(items, "2026-12-29", 28);
+  assert.deepEqual(sample.orders, sampleOrders(items, "2026-12-29", 28).orders);
+  assert.ok(SAMPLE_COUPONS.every((coupon) => coupon.influencer?.includes("(דוגמה)")));
+  const kinds = new Set(
+    buildInsights({ today: "2026-12-29", days: 28, products: items, coupons: SAMPLE_COUPONS, lifts: {}, comparable: true, ...sample })
+      .products.flatMap((product) => product.reasons.map((reason) => reason.kind)),
+  );
+  for (const kind of ["influencer", "price", "stock"] as const) assert.ok(kinds.has(kind), kind);
+});
+
+test("insight requests are checked", () => {
+  assert.deepEqual(insightsQuerySchema.parse({ view: "marketing", days: "90" }), { view: "marketing", days: 90, source: "real" });
+  for (const bad of [{}, { view: "operations" }, { view: "sales", days: "5" }]) {
+    assert.equal(insightsQuerySchema.safeParse(bad).success, false);
+  }
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

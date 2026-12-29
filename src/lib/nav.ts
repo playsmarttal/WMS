@@ -13,6 +13,7 @@ export type NavItem = {
 export const NAV_ITEMS: NavItem[] = [
   { href: "/", screen: "home", label: he.nav.home, icon: "grid", group: "work" },
   { href: "/ops", screen: "ops", label: he.nav.ops, icon: "home", group: "work" },
+  { href: "/bi", screen: "bi", label: he.nav.bi, icon: "chart", group: "work" },
   { href: "/desk", screen: "orders", label: he.nav.desk, icon: "orders", group: "work" },
   { href: "/pick", screen: "pick", label: he.nav.pick, icon: "scan", group: "work" },
   { href: "/pack", screen: "pack", label: he.nav.pack, icon: "box", group: "work" },
@@ -22,7 +23,6 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/counts", screen: "counts", label: he.nav.counts, icon: "list", group: "inventory" },
   { href: "/locations", screen: "locations", label: he.nav.locations, icon: "pin", group: "inventory" },
   { href: "/products", screen: "products", label: he.nav.products, icon: "tag", group: "inventory" },
-  { href: "/forecast", screen: "forecast", label: he.nav.forecast, icon: "chart", group: "inventory" },
   { href: "/history", screen: "history", label: he.nav.history, icon: "clock", group: "inventory" },
   { href: "/returns", screen: "returns", label: he.nav.returns, icon: "returns", group: "inventory" },
   { href: "/promotions", screen: "promotions", label: he.nav.promotions, icon: "percent", group: "more" },

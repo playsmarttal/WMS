@@ -10,6 +10,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "../src/db";
 import { channels, locations, orderLines, orders, products, users } from "../src/db/schema";
 import { stockForecast } from "../src/domain/forecast-data";
+import { salesInsights } from "../src/domain/insights-data";
 import { createSimulatedOrder } from "../src/domain/orders";
 import { completePick, scanPickLine, startPick } from "../src/domain/pick";
 import { completePack, scanPackLine, startPack } from "../src/domain/pack";
@@ -478,6 +479,67 @@ async function main() {
     if (row.incoming !== 7) throw new Error(`expected 7 on the way, got ${row.incoming}`);
     if (row.available !== -1) throw new Error(`expected -1 free after the waiting order, got ${row.available}`);
     if (row.state !== "now" || row.suggestedQty < 42 - 6) throw new Error(`state ${row.state} qty ${row.suggestedQty}`);
+  });
+
+  await scenario("marketing view reads influencers, new customers and returns from real orders", async () => {
+    const stamp = Date.now();
+    const [channel] = await db.select().from(channels).limit(1);
+    const [item] = await db
+      .insert(products)
+      .values({ sku: `MK-${stamp}`, barcode: `MK${stamp}`, description: "פריט לשיווק", consumerPrice: "10" })
+      .returning();
+    const person = await saveInfluencer(`משפיען ${stamp}`, "10");
+    const code = `MK${stamp}`;
+    await saveCoupon(code, person.id, "0");
+    const phone = `05${String(stamp).slice(-8)}`;
+    const place = async (key: string, daysAgo: number, over: Partial<typeof orders.$inferInsert> = {}) => {
+      const [order] = await db
+        .insert(orders)
+        .values({
+          channelId: channel.id,
+          externalId: `MK-${stamp}-${key}`,
+          status: "handed_over",
+          recipientName: "בדיקה",
+          recipientPhone: phone,
+          shipStreet: "אלנבי",
+          shipCity: "תל אביב",
+          createdAt: new Date(Date.now() - daysAgo * 86_400_000),
+          ...over,
+        })
+        .returning();
+      await db.insert(orderLines).values({ orderId: order.id, productId: item.id, quantity: 10, unitPrice: "10" });
+      return order;
+    };
+    await place("old", 70);
+    // The same customer, written with a dash, is not new. The second one is.
+    await place("again", 3, {
+      couponCodeSnapshot: code.toLowerCase(),
+      recipientPhone: `${phone.slice(0, 3)}-${phone.slice(3)}`,
+      discountAmount: "20",
+    });
+    await place("fresh", 2, { couponCodeSnapshot: code, recipientPhone: `9${phone}` });
+    await place("cancelled", 2, { couponCodeSnapshot: code, status: "cancelled" });
+    const sentBack = await place("returned", 2, { couponCodeSnapshot: code });
+    const [admin] = await db.select().from(users).where(eq(users.email, "tal@playsmart.local")).limit(1);
+    const [shelf] = await db.select().from(locations).limit(1);
+    await createReturn({
+      orderId: sentBack.id,
+      productId: item.id,
+      quantity: 10,
+      disposition: "restock",
+      locationId: shelf.id,
+      actorId: admin.id,
+    });
+
+    const answer = await salesInsights({ source: "real", view: "marketing", days: 28 });
+    const row = answer.insights?.influencers.find((entry) => entry.name === person.name);
+    if (!row) throw new Error("influencer missing");
+    const got = [row.orders, row.revenue, row.commission, row.newCustomerPct].join();
+    if (got !== "2,180,18,50") throw new Error(`orders, revenue, commission, new customers: ${got}`);
+    if (row.topProduct !== item.description) throw new Error(`top product ${row.topProduct}`);
+    if (JSON.stringify(answer).includes(phone)) throw new Error("a customer phone left the server");
+    const sales = await salesInsights({ source: "real", view: "sales", days: 28 });
+    if (sales.insights?.influencers.length !== 0) throw new Error("the sales view shows commissions");
   });
 
   await scenario("seeded users exist", async () => {

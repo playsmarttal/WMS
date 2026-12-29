@@ -117,6 +117,12 @@ export const forecastQuerySchema = z.object({
   coverDays: z.coerce.number().int().min(7).max(120).default(28),
 });
 
+export const insightsQuerySchema = z.object({
+  view: z.enum(["management", "marketing", "sales"]),
+  source: z.enum(["real", "sample"]).default("real"),
+  days: z.coerce.number().pipe(z.union([z.literal(7), z.literal(28), z.literal(90)])).default(28),
+});
+
 export const auditUndoSchema = z.object({
   eventId: uuid,
 });

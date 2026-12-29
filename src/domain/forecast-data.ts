@@ -35,7 +35,7 @@ export function warehouseToday(now = new Date()) {
 }
 
 /** Every line that takes stock counts, gifts included. Cancelled orders do not. */
-async function realSales(): Promise<DailySale[]> {
+export async function realSales(): Promise<DailySale[]> {
   const rows = await rowsOf<{ product_id: string; day: string; quantity: number }>(sql`
     select l.product_id,
       to_char(o.created_at at time zone 'Asia/Jerusalem', 'YYYY-MM-DD') as day,
