@@ -111,6 +111,12 @@ export const testNoticeSchema = z.object({
     .optional(),
 });
 
+export const forecastQuerySchema = z.object({
+  source: z.enum(["real", "sample"]).default("real"),
+  leadDays: z.coerce.number().int().min(1).max(90).default(14),
+  coverDays: z.coerce.number().int().min(7).max(120).default(28),
+});
+
 export const auditUndoSchema = z.object({
   eventId: uuid,
 });

@@ -16,6 +16,7 @@ export const SCREEN_ROLES = {
   policies: ["admin"],
   promotions: ["marketing"],
   reports: ["marketing", "ops", "operations"],
+  forecast: ["purchasing", "ops", "operations"],
   notices: ["ops", "operations", "admin"],
   history: ["ops", "operations", "marketing"],
   settings: ["admin"],

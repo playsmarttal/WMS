@@ -131,3 +131,12 @@ Guessed reports stay in place until the Storeman report list arrives.
 - Screen-level implementation notes: [`IMPLEMENTATION.md`](IMPLEMENTATION.md)
 
 The requirements document holds product behavior. Layout, control placement, and one-off interaction details stay in `IMPLEMENTATION.md`.
+
+## Stock forecast (`/forecast`)
+
+Shows when each product runs out and how much to order, from order history. Open to purchasing, operations and admin.
+
+- Needs at least 8 weeks of orders. Before that, the screen offers made-up sales, clearly labelled. They are generated in memory and never saved.
+- Cancelled orders are ignored. Gifts count, because they use stock.
+- Rises before Hanukkah, Purim, Passover, Rosh Hashana and the start of the school year are learned from history and follow the Hebrew calendar.
+- Limits: weeks when a product was out of stock look like low demand, promotions are not separated, and delivery time is one value for all suppliers.

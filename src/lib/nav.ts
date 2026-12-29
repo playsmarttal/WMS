@@ -22,6 +22,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/counts", screen: "counts", label: he.nav.counts, icon: "list", group: "inventory" },
   { href: "/locations", screen: "locations", label: he.nav.locations, icon: "pin", group: "inventory" },
   { href: "/products", screen: "products", label: he.nav.products, icon: "tag", group: "inventory" },
+  { href: "/forecast", screen: "forecast", label: he.nav.forecast, icon: "chart", group: "inventory" },
   { href: "/history", screen: "history", label: he.nav.history, icon: "clock", group: "inventory" },
   { href: "/returns", screen: "returns", label: he.nav.returns, icon: "returns", group: "inventory" },
   { href: "/promotions", screen: "promotions", label: he.nav.promotions, icon: "percent", group: "more" },

@@ -8,7 +8,8 @@ process.env.WMS_ALLOW_HEADER_AUTH = "1";
 
 import { eq } from "drizzle-orm";
 import { getDb } from "../src/db";
-import { locations, orders, products, users } from "../src/db/schema";
+import { channels, locations, orderLines, orders, products, users } from "../src/db/schema";
+import { stockForecast } from "../src/domain/forecast-data";
 import { createSimulatedOrder } from "../src/domain/orders";
 import { completePick, scanPickLine, startPick } from "../src/domain/pick";
 import { completePack, scanPackLine, startPack } from "../src/domain/pack";
@@ -422,6 +423,61 @@ async function main() {
     if (!messages.some((message) => message.kind === "channel_update" && message.status === "recorded")) {
       throw new Error("channel update missing");
     }
+  });
+
+  await scenario("forecast reads real sales, open purchase orders and waiting orders", async () => {
+    const stamp = Date.now();
+    const [channel] = await db.select().from(channels).limit(1);
+    const [item] = await db
+      .insert(products)
+      .values({
+        sku: `FC-${stamp}`,
+        barcode: `FC${stamp}`,
+        description: "פריט לתחזית",
+        consumerPrice: "10",
+      })
+      .returning();
+    const sell = async (daysAgo: number, quantity: number, status: "handed_over" | "cancelled" | "awaiting_stock") => {
+      const [order] = await db
+        .insert(orders)
+        .values({
+          channelId: channel.id,
+          externalId: `FC-${stamp}-${daysAgo}-${status}`,
+          status,
+          recipientName: "בדיקה",
+          recipientPhone: "0500000000",
+          shipStreet: "אלנבי",
+          shipCity: "תל אביב",
+          createdAt: new Date(Date.now() - daysAgo * 86_400_000),
+        })
+        .returning();
+      await db.insert(orderLines).values({ orderId: order.id, productId: item.id, quantity, unitPrice: "10" });
+    };
+    for (let week = 0; week < 10; week += 1) await sell(week * 7 + 3, 7, "handed_over");
+    await sell(5, 900, "cancelled");
+    await sell(0, 4, "awaiting_stock");
+    const [admin] = await db.select().from(users).where(eq(users.email, "tal@playsmart.local")).limit(1);
+    const [shelf] = await db.select().from(locations).limit(1);
+    const po = await createPurchaseOrder({
+      supplierName: "ספק תחזית",
+      productId: item.id,
+      quantity: 10,
+      actorId: admin.id,
+    });
+    await receivePurchaseOrder({
+      purchaseOrderId: po.id,
+      receivedQty: 3,
+      damagedQty: 0,
+      locationId: shelf.id,
+      actorId: admin.id,
+    });
+    const { forecast } = await stockForecast({ source: "real", leadDays: 14, coverDays: 28 });
+    const row = forecast?.rows.find((entry) => entry.productId === item.id);
+    if (!row) throw new Error("product missing from the forecast");
+    if (row.next28 !== 28) throw new Error(`expected 28 units in 28 days, got ${row.next28}`);
+    if (row.incoming !== 7) throw new Error(`expected 7 on the way, got ${row.incoming}`);
+    if (row.available !== -1) throw new Error(`expected -1 free after the waiting order, got ${row.available}`);
+    if (row.state !== "now" || row.suggestedQty < 42 - 6) throw new Error(`state ${row.state} qty ${row.suggestedQty}`);
   });
 
   await scenario("seeded users exist", async () => {
