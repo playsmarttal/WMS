@@ -30,6 +30,7 @@ export async function createSimulatedOrder(input: {
   deliveryInstruction?: string | null;
   recipientName: string;
   recipientPhone: string;
+  recipientEmail?: string | null;
   shipStreet: string;
   shipHouseNumber?: string;
   shipFloor?: string;
@@ -92,6 +93,7 @@ export async function createSimulatedOrder(input: {
       deliveryInstruction: input.deliveryInstruction ?? null,
       recipientName: input.recipientName,
       recipientPhone: input.recipientPhone,
+      recipientEmail: input.recipientEmail || null,
       shipStreet: input.shipStreet,
       shipHouseNumber: input.shipHouseNumber,
       shipFloor: input.shipFloor,

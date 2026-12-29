@@ -15,6 +15,9 @@ type OrderDetail = {
   type: string;
   recipientName: string;
   /** Pickers do not receive the address or the sales channel. */
+  recipientPhone?: string;
+  /** Only operations, sales and admins receive this. */
+  recipientEmail?: string | null;
   shipStreet?: string;
   shipHouseNumber?: string | null;
   shipCity: string;
@@ -90,6 +93,26 @@ function OrderDetailBody({
               <dt className="text-[var(--text-muted)]">{he.pack.customer}</dt>
               <dd className="font-bold">{detail.recipientName}</dd>
             </div>
+            {detail.recipientPhone && (
+              <div>
+                <dt className="text-[var(--text-muted)]">{he.mvp.phone}</dt>
+                <dd>
+                  <a className="underline" href={`tel:${detail.recipientPhone}`}>
+                    <Ltr>{detail.recipientPhone}</Ltr>
+                  </a>
+                </dd>
+              </div>
+            )}
+            {detail.recipientEmail && (
+              <div>
+                <dt className="text-[var(--text-muted)]">{he.mvp.email}</dt>
+                <dd className="break-words">
+                  <a className="underline" href={`mailto:${detail.recipientEmail}`}>
+                    <Ltr>{detail.recipientEmail}</Ltr>
+                  </a>
+                </dd>
+              </div>
+            )}
             <div>
               <dt className="text-[var(--text-muted)]">{he.mvp.destCity}</dt>
               <dd className="font-bold">

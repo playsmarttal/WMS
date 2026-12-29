@@ -7,6 +7,7 @@ const order = {
   externalId: "SIM-1",
   recipientName: "דנה",
   recipientPhone: "0501234567",
+  recipientEmail: "dana@example.com",
   shipStreet: "אלנבי",
   shipHouseNumber: "10",
   shipCity: "תל אביב",
@@ -23,11 +24,15 @@ test("a picker gets an order without its source, phone or address", () => {
   });
 });
 
-test("roles that contact or ship to the customer still get the full order", () => {
-  for (const role of ["packer", "sales", "operations", "ops", "marketing", "admin"]) {
-    assert.deepEqual(orderDetailFor([role], order), order);
+test("only operations, sales and admins get the customer's email", () => {
+  const { recipientEmail: email, ...withoutEmail } = order;
+  for (const role of ["sales", "operations", "ops", "admin"]) {
+    assert.equal(orderDetailFor([role], order).recipientEmail, email);
   }
-  assert.deepEqual(orderDetailFor(["picker", "packer"], order), order);
+  for (const role of ["packer", "marketing"]) {
+    assert.deepEqual(orderDetailFor([role], order), withoutEmail);
+  }
+  assert.deepEqual(orderDetailFor(["picker", "packer"], order), withoutEmail);
 });
 
 test("form lookups carry names only, and orders only for roles that work with them", () => {

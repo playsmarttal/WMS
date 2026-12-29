@@ -208,6 +208,8 @@ export const orders = pgTable("orders", {
   notes: text("notes"),
   recipientName: text("recipient_name").notNull(),
   recipientPhone: text("recipient_phone").notNull(),
+  /** For operations and sales only. Picking, packing and couriers never receive it. */
+  recipientEmail: text("recipient_email"),
   shipStreet: text("ship_street").notNull(),
   shipHouseNumber: text("ship_house_number"),
   shipFloor: text("ship_floor"),

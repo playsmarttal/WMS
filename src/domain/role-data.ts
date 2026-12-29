@@ -1,7 +1,8 @@
 /** What each role may read from orders and products. Applied on the server, so the browser never receives the rest. */
 
 const ORDER_CONTACT_ROLES = ["admin", "sales", "ops", "operations", "marketing", "packer"];
-const ORDER_LIST_ROLES = ["admin", "sales", "ops", "operations"];
+/** Who talks to customers. Also the only roles that list orders in forms. */
+const CUSTOMER_ROLES = ["admin", "sales", "ops", "operations"];
 
 const holds = (roles: string[], allowed: string[]) => roles.some((role) => allowed.includes(role));
 
@@ -13,14 +14,19 @@ const CONTACT_FIELDS = [
   "channelName",
 ] as const;
 
-/** Picking needs the goods, not where the order came from or how to reach the customer. */
-export function orderDetailFor<T extends Record<(typeof CONTACT_FIELDS)[number], unknown>>(
+/**
+ * Picking needs the goods, not where the order came from or how to reach the
+ * customer. Packing needs the address and phone for the label, not the email.
+ */
+export function orderDetailFor<T extends Record<(typeof CONTACT_FIELDS)[number] | "recipientEmail", unknown>>(
   roles: string[],
   order: T,
 ): Partial<T> {
-  if (holds(roles, ORDER_CONTACT_ROLES)) return order;
   const visible: Partial<T> = { ...order };
-  for (const field of CONTACT_FIELDS) delete visible[field];
+  if (!holds(roles, CUSTOMER_ROLES)) delete visible.recipientEmail;
+  if (!holds(roles, ORDER_CONTACT_ROLES)) {
+    for (const field of CONTACT_FIELDS) delete visible[field];
+  }
   return visible;
 }
 
@@ -36,7 +42,7 @@ export function lookupsFor<L>(
   return {
     products: data.products.map(({ id, sku, description }) => ({ id, sku, description })),
     locations: data.locations,
-    orders: holds(roles, ORDER_LIST_ROLES)
+    orders: holds(roles, CUSTOMER_ROLES)
       ? data.orders.map(({ id, externalId, status }) => ({ id, externalId, status }))
       : [],
   };
