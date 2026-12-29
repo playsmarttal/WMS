@@ -13,6 +13,7 @@ export const pickScanSchema = z
     pickTaskId: uuid.optional(),
     barcode: z.string().trim().min(1).max(64),
     clientScanId: z.string().trim().min(8).max(128),
+    quantity: z.number().int().min(1).max(999).optional(),
   })
   .refine((value) => Boolean(value.pickTaskLineId || value.pickTaskId), {
     message: "pick target required",
@@ -97,6 +98,17 @@ export const orderCreateSchema = z.object({
   allocate: z.boolean().optional(),
   deliveryMethod: z.enum(["courier", "store_run", "self_pickup"]).optional(),
   deliveryInstruction: z.string().trim().max(500).nullable().optional(),
+});
+
+export const testNoticeSchema = z.object({
+  targets: z
+    .object({
+      email: z.string().max(1000).optional(),
+      telegram: z.string().max(1000).optional(),
+      whatsapp: z.string().max(1000).optional(),
+    })
+    .strict()
+    .optional(),
 });
 
 export const auditUndoSchema = z.object({

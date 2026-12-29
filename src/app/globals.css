@@ -48,6 +48,11 @@ html[data-theme="dark"] {
   --warning-soft: #4a3414;
   --danger-soft: #4a2430;
   --neutral-soft: #24384c;
+  --info: #98beff;
+  --success: #7fdcb8;
+  --warning: #ffc67d;
+  --danger: #ffb0bd;
+  --neutral: #b7c6d8;
   --chart-bar: #3d5f8f;
   --progress-track: #2c4a68;
   --background: var(--page-bg);
@@ -291,6 +296,7 @@ body {
 
 .two-col {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 
@@ -341,7 +347,7 @@ body {
 }
 
 .btn-danger {
-  background: white;
+  background: var(--surface);
   color: var(--danger);
   border: 1px solid var(--danger-soft);
 }
@@ -382,6 +388,8 @@ body {
   align-items: flex-start;
   border-radius: 12px;
   padding: 12px 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .banner-info { background: var(--info-soft); color: var(--info); }
@@ -462,7 +470,7 @@ body {
 }
 
 .order-id {
-  color: var(--primary);
+  color: var(--info);
   font-weight: 700;
 }
 

@@ -4,5 +4,5 @@ import { shopPublicUrl } from "@/lib/shop-url";
 export const instant = false;
 
 export default function Page() {
-  redirect(shopPublicUrl("/shop"));
+  redirect(shopPublicUrl());
 }

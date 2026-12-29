@@ -7,6 +7,7 @@ import { ScreenGate } from "@/components/screen-gate";
 import { Badge, Chip, Ltr, Page, PageHeader, StatusBadge } from "@/components/ui";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
+import { shopPublicUrl } from "@/lib/shop-url";
 import { formatWarehouseStamp } from "@/lib/warehouse-time";
 
 type OrderRow = {
@@ -88,7 +89,7 @@ function OrdersDesk() {
         title={he.mvp.deskTitle}
         subtitle={he.mvp.deskSubtitle}
         action={
-          <a href={process.env.NEXT_PUBLIC_SHOP_URL ?? "http://127.0.0.1:3001/shop"} className="btn btn-primary">
+          <a href={shopPublicUrl()} className="btn btn-primary">
             <Icon name="plus" size={18} />
             {he.mvp.newOrder}
           </a>

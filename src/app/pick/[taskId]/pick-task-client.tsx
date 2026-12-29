@@ -46,10 +46,12 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
   const { user } = useSession();
   const { confirm, toast } = useFeedback();
   const inputRef = useRef<HTMLInputElement>(null);
+  const quantityRef = useRef<HTMLInputElement>(null);
   const [task, setTask] = useState<PickTask | null>(null);
   const [activeLineId, setActiveLineId] = useState<string | null>(null);
   const [barcode, setBarcode] = useState("");
-  const [foundQty, setFoundQty] = useState<Record<string, string>>({});
+  const [quantityMode, setQuantityMode] = useState<"scan" | "manual">("scan");
+  const [quantity, setQuantity] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -60,7 +62,9 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
         .then(async (res) => {
           const data = await res.json();
           if (!res.ok) throw new Error(data.error ?? he.common.error);
-          if (!stop) setTask(data.task);
+          if (stop) return;
+          setTask(data.task);
+          setQuantityMode(data.quantityMode === "manual" ? "manual" : "scan");
         })
         .catch((err: Error) => {
           if (!stop) setError(humanError(err.message));
@@ -73,6 +77,12 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
       window.removeEventListener(SCANS_SENT_EVENT, load);
     };
   }, [taskId]);
+
+  const active = task
+    ? (task.lines.find((line) => line.id === activeLineId) ?? nextLineAfter(task.lines) ?? task.lines[0])
+    : undefined;
+  // A shelf scan has no quantity. Only a product on a confirmed shelf asks for one.
+  const askQuantity = quantityMode === "manual" && Boolean(active?.locationScanned);
 
   function noteTouched(before: PickTask | null, nextTask: PickTask) {
     const touched = nextTask.lines.find((line) => {
@@ -89,6 +99,13 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
 
   async function scan() {
     if (!barcode.trim()) return;
+    // A scanner sends Enter after the barcode, so the first Enter moves to the quantity.
+    if (askQuantity && !(Number(quantity) >= 1)) {
+      quantityRef.current?.focus({ preventScroll: true });
+      // The action buttons stick to the bottom, so the field has to be brought above them.
+      quantityRef.current?.scrollIntoView({ block: "center" });
+      return;
+    }
     setBusy(true);
     setError(null);
     const clientScanId = newScanId("pick");
@@ -96,6 +113,7 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
       pickTaskId: taskId,
       barcode: barcode.trim(),
       clientScanId,
+      ...(askQuantity ? { quantity: Number(quantity) } : {}),
     };
     try {
       const res = await fetch("/api/pick/scan", {
@@ -108,10 +126,13 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
       noteTouched(task, data.task);
       setTask(data.task);
       setBarcode("");
+      setQuantity("");
+      inputRef.current?.focus();
     } catch (err) {
       if (isNetworkError(err)) {
         await enqueueScan({ id: clientScanId, url: "/api/pick/scan", body, userId: user?.id });
         setBarcode("");
+        setQuantity("");
         toast(he.pick.offlineSaved, "info");
       } else {
         const message = humanError(err instanceof Error ? err.message : he.common.error);
@@ -123,7 +144,18 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
     }
   }
 
-  async function shortLine(lineId: string) {
+  async function shortLine(line: PickLine) {
+    const ok = await confirm({
+      title: he.pick.shortTitle,
+      body: he.pick.shortBody
+        .replace("{picked}", String(line.pickedQty))
+        .replace("{total}", String(line.expectedQty))
+        .replace("{missing}", String(line.expectedQty - line.pickedQty)),
+      confirmLabel: he.pick.short,
+      cancelLabel: he.pick.cancelKeep,
+      danger: true,
+    });
+    if (!ok) return;
     setBusy(true);
     setError(null);
     try {
@@ -131,12 +163,8 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          pickTaskLineId: lineId,
-          foundQty: Number(
-            foundQty[lineId] ??
-              task?.lines.find((line) => line.id === lineId)?.pickedQty ??
-              0,
-          ),
+          pickTaskLineId: line.id,
+          foundQty: line.pickedQty,
         }),
       });
       const data = await res.json();
@@ -176,6 +204,7 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
       const message = humanError(err instanceof Error ? err.message : he.common.error);
       setError(message);
       toast(message, "error");
+    } finally {
       setBusy(false);
     }
   }
@@ -205,6 +234,7 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
       const message = humanError(err instanceof Error ? err.message : he.common.error);
       setError(message);
       toast(message, "error");
+    } finally {
       setBusy(false);
     }
   }
@@ -222,10 +252,6 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
   );
   const finishedUnits = task.lines.reduce((sum, line) => sum + line.pickedQty, 0);
   const totalUnits = task.lines.reduce((sum, line) => sum + line.expectedQty, 0);
-  const active =
-    task.lines.find((line) => line.id === activeLineId) ??
-    nextLineAfter(task.lines) ??
-    task.lines[0];
   const activeIndex = active ? task.lines.indexOf(active) : -1;
   const step = (by: number) => setActiveLineId(task.lines[activeIndex + by]?.id ?? null);
   const lastPicked = [...task.lines].reverse().find((line) => line.pickedQty > 0);
@@ -346,21 +372,28 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
             autoFocus
           />
           {active && active.status !== "short" && active.pickedQty < active.expectedQty && (
-            <label className="mb-3 flex items-center gap-2 text-sm">
-              {he.pick.foundQty}
-              <input
-                type="number"
-                min={0}
-                value={foundQty[active.id] ?? String(active.pickedQty)}
-                onChange={(e) =>
-                  setFoundQty((current) => ({
-                    ...current,
-                    [active.id]: e.target.value,
-                  }))
-                }
-                className="field w-20"
-              />
-            </label>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <p className="font-bold" aria-live="polite">
+                {he.pick.pickedOf
+                  .replace("{picked}", String(active.pickedQty))
+                  .replace("{total}", String(active.expectedQty))}
+              </p>
+              {askQuantity && (
+                <label className="flex items-center gap-2 text-sm">
+                  {he.pick.pickedQty}
+                  <input
+                    ref={quantityRef}
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={active.expectedQty - active.pickedQty}
+                    value={quantity}
+                    onChange={(e) => setQuantity(e.target.value)}
+                    className="field w-20"
+                  />
+                </label>
+              )}
+            </div>
           )}
           <div className="handheld-actions">
             <FloorButton
@@ -384,7 +417,7 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
                 icon="alert"
                 tone="danger"
                 disabled={busy || !active}
-                onClick={() => active && void shortLine(active.id)}
+                onClick={() => active && void shortLine(active)}
               >
                 {he.pick.short}
               </FloorButton>

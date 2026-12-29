@@ -47,5 +47,7 @@ export async function requestShippingLabel(packTaskId: string, fail?: boolean): 
   return serviceJson<ShippingLabel>(`${shippingBaseUrl()}/labels`, {
     method: "POST",
     body: JSON.stringify({ packTaskId, fail: Boolean(fail) }),
+    // Long enough for a sleeping service to start, short enough not to hang the packer.
+    signal: AbortSignal.timeout(60_000),
   });
 }

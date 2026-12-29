@@ -82,6 +82,16 @@ export const SETTING_CATALOG: CatalogEntry[] = [
     description: "מזהי הצ׳אט או הערוץ בטלגרם, מופרדים בפסיק.",
     kind: "text",
   },
+  {
+    key: "pick_quantity_mode",
+    name: "ספירת כמות בליקוט",
+    description: "איך נספרות היחידות שלוקטו: סריקה של כל יחידה, או סריקה אחת של הפריט והזנת הכמות.",
+    kind: "choice",
+    options: [
+      { value: "scan", label: "סריקה של כל יחידה" },
+      { value: "manual", label: "הזנת כמות ידנית" },
+    ],
+  },
 ];
 
 export const POLICY_CATALOG: CatalogEntry[] = [

@@ -32,7 +32,12 @@ import {
 } from "@/db/schema";
 import { allocateOrder } from "@/domain/allocate";
 import { recordAudit } from "@/domain/audit";
-import { enabledNotifyChannels, parseRecipientList, type NotifyChannel } from "@/domain/notify";
+import {
+  enabledNotifyChannels,
+  invalidRecipients,
+  parseRecipientList,
+  type NotifyChannel,
+} from "@/domain/notify";
 import { drainChannels, drainNotify, notifyChannelStatus, replayNotify } from "@/lib/service-clients";
 import {
   parseCatalogOrder,
@@ -70,7 +75,8 @@ export async function ensureMvpDefaults() {
     ["theme", "system"],
     ["notify_email", "1"],
     ["notify_telegram", "1"],
-    ["notify_whatsapp", "1"],
+    ["notify_whatsapp", "0"],
+    ["pick_quantity_mode", "scan"],
     ["gift_notice_recipients", "tal@playsmart.local, ofir@playsmart.local, shelly@playsmart.local"],
     ["ops_notice_recipients", "ofir@playsmart.local"],
     ["telegram_chat_ids", ""],
@@ -198,12 +204,20 @@ export async function listNotifyChannels() {
   }));
 }
 
+export type PickQuantityMode = "scan" | "manual";
+
+export async function pickQuantityMode(): Promise<PickQuantityMode> {
+  return (await setting("pick_quantity_mode", "scan")) === "manual" ? "manual" : "scan";
+}
+
 export async function sendNotice(input: {
   kind: string;
   recipients: string[];
   subject: string;
   body: string;
   channels?: NotifyChannel[];
+  /** Replaces the saved recipients of a channel for this notice only. */
+  recipientsByChannel?: Partial<Record<NotifyChannel, string[]>>;
 }) {
   await ensureMvpDefaults();
   const sender = await setting("email_sender", "warehouse@playsmart.local");
@@ -230,7 +244,8 @@ export async function sendNotice(input: {
   const channels = input.channels ?? enabledNotifyChannels(settingsMap);
   const rows = [];
   for (const channel of channels) {
-    const recipients = await recipientsForChannel(channel, input.recipients);
+    const recipients =
+      input.recipientsByChannel?.[channel] ?? (await recipientsForChannel(channel, input.recipients));
     if (recipients.length === 0) {
       rows.push(
         await recordOutbound({
@@ -269,7 +284,24 @@ export async function sendNotice(input: {
   return rows[0] ?? null;
 }
 
-export async function sendTestNotice(actorId: string) {
+export type TestNoticeTargets = Partial<Record<NotifyChannel, string>>;
+
+/** With targets, sends only to those channels and recipients. The saved defaults do not change. */
+export async function sendTestNotice(actorId: string, targets?: TestNoticeTargets) {
+  const chosen = targets
+    ? (Object.entries(targets) as Array<[NotifyChannel, string]>).map(
+        ([channel, value]) => [channel, parseRecipientList(value)] as const,
+      )
+    : null;
+  if (chosen) {
+    if (chosen.length === 0) throw new Error(he.mvp.testNoticeNoChannel);
+    for (const [channel, list] of chosen) {
+      if (list.length === 0) throw new Error(he.mvp.testNoticeNoRecipient);
+      if (list.length > 10) throw new Error(he.mvp.testNoticeTooMany);
+      const wrong = invalidRecipients(channel, list);
+      if (wrong.length > 0) throw new Error(he.mvp.testNoticeBadRecipient.replace("{value}", wrong[0]));
+    }
+  }
   const recipients = parseRecipientList(
     await setting(
       "gift_notice_recipients",
@@ -281,13 +313,15 @@ export async function sendTestNotice(actorId: string) {
     recipients,
     subject: "התראת בדיקה",
     body: "בדיקת ערוצי ההתראה של המחסן.",
+    channels: chosen?.map(([channel]) => channel),
+    recipientsByChannel: chosen ? Object.fromEntries(chosen) : undefined,
   });
   await recordAudit({
     userId: actorId,
     action: "test_notice_sent",
     entityType: "outbound_message",
     entityId: row?.id,
-    detail: recipients.join(", "),
+    detail: (chosen ? chosen.flatMap(([, list]) => list) : recipients).join(", "),
   });
   return row;
 }
@@ -1412,6 +1446,23 @@ export async function listDeadLetters() {
   return db.select().from(deadLetters).orderBy(desc(deadLetters.createdAt));
 }
 
+/** Closes a failure that needs no retry, so it stops asking for attention. */
+export async function dismissDeadLetter(id: string, actorId: string) {
+  const db = getDb();
+  const [row] = await db
+    .update(deadLetters)
+    .set({ status: "dismissed" })
+    .where(and(eq(deadLetters.id, id), eq(deadLetters.status, "open")))
+    .returning();
+  if (!row) throw new Error("רשומת תור הכשל לא נמצאה");
+  await recordAudit({
+    userId: actorId,
+    action: "dead_letter_dismissed",
+    entityType: "dead_letter",
+    entityId: id,
+  });
+}
+
 export async function replayDeadLetter(id: string, actorId: string) {
   const db = getDb();
   const [row] = await db.select().from(deadLetters).where(eq(deadLetters.id, id)).limit(1);
@@ -1424,19 +1475,10 @@ export async function replayDeadLetter(id: string, actorId: string) {
       subject: string;
       body: string;
     };
-    const emailRecipients =
-      payload.channel === "email"
-        ? payload.recipients
-        : parseRecipientList(
-            await setting(
-              "gift_notice_recipients",
-              "tal@playsmart.local, ofir@playsmart.local, shelly@playsmart.local",
-            ),
-          );
     const sent = await replayNotify({
       kind: payload.kind,
       channel: payload.channel,
-      recipients: payload.channel === "email" ? payload.recipients : emailRecipients,
+      recipients: payload.recipients,
       subject: payload.subject,
       body: payload.body,
       sender: await setting("email_sender", "warehouse@playsmart.local"),

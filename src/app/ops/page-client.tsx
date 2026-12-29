@@ -4,12 +4,14 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { FloorButton } from "@/components/floor-button";
 import { Icon } from "@/components/icons";
+import { FailureSummary } from "@/components/open-failures";
 import { OrderDetailOverlay } from "@/components/order-detail";
 import { ScreenGate } from "@/components/screen-gate";
 import { Badge, Banner, Ltr, Page, PageHeader, StatusBadge } from "@/components/ui";
 import { useFeedback } from "@/components/ui-feedback";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
+import type { FailureRow } from "@/lib/failure-text";
 import { humanError } from "@/lib/human-error";
 import { formatWarehouseStamp } from "@/lib/warehouse-time";
 import {
@@ -79,7 +81,7 @@ function OpsDashboard() {
   const [holds, setHolds] = useState<Hold[] | null>(null);
   const [recent, setRecent] = useState<RecentOrder[] | null>(null);
   const [notices, setNotices] = useState<Array<{ id: string; kind: string; subject: string; body: string }>>([]);
-  const [deadLetters, setDeadLetters] = useState<Array<{ id: string; kind: string; error: string; status: string }>>([]);
+  const [deadLetters, setDeadLetters] = useState<FailureRow[]>([]);
   const [canAct, setCanAct] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -453,20 +455,14 @@ function OpsDashboard() {
             </ul>
           )}
           {notices
-            .filter((notice) => notice.kind === "gift_out_of_stock" || notice.kind === "integration_failed")
+            .filter((notice) => notice.kind === "gift_out_of_stock")
             .slice(0, 3)
             .map((notice) => (
               <p key={notice.id} className="banner banner-warning mt-3">
                 {notice.subject} · {notice.body}
               </p>
             ))}
-          {deadLetters
-            .filter((row) => row.status === "open")
-            .map((row) => (
-              <p key={row.id} className="banner banner-danger mt-3">
-                {he.mvp.deadLetter} · {row.kind} · {row.error}
-              </p>
-            ))}
+          <FailureSummary rows={deadLetters} />
         </section>
       </div>
       <OrderDetailOverlay orderId={openOrderId} onClose={() => setOpenOrderId(null)} />

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FilterBar, useTableFilters, type ColumnFilter } from "@/components/filter-bar";
 import { Overlay } from "@/components/overlay";
+import { OpenFailures } from "@/components/open-failures";
 import { ScreenGate } from "@/components/screen-gate";
 import {
   Badge,
@@ -20,7 +21,9 @@ import { WaitingNotice } from "@/components/waiting-notice";
 import type { Screen } from "@/domain/access";
 import { roleLabel } from "@/domain/access";
 import { matchesTableFilters } from "@/domain/table-filters";
+import { channelName, TestNoticeForm, type NoticeChannel } from "@/components/test-notice-form";
 import { he } from "@/i18n/he";
+import type { FailureRow } from "@/lib/failure-text";
 import { historyReasonLabel, ledgerTypeLabel } from "@/lib/history-labels";
 import { applyTheme, isThemePreference, writeThemePreference } from "@/lib/theme";
 import { formatWarehouseStamp } from "@/lib/warehouse-time";
@@ -147,6 +150,8 @@ export function MvpConsole({
     await load();
   }
 
+  const noticeChannels = (data?.channels as NoticeChannel[] | undefined) ?? [];
+
   const sourceRows = useMemo(() => {
     if (view === "notices") return ((data?.messages as Row[] | undefined) ?? []);
     if (view === "promotions") return ((data?.promotions as Row[] | undefined) ?? []);
@@ -204,7 +209,9 @@ export function MvpConsole({
               ? he.mvp.moveStockAction
               : overlay === "adjustStock"
                 ? he.mvp.adjustStockAction
-                : he.mvp.openForm;
+                : view === "notices"
+                  ? he.mvp.sendTestNotice
+                  : he.mvp.openForm;
 
   return (
     <ScreenGate screen={screen}>
@@ -254,7 +261,9 @@ export function MvpConsole({
                   </>
                 )}
                 {view !== "products" && view !== "locations" && (
-                  <Button onClick={() => setOverlay("form")}>{he.mvp.openForm}</Button>
+                  <Button onClick={() => setOverlay("form")}>
+                    {view === "notices" ? he.mvp.sendTestNotice : he.mvp.openForm}
+                  </Button>
                 )}
               </div>
             ) : undefined
@@ -264,30 +273,23 @@ export function MvpConsole({
         {!data && !error && <WaitingNotice />}
 
         {view === "notices" && (
+          <>
+          <OpenFailures rows={(data?.deadLetters as FailureRow[] | undefined) ?? []} onChanged={() => load()} />
           <Card>
             <h2 className="mb-3 text-lg font-bold">{he.mvp.notifyChannels}</h2>
             <div className="grid gap-3 sm:grid-cols-3">
-              {((data?.channels as Array<{ channel: string; enabled: boolean; mode: string; recipients: string }> | undefined) ?? []).map((row) => (
+              {noticeChannels.filter((row) => row.enabled).map((row) => (
                 <div key={row.channel} className="rounded-xl border border-[var(--line)] p-3">
-                  <p className="font-bold">
-                    {row.channel === "telegram"
-                      ? he.mvp.channelTelegram
-                      : row.channel === "whatsapp"
-                        ? he.mvp.channelWhatsApp
-                        : he.mvp.channelEmail}
-                  </p>
+                  <p className="font-bold">{channelName(row.channel)}</p>
                   <p className="page-sub">
-                    {!row.enabled
-                      ? he.mvp.channelOff
-                      : row.mode === "live"
-                        ? he.mvp.channelLive
-                        : he.mvp.channelSimulated}
+                    {row.mode === "live" ? he.mvp.channelLive : he.mvp.channelSimulated}
                   </p>
                   <p className="mt-2 break-words text-sm">{row.recipients || "—"}</p>
                 </div>
               ))}
             </div>
           </Card>
+          </>
         )}
 
         {view === "settings" || view === "policies" ? (
@@ -436,15 +438,25 @@ export function MvpConsole({
 
         {overlay && (
           <Overlay title={overlayTitle} onClose={() => setOverlay(null)}>
-            <Form
-              view={view}
-              overlay={overlay}
-              form={form}
-              setForm={setForm}
-              act={act}
-              lookups={lookups}
-              reload={() => void load()}
-            />
+            {view === "notices" ? (
+              <TestNoticeForm
+                channels={noticeChannels}
+                onSent={async () => {
+                  setOverlay(null);
+                  await load();
+                }}
+              />
+            ) : (
+              <Form
+                view={view}
+                overlay={overlay}
+                form={form}
+                setForm={setForm}
+                act={act}
+                lookups={lookups}
+                reload={() => void load()}
+              />
+            )}
           </Overlay>
         )}
       </Page>
@@ -1047,17 +1059,6 @@ function Form({
         {field("from", he.mvp.fromDate)}
         {field("to", he.mvp.toDate)}
         <Button onClick={reload}>{he.mvp.filterReport}</Button>
-      </div>
-    );
-  }
-  if (view === "notices") {
-    return (
-      <div className="grid gap-3">
-        <Button onClick={() => void act("sendTestNotice")}>{he.mvp.sendTestNotice}</Button>
-        {field("id", he.mvp.deadLetter)}
-        <Button tone="secondary" onClick={() => void act("replayDeadLetter")}>
-          {he.mvp.replay}
-        </Button>
       </div>
     );
   }

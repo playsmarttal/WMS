@@ -1,10 +1,12 @@
 import { connection, NextResponse } from "next/server";
 import { withUser } from "@/lib/api-auth";
+import { parseBody, testNoticeSchema } from "@/lib/validators";
 import {
   adjustStock,
   commissionReport,
   createCount,
   createPurchaseOrder,
+  dismissDeadLetter,
   createReturn,
   decideCount,
   decideOrderChange,
@@ -167,6 +169,7 @@ export async function POST(req: Request) {
     savePromotion: ["marketing", "admin"],
     previewPromotion: ["marketing", "admin"],
     replayDeadLetter: ["ops", "operations"],
+    dismissDeadLetter: ["ops", "operations"],
     sendTestNotice: ["ops", "operations", "admin"],
   };
   const auth = await withUser(req, roleByAction[action] ?? ["admin"]);
@@ -288,8 +291,13 @@ export async function POST(req: Request) {
       await replayDeadLetter(body.id, actorId);
       return NextResponse.json({ ok: true });
     }
+    if (action === "dismissDeadLetter") {
+      await dismissDeadLetter(body.id, actorId);
+      return NextResponse.json({ ok: true });
+    }
     if (action === "sendTestNotice") {
-      return NextResponse.json({ row: await sendTestNotice(actorId) });
+      const { targets } = parseBody(testNoticeSchema, { targets: (body as { targets?: unknown }).targets });
+      return NextResponse.json({ row: await sendTestNotice(actorId, targets) });
     }
     return NextResponse.json({ error: "unknown action" }, { status: 400 });
   } catch (error) {

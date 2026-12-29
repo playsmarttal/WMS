@@ -74,8 +74,8 @@ const toastPileCss = `
 `;
 
 function toneClass(tone: ToastTone): string {
-  if (tone === "error") return "bg-[var(--danger)] text-white";
-  if (tone === "success") return "bg-[var(--success)] text-white";
+  if (tone === "error") return "bg-[#9e303f] text-white";
+  if (tone === "success") return "bg-[#12634b] text-white";
   return "bg-[var(--nav-bg)] text-white";
 }
 
