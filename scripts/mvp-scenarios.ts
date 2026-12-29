@@ -11,15 +11,20 @@ import { eq } from "drizzle-orm";
 import { getDb } from "../src/db";
 import { channels, locations, orderLines, orders, products, users } from "../src/db/schema";
 import { stockForecast } from "../src/domain/forecast-data";
+import { salesInsights } from "../src/domain/insights-data";
 import { createSimulatedOrder } from "../src/domain/orders";
 import { completePick, scanPickLine, startPick } from "../src/domain/pick";
 import { completePack, scanPackLine, startPack } from "../src/domain/pack";
 import { handoverByTracking } from "../src/domain/handover";
 import { resolveUser } from "../src/domain/session";
+import { loadReport } from "../src/domain/report-data";
+import { activityDetail, activitySummary } from "../src/domain/user-activity";
+import { lastDays } from "../src/lib/period";
+import { warehouseDay } from "../src/lib/warehouse-time";
+import { recordAudit } from "../src/domain/audit";
 import { he } from "../src/i18n/he";
 import {
   applyGifts,
-  commissionReport,
   createPurchaseOrder,
   createReturn,
   dismissDeadLetter,
@@ -100,7 +105,7 @@ async function main() {
       name: "בודק",
       email,
       username: `mvp${Date.now()}`,
-      role: "picker",
+      roles: ["picker"],
       actorId: admin.id,
     });
     if (!created) throw new Error("user missing");
@@ -115,13 +120,67 @@ async function main() {
     if (!blocked) throw new Error("deactivated user signed in");
   });
 
+  await scenario("editing a user keeps several roles and does not re-activate", async () => {
+    const stamp = Date.now();
+    const person = { name: "שני תפקידים", email: `roles-${stamp}@playsmart.local`, username: `roles${stamp}` };
+    const created = await saveUser({ ...person, roles: ["picker"], actorId: admin.id });
+    if (!created) throw new Error("user missing");
+    await setUserActive(created.id, false, admin.id);
+    const saved = await saveUser({ ...person, id: created.id, roles: ["picker", "packer"], actorId: admin.id });
+    if (saved?.active !== false) throw new Error("editing re-activated the user");
+    if (saved.roles.slice().sort().join() !== "packer,picker") throw new Error(`roles ${saved.roles}`);
+  });
+
+  await scenario("the last admin cannot be removed or switched off", async () => {
+    const other = await resolveUser("ben@playsmart.local");
+    for (const attempt of [
+      () => setUserActive(admin.id, false, admin.id),
+      () => setUserActive(admin.id, false, other.id),
+      () => saveUser({ id: admin.id, name: admin.name, email: admin.email, roles: ["picker"], actorId: other.id }),
+    ]) {
+      const refused = await attempt().then(() => false, () => true);
+      if (!refused) throw new Error("the last admin was removed");
+    }
+    const after = await resolveUser(admin.email);
+    if (!after.roles.includes("admin")) throw new Error("admin role lost");
+  });
+
+  await scenario("activity report counts sign-ins and actions per user", async () => {
+    const stamp = Date.now();
+    const email = `active-${stamp}@playsmart.local`;
+    const stranger = `stranger-${stamp}@example.com`;
+    const person = await saveUser({
+      name: "פעיל",
+      email,
+      username: `active${stamp}`,
+      roles: ["picker"],
+      actorId: admin.id,
+    });
+    if (!person) throw new Error("user missing");
+    await recordAudit({ userId: person.id, action: "login", entityType: "user" });
+    await recordAudit({ userId: person.id, action: "pick_start" });
+    await recordAudit({ action: "login_failed", entityType: "user", detail: email.toUpperCase() });
+    await recordAudit({ action: "login_failed", entityType: "user", detail: stranger });
+    const period = lastDays(warehouseDay(), 7);
+    const summary = await activitySummary(period);
+    const row = summary.users.find((user) => user.id === person.id);
+    if (!row?.lastLogin || !row.lastActivity) throw new Error("last sign-in missing");
+    const counts = [row.logins, row.failedLogins, row.actions, row.activeDays].join();
+    if (counts !== "1,1,1,1") throw new Error(`counts ${counts}`);
+    if (!summary.unknownLogins.some((item) => item.email === stranger)) throw new Error("unknown sign-in missing");
+    const detail = await activityDetail(person.id, period, { page: 1, pageSize: 25 });
+    if (detail?.total !== 3 || detail.events.length !== 3) throw new Error(`events ${detail?.total}`);
+    const old = await activitySummary({ from: "2020-01-01", to: "2020-01-07" });
+    if (old.users.find((user) => user.id === person.id)?.actions !== 0) throw new Error("period ignored");
+  });
+
   await scenario("duplicate email is rejected", async () => {
     let rejected = false;
     try {
       await saveUser({
         name: "כפול",
         email: "tal@playsmart.local",
-        role: "admin",
+        roles: ["admin"],
         actorId: admin.id,
       });
     } catch {
@@ -228,14 +287,15 @@ async function main() {
   });
 
   await scenario("gift rule adds the gift once and a missing gift is noticed", async () => {
-    const influencer = await saveInfluencer("משפיען בדיקה", "10");
+    const influencer = await saveInfluencer("משפיען בדיקה", "10", admin.id);
     const code = `GIFT${Date.now()}`;
-    await saveCoupon(code, influencer.id, "5");
+    await saveCoupon(code, influencer.id, "5", admin.id);
     await savePromotion({
       name: "מתנת בדיקה",
       giftProductId: giftProduct.id,
       giftQuantity: 1,
       couponCode: code,
+      actorId: admin.id,
     });
     const order = await createSimulatedOrder({
       type: "standard",
@@ -257,8 +317,10 @@ async function main() {
     );
     const emailNotices = notices.filter((message) => message.channel === "email");
     if (emailNotices.length > 1) throw new Error(`gift notice repeated ${emailNotices.length} times`);
-    const report = await commissionReport();
-    if (!report.length) throw new Error("commission report empty");
+    const { influencers } = await loadReport(lastDays(warehouseDay(), 7));
+    if (!influencers.some((row) => row.name === "משפיען בדיקה" && row.orders > 0)) {
+      throw new Error("commission report empty");
+    }
   });
 
   await scenario("warehouse notices go out on email, telegram, and whatsapp", async () => {
@@ -495,6 +557,67 @@ async function main() {
     if (row.incoming !== 7) throw new Error(`expected 7 on the way, got ${row.incoming}`);
     if (row.available !== -1) throw new Error(`expected -1 free after the waiting order, got ${row.available}`);
     if (row.state !== "now" || row.suggestedQty < 42 - 6) throw new Error(`state ${row.state} qty ${row.suggestedQty}`);
+  });
+
+  await scenario("marketing view reads influencers, new customers and returns from real orders", async () => {
+    const stamp = Date.now();
+    const [channel] = await db.select().from(channels).limit(1);
+    const [item] = await db
+      .insert(products)
+      .values({ sku: `MK-${stamp}`, barcode: `MK${stamp}`, description: "פריט לשיווק", consumerPrice: "10" })
+      .returning();
+    const person = await saveInfluencer(`משפיען ${stamp}`, "10");
+    const code = `MK${stamp}`;
+    await saveCoupon(code, person.id, "0");
+    const phone = `05${String(stamp).slice(-8)}`;
+    const place = async (key: string, daysAgo: number, over: Partial<typeof orders.$inferInsert> = {}) => {
+      const [order] = await db
+        .insert(orders)
+        .values({
+          channelId: channel.id,
+          externalId: `MK-${stamp}-${key}`,
+          status: "handed_over",
+          recipientName: "בדיקה",
+          recipientPhone: phone,
+          shipStreet: "אלנבי",
+          shipCity: "תל אביב",
+          createdAt: new Date(Date.now() - daysAgo * 86_400_000),
+          ...over,
+        })
+        .returning();
+      await db.insert(orderLines).values({ orderId: order.id, productId: item.id, quantity: 10, unitPrice: "10" });
+      return order;
+    };
+    await place("old", 70);
+    // The same customer, written with a dash, is not new. The second one is.
+    await place("again", 3, {
+      couponCodeSnapshot: code.toLowerCase(),
+      recipientPhone: `${phone.slice(0, 3)}-${phone.slice(3)}`,
+      discountAmount: "20",
+    });
+    await place("fresh", 2, { couponCodeSnapshot: code, recipientPhone: `9${phone}` });
+    await place("cancelled", 2, { couponCodeSnapshot: code, status: "cancelled" });
+    const sentBack = await place("returned", 2, { couponCodeSnapshot: code });
+    const [admin] = await db.select().from(users).where(eq(users.email, "tal@playsmart.local")).limit(1);
+    const [shelf] = await db.select().from(locations).limit(1);
+    await createReturn({
+      orderId: sentBack.id,
+      productId: item.id,
+      quantity: 10,
+      disposition: "restock",
+      locationId: shelf.id,
+      actorId: admin.id,
+    });
+
+    const answer = await salesInsights({ source: "real", view: "marketing", days: 28 });
+    const row = answer.insights?.influencers.find((entry) => entry.name === person.name);
+    if (!row) throw new Error("influencer missing");
+    const got = [row.orders, row.revenue, row.commission, row.newCustomerPct].join();
+    if (got !== "2,180,18,50") throw new Error(`orders, revenue, commission, new customers: ${got}`);
+    if (row.topProduct !== item.description) throw new Error(`top product ${row.topProduct}`);
+    if (JSON.stringify(answer).includes(phone)) throw new Error("a customer phone left the server");
+    const sales = await salesInsights({ source: "real", view: "sales", days: 28 });
+    if (sales.insights?.influencers.length !== 0) throw new Error("the sales view shows commissions");
   });
 
   await scenario("seeded users exist", async () => {

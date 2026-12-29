@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ForecastChart } from "@/components/forecast-chart";
 import { Icon } from "@/components/icons";
-import { ScreenGate } from "@/components/screen-gate";
-import { Badge, Banner, Button, Card, Chip, Field, Ltr, Page, PageHeader, Select } from "@/components/ui";
+import { HistoryNotice, LoadFailure } from "@/components/bi-notices";
+import { Badge, Banner, Chip, Field, Ltr, Select } from "@/components/ui";
+import { Kpi } from "@/components/kpi";
 import { WaitingNotice } from "@/components/waiting-notice";
 import type { ForecastResult, ForecastRow, OrderState } from "@/domain/forecast";
 import type { ForecastAnswer, ForecastSource } from "@/domain/forecast-data";
@@ -22,16 +23,13 @@ const STATE_TONE: Record<OrderState, StatusTone> = {
   no_sales: "neutral",
 };
 
-export default function ForecastPage() {
-  return (
-    <ScreenGate screen="forecast">
-      <Forecast />
-    </ScreenGate>
-  );
-}
-
-function Forecast() {
-  const [source, setSource] = useState<ForecastSource>("real");
+export function ForecastView({
+  source,
+  onSource,
+}: {
+  source: ForecastSource;
+  onSource: (source: ForecastSource) => void;
+}) {
   const [leadDays, setLeadDays] = useState(14);
   const [coverDays, setCoverDays] = useState(28);
   const [attempt, setAttempt] = useState(0);
@@ -63,37 +61,10 @@ function Forecast() {
   const current = answer?.source === source ? answer : null;
 
   return (
-    <Page>
-      <PageHeader title={text.title} subtitle={text.subtitle} />
-
-      {source === "sample" && (
-        <Banner tone="warning" title={text.sampleTitle}>
-          <p>{text.sampleBody}</p>
-          <Button tone="secondary" className="mt-3" onClick={() => setSource("real")}>
-            {text.showReal}
-          </Button>
-        </Banner>
-      )}
-
-      {error && !loading && (
-        <Banner tone="danger" title={text.loadError}>
-          <p>{error}</p>
-          <Button tone="secondary" className="mt-3" onClick={() => setAttempt((count) => count + 1)}>
-            {text.retry}
-          </Button>
-        </Banner>
-      )}
-
+    <>
+      <HistoryNotice answer={current && { ...current, ready: Boolean(current.forecast) }} source={source} onSource={onSource} />
+      {error && !loading && <LoadFailure message={error} onRetry={() => setAttempt((count) => count + 1)} />}
       {loading && !current && <WaitingNotice />}
-
-      {current && !current.forecast && (
-        <Banner tone="info" title={text.notReadyTitle}>
-          <p>{text.notReadyBody(current.historyWeeks, current.neededWeeks)}</p>
-          <Button className="mt-3" onClick={() => setSource("sample")}>
-            {text.showSample}
-          </Button>
-        </Banner>
-      )}
 
       {current?.forecast && !error && (
         <>
@@ -118,7 +89,7 @@ function Forecast() {
           </div>
         </>
       )}
-    </Page>
+    </>
   );
 }
 
@@ -167,7 +138,7 @@ function Results({ forecast }: { forecast: ForecastResult }) {
         <Banner tone="info" title={text.seasonsTitle}>
           {seasons.map((season) => (
             <p key={season.id}>
-              {text.season(text.seasonNames[season.id], season.liftPct, shortDay(season.startsOn))}
+              {text.season(he.bi.seasonNames[season.id], season.liftPct, shortDay(season.startsOn))}
             </p>
           ))}
         </Banner>
@@ -257,16 +228,6 @@ function Results({ forecast }: { forecast: ForecastResult }) {
         )}
       </div>
     </>
-  );
-}
-
-function Kpi({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <Card>
-      <div className="text-sm font-medium">{label}</div>
-      <div className="stat-number"><Ltr>{value}</Ltr></div>
-      {hint && <p className="page-sub">{hint}</p>}
-    </Card>
   );
 }
 

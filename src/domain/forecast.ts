@@ -103,7 +103,7 @@ export function seasonDays(from: string, count: number): Array<SeasonId | null> 
   });
 }
 
-type SeasonShare = Partial<Record<SeasonId, number>>;
+export type SeasonShare = Partial<Record<SeasonId, number>>;
 
 function weekShares(from: string, weeks: number): SeasonShare[] {
   const days = seasonDays(from, weeks * 7);
@@ -253,6 +253,20 @@ function backtest(
     averageErrorPct: Math.round((averageMissed / actualTotal) * 100),
     weeks: BACKTEST_WEEKS,
   };
+}
+
+/** Season lifts learned from the whole catalogue, for explaining past changes. */
+export function learnSeasons(sales: DailySale[], today: string): SeasonShare {
+  const firstDay = sales.reduce<string | null>(
+    (first, sale) => (first === null || sale.day < first ? sale.day : first),
+    null,
+  );
+  const weeks = weeksOfHistory(firstDay, today);
+  if (weeks < MIN_HISTORY_WEEKS) return {};
+  const start = addDays(today, -weeks * 7);
+  const { series } = weeklySeries(sales, start, weeks);
+  const totals = Array.from({ length: weeks }, (_, week) => sum([...series.values()].map((row) => row[week])));
+  return learnLifts(totals, weekShares(start, weeks));
 }
 
 /** Expected units sold from today until the end of `days`. */

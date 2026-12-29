@@ -17,7 +17,7 @@ const SEASON_LIFT: Record<SeasonId, number> = {
 const WEEKDAY = [1.15, 1, 1, 1.05, 1.3, 1.1, 0.4];
 
 /** Small seeded generator, so the same product always gets the same sales. */
-function random(seed: string) {
+export function random(seed: string) {
   let state = 2166136261;
   for (const char of seed) state = Math.imul(state ^ char.charCodeAt(0), 16777619);
   return () => {
@@ -28,7 +28,7 @@ function random(seed: string) {
   };
 }
 
-function poisson(rate: number, next: () => number) {
+export function poisson(rate: number, next: () => number) {
   const limit = Math.exp(-rate);
   let count = 0;
   let product = next();

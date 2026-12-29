@@ -125,6 +125,12 @@ The MVP keeps the PoC floor flow and adds the client warehouse path:
 
 Guessed reports stay in place until the Storeman report list arrives.
 
+## Reports (`/reports`) and user activity (`/users/activity`)
+
+- **Reports:** open orders by stage and stock that runs out within 14 days are always "now". Sales, best sellers, unsold stock and commissions follow the chosen period, which includes today.
+- **Net sales** are after line and order discounts, without cancelled or returned orders. Commission is a percentage of net sales. The rules are in `src/domain/report.ts`.
+- **User activity** is for admins. It reads the action log and the scan log: last sign-in, sign-ins, refused sign-ins, actions and scans per user. A sign-in lasts up to 30 days on a device, so few sign-ins do not mean little work.
+
 ## Documentation
 
 - Product requirements: [PlaySmart WMS System Specification & Requirements](https://docs.google.com/document/d/1cIqZF4VhquM4l6j2inspcZIFCEwqXhlfDP4q4QaLbbY)
@@ -132,11 +138,21 @@ Guessed reports stay in place until the Storeman report list arrives.
 
 The requirements document holds product behavior. Layout, control placement, and one-off interaction details stay in `IMPLEMENTATION.md`.
 
-## Stock forecast (`/forecast`)
+## Business insights (`/bi`)
 
-Shows when each product runs out and how much to order, from order history. Open to purchasing, operations and admin.
+One screen, "תובנות", that opens on a view for each role. The server checks the role as well.
 
-- Needs at least 8 weeks of orders. Before that, the screen offers made-up sales, clearly labelled. They are generated in memory and never saved.
-- Cancelled orders are ignored. Gifts count, because they use stock.
-- Rises before Hanukkah, Purim, Passover, Rosh Hashana and the start of the school year are learned from history and follow the Hebrew calendar.
-- Limits: weeks when a product was out of stock look like low demand, promotions are not separated, and delivery time is one value for all suppliers.
+| View | Roles | Shows |
+|---|---|---|
+| Management | admin (can open every view) | Totals, stock to order, channels, influencers, products |
+| Marketing | marketing | Influencers, rising and falling products, likely reasons |
+| Sales | sales | Channels, rising and falling products, likely reasons |
+| Operations and purchasing | ops, operations, purchasing | Stock forecast and suggested orders |
+
+To change who sees what, edit `src/domain/bi-views.ts`.
+
+- **History:** needs at least 8 weeks of orders. Before that, the screen offers made-up sales, clearly labelled. They are generated in memory and never saved.
+- **Reasons are guesses** from our own data: season, influencer code, days without stock, price, one large order, new product, or a whole category moving. The system cannot see market trends, competitors or outside advertising, and says so when it finds no reason.
+- **Influencers** are matched by coupon code. Cancelled and returned orders do not count. Commission is a percentage of sales after discounts.
+- **Forecast:** cancelled orders are ignored; gifts count, because they use stock. Rises before Hanukkah, Purim, Passover, Rosh Hashana and the start of the school year are learned from history and follow the Hebrew calendar.
+- **Limits:** weeks when a product was out of stock look like low demand, delivery time is one value for all suppliers, and only shop catalogue products have a category.
