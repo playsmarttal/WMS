@@ -1,4 +1,4 @@
-import { desc } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { connection, NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { orders } from "@/db/schema";
@@ -10,6 +10,7 @@ export async function GET(req: Request) {
   await connection();
   try {
     requireServiceToken(req);
+    const externalId = new URL(req.url).searchParams.get("externalId");
     const db = getDb();
     const rows = await db
       .select({
@@ -22,6 +23,7 @@ export async function GET(req: Request) {
         createdAt: orders.createdAt,
       })
       .from(orders)
+      .where(externalId ? eq(orders.externalId, externalId) : undefined)
       .orderBy(desc(orders.createdAt))
       .limit(50);
     return NextResponse.json({ orders: rows });

@@ -21,7 +21,7 @@
     "db:add-admin": "node scripts/add-admin.mjs",
     "db:seed-storefront": "tsx src/db/seed-storefront.ts",
     "db:guard": "tsx scripts/apply-guards.ts",
-    "test:unit": "tsx scripts/unit-tests.ts && tsx --test scripts/scan-outbox-tests.ts",
+    "test:unit": "tsx --test scripts/*-tests.ts",
     "test:scenarios": "WMS_ALLOW_HEADER_AUTH=1 node scripts/with-sidecars.mjs tsx scripts/scenarios.ts",
     "test:mvp": "WMS_ALLOW_HEADER_AUTH=1 ALLOW_TEST_OVERRIDES=1 node scripts/with-sidecars.mjs tsx scripts/mvp-scenarios.ts",
     "test:split": "node scripts/with-sidecars.mjs tsx scripts/split-scenarios.ts",

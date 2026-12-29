@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
@@ -57,12 +58,12 @@ export async function createSimulatedOrder(input: {
 
   const externalId =
     input.externalId?.trim() ||
-    `SIM-${Date.now().toString(36).toUpperCase()}`;
-  const [existing] = await db
-    .select()
-    .from(orders)
-    .where(eq(orders.externalId, externalId))
-    .limit(1);
+    `SIM-${Date.now().toString(36)}${randomBytes(2).toString("hex")}`.toUpperCase();
+  const sameId = async () => {
+    const [found] = await db.select().from(orders).where(eq(orders.externalId, externalId)).limit(1);
+    return found;
+  };
+  const existing = await sameId();
   if (existing) {
     return { order: existing, allocation: null, duplicate: true as const };
   }
@@ -99,7 +100,12 @@ export async function createSimulatedOrder(input: {
       shipCity: input.shipCity,
       shipPostalCode: input.shipPostalCode ?? "0000000",
     })
+    .onConflictDoNothing({ target: orders.externalId })
     .returning();
+  if (!order) {
+    // The same order arrived twice at once, and the other request saved it first.
+    return { order: await sameId(), allocation: null, duplicate: true as const };
+  }
 
   await db.insert(orderStatusHistory).values({
     orderId: order.id,
