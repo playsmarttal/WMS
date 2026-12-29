@@ -37,6 +37,19 @@ export const ROLE_LABELS: Record<string, string> = {
   developer: "פיתוח",
 };
 
+/** Roles an admin can give. The older "ops" role means the same as "operations". */
+export const ASSIGNABLE_ROLES = [
+  "picker",
+  "packer",
+  "receiving",
+  "operations",
+  "sales",
+  "marketing",
+  "purchasing",
+  "developer",
+  "admin",
+] as const;
+
 export function roleLabel(role: string) {
   return ROLE_LABELS[role] ?? role;
 }

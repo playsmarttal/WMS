@@ -1,7 +1,7 @@
+import PageClient from "./page-client";
+
 export const instant = false;
 
-import { MvpConsole } from "@/components/mvp-console";
-
 export default function Page() {
-  return <MvpConsole screen="users" view="users" />;
+  return <PageClient />;
 }

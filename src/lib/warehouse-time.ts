@@ -35,3 +35,13 @@ export function formatWarehouseStamp(value: Date | string | number): {
     time: `${twoDigits(part(parts, "hour"))}:${twoDigits(part(parts, "minute"))}`,
   };
 }
+
+/** Today in the warehouse, as `YYYY-MM-DD`. */
+export function warehouseDay(now = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: WAREHOUSE_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}

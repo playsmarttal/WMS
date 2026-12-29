@@ -57,6 +57,8 @@ import {
 } from "../src/domain/notify";
 import { groupFailures } from "../src/lib/failure-text";
 import { shopPublicUrl } from "../src/lib/shop-url";
+import { buildReport, type ReportInput } from "../src/domain/report";
+import { bucketDays, lastDays, periodSchema, previousPeriod } from "../src/lib/period";
 import { addDays, buildForecast, holidayOn, seasonDays, type DailySale } from "../src/domain/forecast";
 import { sampleSales } from "../src/domain/forecast-sample";
 import { forecastQuerySchema } from "../src/lib/validators";
@@ -801,6 +803,125 @@ test("forecast settings are checked, and buyers can open the screen", () => {
   }
   assert.equal(canAccess(["purchasing"], "forecast"), true);
   assert.equal(canAccess(["picker"], "forecast"), false);
+});
+
+const reportInput = (over: Partial<ReportInput> = {}): ReportInput => ({
+  today: "2026-12-29",
+  period: { from: "2026-12-23", to: "2026-12-29" },
+  now: new Date("2026-12-29T12:00:00Z"),
+  orders: [],
+  lines: [],
+  openOrders: [],
+  recentUnits: new Map(),
+  products: [],
+  coupons: [],
+  firstOrderDay: null,
+  ...over,
+});
+const reportProduct = (productId: string, over = {}) => ({
+  productId,
+  sku: productId,
+  description: productId,
+  onHand: 10,
+  available: 10,
+  stockAgeDays: 100,
+  ...over,
+});
+
+test("report takes an order discount once, and splits it between the products", () => {
+  const report = buildReport(
+    reportInput({
+      orders: [{ id: "o1", day: "2026-12-28", code: "save", discount: 20 }],
+      lines: [
+        { orderId: "o1", productId: "a", quantity: 1, amount: 50 },
+        { orderId: "o1", productId: "b", quantity: 3, amount: 150 },
+      ],
+      products: [reportProduct("a"), reportProduct("b"), reportProduct("c")],
+      coupons: [{ code: "SAVE", influencer: "דנה", commissionPct: 10 }],
+    }),
+  );
+  assert.equal(report.totals.revenue, 180);
+  assert.deepEqual(report.influencers, [
+    { name: "דנה", known: true, orders: 1, revenue: 180, discount: 20, commission: 18 },
+  ]);
+  assert.deepEqual(report.bestSellers.map((row) => [row.productId, row.units, row.revenue]), [
+    ["b", 3, 135],
+    ["a", 1, 45],
+  ]);
+  assert.deepEqual(report.idleStock.map((row) => row.productId), ["c"]);
+});
+
+test("report compares only when orders go back far enough", () => {
+  const orders = [
+    { id: "now", day: "2026-12-29", code: null, discount: 0 },
+    { id: "before", day: "2026-12-22", code: null, discount: 0 },
+  ];
+  assert.equal(buildReport(reportInput({ orders, firstOrderDay: "2026-12-22" })).previous, null);
+  const report = buildReport(reportInput({ orders, firstOrderDay: "2026-12-16" }));
+  assert.equal(report.previous?.orders, 1);
+  assert.equal(report.totals.orders, 1);
+});
+
+test("report shows open orders in work order and counts the late ones", () => {
+  const { stages } = buildReport(
+    reportInput({
+      openOrders: [
+        { status: "in_packing", createdAt: new Date("2026-12-29T10:00:00Z") },
+        { status: "on_hold", createdAt: new Date("2026-12-27T12:00:00Z") },
+      ],
+    }),
+  );
+  assert.equal(stages[0].status, "on_hold");
+  assert.deepEqual([stages[0].count, stages[0].late, stages[0].oldestHours], [1, 1, 48]);
+  assert.equal(stages.find((row) => row.status === "in_packing")?.late, 0);
+});
+
+test("report lists stock that is running out, and leaves new stock out of the unsold list", () => {
+  const report = buildReport(
+    reportInput({
+      recentUnits: new Map([["low", 28], ["fine", 28]]),
+      products: [
+        reportProduct("low", { available: 5 }),
+        reportProduct("fine", { available: 50 }),
+        reportProduct("new", { stockAgeDays: 2 }),
+        reportProduct("empty", { onHand: 0 }),
+      ],
+    }),
+  );
+  assert.deepEqual(report.lowStock.map((row) => [row.productId, row.daysLeft]), [["low", 5]]);
+  assert.deepEqual(report.idleStock.map((row) => row.productId).sort(), ["fine", "low"]);
+});
+
+test("periods include both days, keep empty days, and refuse bad dates", () => {
+  assert.deepEqual(lastDays("2026-12-29", 7), { from: "2026-12-23", to: "2026-12-29" });
+  assert.deepEqual(previousPeriod({ from: "2026-12-23", to: "2026-12-29" }), { from: "2026-12-16", to: "2026-12-22" });
+  assert.deepEqual(
+    bucketDays({ from: "2026-12-27", to: "2026-12-29" }, new Map([["2026-12-28", 4]])).map((row) => row.value),
+    [0, 4, 0],
+  );
+  const weeks = bucketDays(lastDays("2026-12-29", 90), new Map([["2026-12-29", 1]]));
+  assert.equal(weeks.length, 13);
+  assert.deepEqual([weeks.at(-1)?.to, weeks.at(-1)?.value], ["2026-12-29", 1]);
+  for (const bad of [
+    { from: "2026-12-29", to: "2026-12-28" },
+    { from: "2026-02-30", to: "2026-03-02" },
+    { from: "2020-01-01", to: "2026-01-01" },
+    { from: "x", to: "" },
+  ]) {
+    assert.equal(periodSchema.safeParse(bad).success, false);
+  }
+});
+
+test("buttons say what they add, and every logged action has a Hebrew name", () => {
+  assert.equal(he.users.add, "הוסף משתמש");
+  assert.equal(readFileSync("src/i18n/he.ts", "utf8").includes("פתיחת טופס"), false);
+  const labels: Record<string, string> = he.audit.actions;
+  const source = ["mvp", "pick", "pack", "handover", "holds", "allocate", "orders"]
+    .map((name) => readFileSync(`src/domain/${name}.ts`, "utf8"))
+    .join("\n");
+  for (const [, name] of source.matchAll(/recordAudit\(\{[^}]*?action: "([a-z_]+)"/g)) {
+    assert.ok(labels[name], `no Hebrew name for ${name}`);
+  }
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -43,8 +43,10 @@ import { drainChannels, drainNotify, notifyChannelStatus, replayNotify } from "@
 import {
   parseCatalogOrder,
   POLICIES_ORDER_KEY,
+  policyEntry,
   presentCatalogRow,
   SETTING_CATALOG,
+  settingEntry,
   SETTINGS_ORDER_KEY,
   sortCatalogRows,
 } from "@/domain/settings-catalog";
@@ -375,52 +377,64 @@ async function roleId(name: string) {
   return created.id;
 }
 
+const NO_ADMIN_LEFT = "חייב להישאר לפחות מנהל פעיל אחד";
+
+type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
+
+/** Locks the admin role, so two changes at once cannot remove the last two admins. */
+async function requireActiveAdmin(tx: Tx) {
+  await tx.select({ id: roles.id }).from(roles).where(eq(roles.name, "admin")).for("no key update");
+  const [left] = await tx
+    .select({ id: users.id })
+    .from(users)
+    .innerJoin(userRoles, eq(userRoles.userId, users.id))
+    .innerJoin(roles, eq(roles.id, userRoles.roleId))
+    .where(and(eq(roles.name, "admin"), eq(users.active, true)))
+    .limit(1);
+  if (!left) throw new Error(NO_ADMIN_LEFT);
+}
+
 export async function saveUser(input: {
   id?: string;
   name: string;
   username?: string;
   email: string;
   phone?: string;
-  role: string;
-  active?: boolean;
+  roles: string[];
   actorId: string;
 }) {
   const db = getDb();
+  const name = input.name.trim();
+  if (!name) throw new Error("יש להזין שם");
   const email = input.email.trim().toLowerCase();
   if (!email.includes("@")) throw new Error("אימייל לא תקין");
+  const roleNames = [...new Set(input.roles)];
+  if (roleNames.length === 0) throw new Error("יש לבחור לפחות תפקיד אחד");
   const username = (input.username?.trim() || email.split("@")[0]).toLowerCase();
   const [emailOwner] = await db.select().from(users).where(eq(users.email, email)).limit(1);
   if (emailOwner && emailOwner.id !== input.id) throw new Error("האימייל כבר קיים");
   const [usernameOwner] = await db.select().from(users).where(eq(users.username, username)).limit(1);
   if (usernameOwner && usernameOwner.id !== input.id) throw new Error("שם המשתמש כבר קיים");
-  let userId = input.id;
-  if (userId) {
-    await db
-      .update(users)
-      .set({
-        name: input.name.trim(),
-        username,
-        email,
-        phone: input.phone?.trim() || null,
-        active: input.active ?? true,
-        updatedAt: new Date(),
-      })
-      .where(eq(users.id, userId));
-    await db.delete(userRoles).where(eq(userRoles.userId, userId));
-  } else {
-    const [created] = await db
-      .insert(users)
-      .values({
-        name: input.name.trim(),
-        username,
-        email,
-        phone: input.phone?.trim() || null,
-        active: input.active ?? true,
-      })
-      .returning();
-    userId = created.id;
-  }
-  await db.insert(userRoles).values({ userId, roleId: await roleId(input.role) });
+  const roleIds = await Promise.all(roleNames.map(roleId));
+  const values = { name, username, email, phone: input.phone?.trim() || null };
+  const userId = await db.transaction(async (tx) => {
+    let id = input.id;
+    if (id) {
+      const updated = await tx
+        .update(users)
+        .set({ ...values, updatedAt: new Date() })
+        .where(eq(users.id, id))
+        .returning({ id: users.id });
+      if (updated.length === 0) throw new Error("המשתמש לא נמצא");
+      await tx.delete(userRoles).where(eq(userRoles.userId, id));
+    } else {
+      const [created] = await tx.insert(users).values(values).returning({ id: users.id });
+      id = created.id;
+    }
+    await tx.insert(userRoles).values(roleIds.map((role) => ({ userId: id, roleId: role })));
+    await requireActiveAdmin(tx);
+    return id;
+  });
   await recordAudit({
     userId: input.actorId,
     action: input.id ? "user_updated" : "user_created",
@@ -432,13 +446,23 @@ export async function saveUser(input: {
 }
 
 export async function setUserActive(id: string, active: boolean, actorId: string) {
-  const db = getDb();
-  await db.update(users).set({ active, updatedAt: new Date() }).where(eq(users.id, id));
+  if (!active && id === actorId) throw new Error("אי אפשר להשבית את המשתמש שלך");
+  const email = await getDb().transaction(async (tx) => {
+    const [row] = await tx
+      .update(users)
+      .set({ active, updatedAt: new Date() })
+      .where(eq(users.id, id))
+      .returning({ email: users.email });
+    if (!row) throw new Error("המשתמש לא נמצא");
+    await requireActiveAdmin(tx);
+    return row.email;
+  });
   await recordAudit({
     userId: actorId,
     action: active ? "user_activated" : "user_deactivated",
     entityType: "user",
     entityId: id,
+    detail: email,
   });
 }
 
@@ -1162,6 +1186,9 @@ export async function savePolicy(key: string, value: string, actorId: string) {
   } else {
     await db.insert(policies).values({ key, value, updatedBy: actorId });
   }
+  if (existing?.value !== value) {
+    await recordAudit({ userId: actorId, action: "policy_updated", entityType: "policy", detail: policyEntry(key)?.name ?? key });
+  }
 }
 
 export async function listSettings() {
@@ -1191,20 +1218,27 @@ export async function saveSetting(key: string, value: string, actorId: string) {
   } else {
     await db.insert(settings).values({ key, value, updatedBy: actorId });
   }
+  if (existing?.value !== value) {
+    await recordAudit({ userId: actorId, action: "setting_updated", entityType: "setting", detail: settingEntry(key)?.name ?? key });
+  }
 }
 
-export async function saveInfluencer(name: string, commissionValue: string) {
+export async function saveInfluencer(name: string, commissionValue: string, actorId: string) {
+  if (!name?.trim()) throw new Error("יש להזין את שם המשפיען");
   const db = getDb();
-  const [row] = await db.insert(influencers).values({ name, commissionValue }).returning();
+  const [row] = await db.insert(influencers).values({ name: name.trim(), commissionValue }).returning();
+  await recordAudit({ userId: actorId, action: "influencer_created", entityType: "influencer", entityId: row.id, detail: row.name });
   return row;
 }
 
-export async function saveCoupon(code: string, influencerId: string | null, discountValue: string) {
+export async function saveCoupon(code: string, influencerId: string | null, discountValue: string, actorId: string) {
+  if (!code?.trim()) throw new Error("יש להזין קוד קופון");
   const db = getDb();
   const [row] = await db
     .insert(coupons)
     .values({ code: code.trim().toUpperCase(), influencerId, discountValue })
     .returning();
+  await recordAudit({ userId: actorId, action: "coupon_created", entityType: "coupon", entityId: row.id, detail: row.code });
   return row;
 }
 
@@ -1214,7 +1248,10 @@ export async function savePromotion(input: {
   giftQuantity: number;
   couponCode?: string;
   minimumSpend?: string;
+  actorId: string;
 }) {
+  if (!input.name?.trim()) throw new Error("יש להזין שם למבצע");
+  if (!input.giftProductId) throw new Error("יש לבחור מוצר מתנה");
   const db = getDb();
   const [row] = await db.insert(promotions).values({
     name: input.name,
@@ -1223,6 +1260,7 @@ export async function savePromotion(input: {
     couponCode: input.couponCode?.trim().toUpperCase() || null,
     minimumSpend: input.minimumSpend || null,
   }).returning();
+  await recordAudit({ userId: input.actorId, action: "promotion_created", entityType: "promotion", entityId: row.id, detail: row.name });
   return row;
 }
 
@@ -1302,137 +1340,6 @@ export async function applyGifts(orderId: string, actorId?: string) {
     });
     await db.insert(appliedPromotions).values({ orderId, promotionId: rule.id });
   }
-}
-
-export async function commissionReport(from?: string, to?: string) {
-  const db = getDb();
-  const rows = await db
-    .select({
-      orderId: orders.id,
-      code: orders.couponCodeSnapshot,
-      status: orders.status,
-      discount: orders.discountAmount,
-      qty: orderLines.quantity,
-      price: orderLines.unitPrice,
-      type: orderLines.type,
-      createdAt: orders.createdAt,
-    })
-    .from(orders)
-    .innerJoin(orderLines, eq(orderLines.orderId, orders.id));
-  const couponRows = await db
-    .select({ code: coupons.code, influencer: influencers.name, commission: influencers.commissionValue })
-    .from(coupons)
-    .leftJoin(influencers, eq(influencers.id, coupons.influencerId));
-  const returned = await db.select({ orderId: returns.orderId }).from(returns);
-  const returnedIds = new Set(returned.map((row) => row.orderId));
-  const byCode = new Map(couponRows.map((row) => [row.code, row]));
-  const report = new Map<string, { influencer: string; orders: Set<string>; revenue: number; discount: number; commissionBase: number }>();
-  for (const row of rows) {
-    if (!row.code || row.type === "gift") continue;
-    if (row.status === "cancelled" || returnedIds.has(row.orderId)) continue;
-    if (from && row.createdAt < new Date(from)) continue;
-    if (to && row.createdAt > new Date(to)) continue;
-    const linked = byCode.get(row.code);
-    const key = linked?.influencer ?? row.code;
-    const current = report.get(key) ?? {
-      influencer: key,
-      orders: new Set<string>(),
-      revenue: 0,
-      discount: 0,
-      commissionBase: 0,
-    };
-    const lineRevenue = Number(row.price) * row.qty;
-    current.revenue += lineRevenue;
-    current.discount += Number(row.discount ?? 0);
-    current.commissionBase += lineRevenue;
-    report.set(key, current);
-  }
-  return [...report.values()].map((row) => ({
-    influencer: row.influencer,
-    revenue: row.revenue,
-    discount: row.discount,
-    commissionBase: row.commissionBase - row.discount,
-  }));
-}
-
-export async function reports(filters: { status?: string; productId?: string; from?: string; to?: string }) {
-  const db = getDb();
-  const orderRows = await db.select().from(orders);
-  const counts = new Map<string, number>();
-  for (const order of orderRows) {
-    if (filters.status && order.status !== filters.status) continue;
-    if (filters.from && order.createdAt < new Date(filters.from)) continue;
-    if (filters.to && order.createdAt > new Date(filters.to)) continue;
-    counts.set(order.status, (counts.get(order.status) ?? 0) + 1);
-  }
-  const sold = await db
-    .select({
-      productId: orderLines.productId,
-      sku: products.sku,
-      qty: sql<number>`coalesce(sum(${orderLines.quantity}), 0)`,
-    })
-    .from(orderLines)
-    .innerJoin(products, eq(products.id, orderLines.productId))
-    .innerJoin(orders, eq(orders.id, orderLines.orderId))
-    .where(sql`${orders.status} <> 'cancelled' and ${orderLines.type} <> 'gift'`)
-    .groupBy(orderLines.productId, products.sku);
-  const ranked = sold
-    .filter((row) => !filters.productId || row.productId === filters.productId)
-    .map((row) => ({ sku: row.sku, qty: Number(row.qty) }))
-    .sort((a, b) => b.qty - a.qty);
-  const stock = (await listStockOnHand())
-    .map((row) => ({ sku: row.sku, onHand: row.onHand, available: row.available }))
-    .sort((a, b) => b.onHand - a.onHand)
-    .slice(0, 8);
-  let cashIn = 0;
-  const cashByDay = new Map<string, number>();
-  for (const order of orderRows) {
-    if (order.status === "cancelled") continue;
-    if (filters.from && order.createdAt < new Date(filters.from)) continue;
-    if (filters.to && order.createdAt > new Date(filters.to)) continue;
-    const day = order.createdAt.toISOString().slice(0, 10);
-    cashByDay.set(day, cashByDay.get(day) ?? 0);
-  }
-  const priced = await db
-    .select({
-      orderId: orderLines.orderId,
-      qty: orderLines.quantity,
-      price: orderLines.unitPrice,
-      type: orderLines.type,
-      status: orders.status,
-      createdAt: orders.createdAt,
-      discount: orders.discountAmount,
-    })
-    .from(orderLines)
-    .innerJoin(orders, eq(orders.id, orderLines.orderId));
-  const seenDiscount = new Set<string>();
-  for (const row of priced) {
-    if (row.status === "cancelled" || row.type === "gift") continue;
-    if (filters.from && row.createdAt < new Date(filters.from)) continue;
-    if (filters.to && row.createdAt > new Date(filters.to)) continue;
-    const amount = Number(row.price) * row.qty;
-    cashIn += amount;
-    const day = row.createdAt.toISOString().slice(0, 10);
-    cashByDay.set(day, (cashByDay.get(day) ?? 0) + amount);
-    if (!seenDiscount.has(row.orderId)) {
-      seenDiscount.add(row.orderId);
-      cashIn -= Number(row.discount ?? 0);
-      cashByDay.set(day, (cashByDay.get(day) ?? 0) - Number(row.discount ?? 0));
-    }
-  }
-  return {
-    counts: [...counts.entries()].map(([status, count]) => ({ status, count })),
-    bestSellers: ranked.slice(0, 5),
-    slowMovers: [...ranked].reverse().slice(0, 5),
-    stock,
-    cashFlow: {
-      total: Math.round(cashIn),
-      days: [...cashByDay.entries()]
-        .sort(([a], [b]) => a.localeCompare(b))
-        .slice(-8)
-        .map(([day, amount]) => ({ day, amount: Math.round(amount) })),
-    },
-  };
 }
 
 export async function recordDeadLetter(kind: string, payload: string, error: string) {

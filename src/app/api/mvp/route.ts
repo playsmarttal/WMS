@@ -1,9 +1,8 @@
 import { connection, NextResponse } from "next/server";
 import { withUser } from "@/lib/api-auth";
-import { parseBody, testNoticeSchema } from "@/lib/validators";
+import { parseBody, saveUserSchema, setUserActiveSchema, testNoticeSchema } from "@/lib/validators";
 import {
   adjustStock,
-  commissionReport,
   createCount,
   createPurchaseOrder,
   dismissDeadLetter,
@@ -30,7 +29,6 @@ import {
   previewPromotion,
   receivePurchaseOrder,
   replayDeadLetter,
-  reports,
   requestOrderChange,
   saveCoupon,
   saveInfluencer,
@@ -57,7 +55,6 @@ const VIEW_ROLES: Record<string, string[]> = {
   counts: ["ops", "operations", "picker"],
   policies: ["admin"],
   promotions: ["marketing", "admin"],
-  reports: ["marketing", "ops", "operations"],
   notices: ["ops", "operations", "admin"],
   history: ["ops", "operations", "marketing"],
   settings: ["admin"],
@@ -110,17 +107,6 @@ export async function GET(req: Request) {
     if (view === "counts") return NextResponse.json({ rows: await listCounts() });
     if (view === "policies") return NextResponse.json({ rows: await listPolicies() });
     if (view === "promotions") return NextResponse.json(await listPromotions());
-    if (view === "reports") {
-      return NextResponse.json({
-        ...(await reports({
-          status: url.searchParams.get("status") ?? undefined,
-          productId: url.searchParams.get("productId") ?? undefined,
-          from: url.searchParams.get("from") ?? undefined,
-          to: url.searchParams.get("to") ?? undefined,
-        })),
-        commissions: await commissionReport(),
-      });
-    }
     if (view === "notices") {
       return NextResponse.json({
         messages: await listMessages(),
@@ -176,9 +162,12 @@ export async function POST(req: Request) {
   if (auth instanceof NextResponse) return auth;
   const actorId = auth.user.id;
   try {
-    if (action === "saveUser") return NextResponse.json({ row: await saveUser({ ...body, actorId } as never) });
+    if (action === "saveUser") {
+      return NextResponse.json({ row: await saveUser({ ...parseBody(saveUserSchema, body), actorId }) });
+    }
     if (action === "setUserActive") {
-      await setUserActive(body.id, body.active === "true", actorId);
+      const { id, active } = parseBody(setUserActiveSchema, body);
+      await setUserActive(id, active, actorId);
       return NextResponse.json({ ok: true });
     }
     if (action === "saveProduct") return NextResponse.json({ rows: await saveProduct({ ...body, actorId } as never) });
@@ -266,11 +255,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true });
     }
     if (action === "saveInfluencer") {
-      return NextResponse.json({ row: await saveInfluencer(body.name, body.commissionValue || "10") });
+      return NextResponse.json({ row: await saveInfluencer(body.name, body.commissionValue || "10", actorId) });
     }
     if (action === "saveCoupon") {
       return NextResponse.json({
-        row: await saveCoupon(body.code, body.influencerId || null, body.discountValue || "0"),
+        row: await saveCoupon(body.code, body.influencerId || null, body.discountValue || "0", actorId),
       });
     }
     if (action === "savePromotion") {
@@ -281,6 +270,7 @@ export async function POST(req: Request) {
           giftQuantity: Number(body.giftQuantity || 1),
           couponCode: body.couponCode,
           minimumSpend: body.minimumSpend,
+          actorId,
         }),
       });
     }

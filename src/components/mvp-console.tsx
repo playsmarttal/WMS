@@ -34,7 +34,6 @@ import { formatWarehouseStamp } from "@/lib/warehouse-time";
 type Row = Record<string, unknown>;
 
 const VIEW_TITLE: Record<string, string> = {
-  users: he.mvp.usersTitle,
   products: he.mvp.productsTitle,
   locations: he.mvp.putawayTitle,
   orders: he.mvp.deskTitle,
@@ -43,24 +42,33 @@ const VIEW_TITLE: Record<string, string> = {
   counts: he.mvp.countsTitle,
   policies: he.mvp.policiesTitle,
   promotions: he.mvp.promotionsTitle,
-  reports: he.mvp.reportsTitle,
   notices: he.mvp.noticesTitle,
   history: he.mvp.historyTitle,
   settings: he.mvp.settingsTitle,
 };
 
-const FORM_VIEWS = new Set([
-  "users",
-  "products",
-  "locations",
-  "orders",
-  "receiving",
-  "returns",
-  "counts",
-  "promotions",
-  "reports",
-  "notices",
-]);
+type FormButton = { id: string; label: string };
+
+/** One button for each thing a screen can add or do, named after that thing. The dialog has the same title. */
+const FORM_BUTTONS: Record<string, FormButton[]> = {
+  products: [
+    { id: "addProduct", label: he.mvp.addProduct },
+    { id: "importProducts", label: he.mvp.import },
+  ],
+  locations: [
+    { id: "newLocation", label: he.mvp.newLocationAction },
+    { id: "moveStock", label: he.mvp.moveStockAction },
+    { id: "adjustStock", label: he.mvp.adjustStockAction },
+  ],
+  returns: [{ id: "recordReturn", label: he.mvp.recordReturn }],
+  promotions: [
+    { id: "addPromotion", label: he.mvp.addPromotion },
+    { id: "addCoupon", label: he.mvp.addCoupon },
+    { id: "addInfluencer", label: he.mvp.addInfluencer },
+    { id: "checkPromotions", label: he.mvp.checkPromotions },
+  ],
+  notices: [{ id: "sendTestNotice", label: he.mvp.sendTestNotice }],
+};
 
 export function MvpConsole({
   screen,
@@ -89,12 +97,6 @@ export function MvpConsole({
     const query = new URLSearchParams({ view });
     const productId = nextHistoryId || params.get("productId") || "";
     if (view === "history" && productId) query.set("productId", productId);
-    if (view === "reports") {
-      for (const key of ["status", "productId", "from", "to"]) {
-        const value = form[key] || params.get(key);
-        if (value) query.set(key, value);
-      }
-    }
     const json =
       view === "history" && !productId
         ? { rows: [] }
@@ -105,7 +107,7 @@ export function MvpConsole({
           });
     if (seq !== loadSeq.current) return;
     setData(json);
-    if (view !== "users" && view !== "policies" && view !== "settings") {
+    if (view !== "policies" && view !== "settings") {
       const lookupRes = await fetch("/api/mvp?view=lookups");
       if (seq !== loadSeq.current) return;
       if (lookupRes.ok) setLookups(await lookupRes.json());
@@ -140,6 +142,7 @@ export function MvpConsole({
     }
     if (action === "previewPromotion") {
       setData((current) => ({ ...(current ?? {}), preview: json.rows }));
+      setOverlay(null);
       return;
     }
     if (action === "saveSetting" && (extra.key === "theme" || form.key === "theme")) {
@@ -158,7 +161,6 @@ export function MvpConsole({
   const sourceRows = useMemo(() => {
     if (view === "notices") return ((data?.messages as Row[] | undefined) ?? []);
     if (view === "promotions") return ((data?.promotions as Row[] | undefined) ?? []);
-    if (view === "reports") return ((data?.counts as Row[] | undefined) ?? []);
     return ((data?.rows as Row[] | undefined) ?? []);
   }, [data, view]);
 
@@ -199,80 +201,37 @@ export function MvpConsole({
     );
   }, [search, sourceRows, values, view]);
 
+  const buttons = FORM_BUTTONS[view] ?? [];
   const overlayTitle =
-    overlay === "addProduct"
-      ? he.mvp.addProduct
-      : overlay === "editProduct"
-        ? he.mvp.editProductAction
-        : overlay === "importProducts"
-          ? he.mvp.import
-          : overlay === "newLocation"
-            ? he.mvp.newLocationAction
-            : overlay === "moveStock"
-              ? he.mvp.moveStockAction
-              : overlay === "adjustStock"
-                ? he.mvp.adjustStockAction
-                : view === "notices"
-                  ? he.mvp.sendTestNotice
-                  : he.mvp.openForm;
+    overlay === "editProduct" ? he.mvp.editProductAction : (buttons.find((button) => button.id === overlay)?.label ?? "");
 
   return (
     <ScreenGate screen={screen}>
       <Page>
         <PageHeader
           title={VIEW_TITLE[view] ?? title}
-          subtitle={
-            view === "orders"
-              ? he.mvp.deskSubtitle
-              : view === "reports"
-                ? he.mvp.reportsHint
-                : undefined
-          }
+          subtitle={view === "orders" ? he.mvp.deskSubtitle : undefined}
           action={
-            FORM_VIEWS.has(view) ? (
+            buttons.length > 0 ? (
               <div className="flex flex-wrap gap-2">
-                {view === "products" && (
-                  <>
-                    <Button
-                      onClick={() => {
-                        setForm({});
-                        setOverlay("addProduct");
-                      }}
-                    >
-                      {he.mvp.addProduct}
-                    </Button>
-                    <Button
-                      tone="secondary"
-                      onClick={() => {
-                        setForm({});
-                        setOverlay("importProducts");
-                      }}
-                    >
-                      {he.mvp.import}
-                    </Button>
-                  </>
-                )}
-                {view === "locations" && (
-                  <>
-                    <Button onClick={() => setOverlay("newLocation")}>{he.mvp.newLocationAction}</Button>
-                    <Button tone="secondary" onClick={() => setOverlay("moveStock")}>
-                      {he.mvp.moveStockAction}
-                    </Button>
-                    <Button tone="secondary" onClick={() => setOverlay("adjustStock")}>
-                      {he.mvp.adjustStockAction}
-                    </Button>
-                  </>
-                )}
-                {view !== "products" && view !== "locations" && (
-                  <Button onClick={() => setOverlay("form")}>
-                    {view === "notices" ? he.mvp.sendTestNotice : he.mvp.openForm}
+                {buttons.map((button, index) => (
+                  <Button
+                    key={button.id}
+                    tone={index === 0 ? "primary" : "secondary"}
+                    onClick={() => {
+                      setForm({});
+                      setError(null);
+                      setOverlay(button.id);
+                    }}
+                  >
+                    {button.label}
                   </Button>
-                )}
+                ))}
               </div>
             ) : undefined
           }
         />
-        {error && <p className="banner banner-danger">{error}</p>}
+        {error && !overlay && <p className="banner banner-danger">{error}</p>}
         {!data && !error && <WaitingNotice />}
 
         {view === "notices" && (
@@ -334,7 +293,6 @@ export function MvpConsole({
               view={view}
               rows={rows}
               resetKey={JSON.stringify([search, values])}
-              act={act}
               onEditProduct={(row) => {
                 setForm({
                   id: String(row.id ?? ""),
@@ -359,86 +317,29 @@ export function MvpConsole({
         {view === "orders" && (
           <Card>
             <h2 className="text-lg font-bold">{he.mvp.pendingRequests}</h2>
-            <RowsTable view="requests" rows={(data?.requests as Row[] | undefined) ?? []} act={act} />
+            <RowsTable view="requests" rows={(data?.requests as Row[] | undefined) ?? []} />
           </Card>
-        )}
-        {view === "reports" && (
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Card>
-              <h2 className="mb-3 text-lg font-bold">{he.mvp.orderCounts}</h2>
-              <ReportBars
-                rows={((data?.counts as Row[] | undefined) ?? []).map((row) => ({
-                  label: he.status[String(row.status ?? "") as keyof typeof he.status] ?? String(row.status ?? ""),
-                  value: Number(row.count ?? 0),
-                }))}
-              />
-            </Card>
-            <Card>
-              <h2 className="mb-3 text-lg font-bold">{he.mvp.bestSellers}</h2>
-              <ReportBars
-                rows={((data?.bestSellers as Row[] | undefined) ?? []).map((row) => ({
-                  label: String(row.sku ?? ""),
-                  value: Number(row.qty ?? 0),
-                }))}
-              />
-            </Card>
-            <Card>
-              <h2 className="mb-3 text-lg font-bold">{he.mvp.slowMovers}</h2>
-              <RowsTable view="ranked" rows={(data?.slowMovers as Row[] | undefined) ?? []} act={act} />
-            </Card>
-            <Card>
-              <h2 className="mb-3 text-lg font-bold">{he.mvp.commissions}</h2>
-              <ReportBars
-                rows={((data?.commissions as Row[] | undefined) ?? []).map((row) => ({
-                  label: String(row.influencer ?? ""),
-                  value: Math.round(Number(row.commissionBase ?? 0)),
-                }))}
-              />
-              <RowsTable view="generic" rows={(data?.commissions as Row[] | undefined) ?? []} act={act} />
-            </Card>
-            <Card>
-              <h2 className="mb-3 text-lg font-bold">{he.mvp.stockLevels}</h2>
-              <ReportBars
-                rows={((data?.stock as Row[] | undefined) ?? []).map((row) => ({
-                  label: String(row.sku ?? ""),
-                  value: Number(row.onHand ?? 0),
-                }))}
-              />
-            </Card>
-            <Card>
-              <h2 className="mb-3 text-lg font-bold">{he.mvp.cashFlow}</h2>
-              <p className="page-sub">
-                {he.mvp.cashTotal}: {Number((data?.cashFlow as { total?: number } | undefined)?.total ?? 0)}
-              </p>
-              <ReportBars
-                rows={(((data?.cashFlow as { days?: Row[] } | undefined)?.days) ?? []).map((row) => ({
-                  label: String(row.day ?? ""),
-                  value: Math.round(Number(row.amount ?? 0)),
-                }))}
-              />
-            </Card>
-          </div>
         )}
         {view === "promotions" && (
           <div className="grid gap-4 lg:grid-cols-3">
             <Card>
               <h2 className="mb-3 text-lg font-bold">{he.mvp.coupons}</h2>
-              <RowsTable view="coupons" rows={(data?.coupons as Row[] | undefined) ?? []} act={act} />
+              <RowsTable view="coupons" rows={(data?.coupons as Row[] | undefined) ?? []} />
             </Card>
             <Card>
               <h2 className="mb-3 text-lg font-bold">{he.mvp.influencers}</h2>
-              <RowsTable view="influencers" rows={(data?.influencers as Row[] | undefined) ?? []} act={act} />
+              <RowsTable view="influencers" rows={(data?.influencers as Row[] | undefined) ?? []} />
             </Card>
             <Card>
-              <h2 className="mb-3 text-lg font-bold">{he.mvp.preview}</h2>
-              <RowsTable view="promotions" rows={(data?.preview as Row[] | undefined) ?? []} act={act} />
+              <h2 className="mb-3 text-lg font-bold">{he.mvp.previewTitle}</h2>
+              <RowsTable view="promotions" rows={(data?.preview as Row[] | undefined) ?? []} />
             </Card>
           </div>
         )}
         {view === "notices" && (
           <Card>
             <h2 className="mb-3 text-lg font-bold">{he.mvp.deadLetter}</h2>
-            <RowsTable view="generic" rows={(data?.deadLetters as Row[] | undefined) ?? []} act={act} />
+            <RowsTable view="generic" rows={(data?.deadLetters as Row[] | undefined) ?? []} />
           </Card>
         )}
 
@@ -453,38 +354,23 @@ export function MvpConsole({
                 }}
               />
             ) : (
-              <Form
-                view={view}
-                overlay={overlay}
-                form={form}
-                setForm={setForm}
-                act={act}
-                lookups={lookups}
-                reload={() => void load()}
-              />
+              <>
+                {error && <p className="banner banner-danger mb-3">{error}</p>}
+                <Form
+                  view={view}
+                  overlay={overlay}
+                  form={form}
+                  setForm={setForm}
+                  act={act}
+                  lookups={lookups}
+                  influencers={(data?.influencers as Row[] | undefined) ?? []}
+                />
+              </>
             )}
           </Overlay>
         )}
       </Page>
     </ScreenGate>
-  );
-}
-
-function ReportBars({ rows }: { rows: Array<{ label: string; value: number }> }) {
-  const max = Math.max(1, ...rows.map((row) => row.value));
-  if (rows.length === 0) return <p className="page-sub">{he.mvp.empty}</p>;
-  return (
-    <div className="report-bars">
-      {rows.map((row) => (
-        <div key={row.label} className="report-bar-row">
-          <span className="truncate">{row.label}</span>
-          <span className="report-bar-track">
-            <span className="report-bar-fill" style={{ width: `${(row.value / max) * 100}%` }} />
-          </span>
-          <Ltr>{row.value}</Ltr>
-        </div>
-      ))}
-    </div>
   );
 }
 
@@ -598,7 +484,7 @@ function HistoryPanel({
       {!productId ? (
         <p className="page-sub">{he.mvp.chooseProduct}</p>
       ) : (
-        <RowsTable view="history" resetKey={productId} rows={rows} act={async () => undefined} />
+        <RowsTable view="history" resetKey={productId} rows={rows} />
       )}
     </div>
   );
@@ -628,13 +514,11 @@ function cell(value: unknown) {
 function RowsTable({
   view,
   rows,
-  act,
   onEditProduct,
   resetKey,
 }: {
   view: string;
   rows: Row[];
-  act: (action: string, extra?: Record<string, string>) => Promise<void>;
   onEditProduct?: (row: Row) => void;
   resetKey?: string;
 }) {
@@ -648,7 +532,6 @@ function RowsTable({
             {columns.map((column) => (
               <th key={column}>{labelFor(column)}</th>
             ))}
-            {view === "users" && <th>{he.mvp.active}</th>}
             {view === "products" && <th>{he.mvp.edit}</th>}
           </tr>
         </thead>
@@ -663,21 +546,6 @@ function RowsTable({
               {columns.map((column) => (
                 <td key={column}>{renderCell(column, row[column], row)}</td>
               ))}
-              {view === "users" && (
-                <td>
-                  <Button
-                    tone="secondary"
-                    onClick={() =>
-                      void act("setUserActive", {
-                        id: String(row.id),
-                        active: row.active ? "false" : "true",
-                      })
-                    }
-                  >
-                    {row.active ? he.mvp.disable : he.mvp.enable}
-                  </Button>
-                </td>
-              )}
               {view === "products" && (
                 <td>
                   <Button tone="secondary" onClick={() => onEditProduct?.(row)}>
@@ -696,7 +564,6 @@ function RowsTable({
 
 function columnsFor(view: string, rows: Row[]) {
   const preferred: Record<string, string[]> = {
-    users: ["name", "username", "email", "phone", "roles", "active"],
     products: ["sku", "barcode", "description", "sizeClass", "consumerPrice", "storePrice", "onHand", "stockAgeDays"],
     locations: ["row", "column", "bin", "locationType"],
     orders: ["externalId", "recipientName", "channelName", "type", "status", "deliveryMethod"],
@@ -708,11 +575,9 @@ function columnsFor(view: string, rows: Row[]) {
     promotions: ["name", "couponCode", "giftQuantity", "minimumSpend", "active"],
     coupons: ["code", "discountValue", "active"],
     influencers: ["name", "commissionValue", "active"],
-    reports: ["status", "count"],
     notices: ["kind", "channel", "recipients", "subject", "body", "status"],
     history: ["createdAt", "kind", "type", "quantity", "externalId", "reason"],
     requests: ["kind", "status", "detail"],
-    ranked: ["sku", "qty"],
     generic: ["kind", "subject", "error", "status"],
   };
   if (preferred[view]) return preferred[view];
@@ -858,7 +723,7 @@ function Form({
   setForm,
   act,
   lookups,
-  reload,
+  influencers,
 }: {
   view: string;
   overlay: string;
@@ -866,7 +731,7 @@ function Form({
   setForm: (next: Record<string, string>) => void;
   act: (action: string, extra?: Record<string, string>) => Promise<void>;
   lookups: Record<string, Row[]>;
-  reload: () => void;
+  influencers: Row[];
 }) {
   const set = (key: string, value: string) => setForm({ ...form, [key]: value });
   const field = (key: string, label: string) => (
@@ -878,10 +743,10 @@ function Form({
       />
     </Field>
   );
-  const select = (key: string, label: string, options: Array<{ id: string; label: string }>) => (
+  const select = (key: string, label: string, options: Array<{ id: string; label: string }>, none: string = he.mvp.choose) => (
     <Field key={key} label={label}>
       <Select value={form[key] ?? ""} onChange={(event) => set(key, event.target.value)}>
-        <option value="">{he.mvp.choose}</option>
+        <option value="">{none}</option>
         {options.map((option) => (
           <option key={option.id} value={option.id}>
             {option.label}
@@ -903,29 +768,6 @@ function Form({
     label: `${row.externalId} · ${row.status}`,
   }));
 
-  if (view === "users") {
-    return (
-      <div className="grid gap-3 sm:grid-cols-2">
-        {field("id", he.mvp.updateId)}
-        {field("name", he.mvp.name)}
-        {field("email", he.mvp.email)}
-        {field("username", he.mvp.username)}
-        {field("phone", he.mvp.phone)}
-        {select("role", he.mvp.role, [
-          { id: "picker", label: roleLabel("picker") },
-          { id: "packer", label: roleLabel("packer") },
-          { id: "receiving", label: roleLabel("receiving") },
-          { id: "operations", label: roleLabel("operations") },
-          { id: "sales", label: roleLabel("sales") },
-          { id: "marketing", label: roleLabel("marketing") },
-          { id: "purchasing", label: roleLabel("purchasing") },
-          { id: "developer", label: roleLabel("developer") },
-          { id: "admin", label: roleLabel("admin") },
-        ])}
-        <Button onClick={() => void act("saveUser")}>{he.mvp.saveUser}</Button>
-      </div>
-    );
-  }
   if (view === "products") {
     if (overlay === "importProducts") {
       return (
@@ -992,44 +834,6 @@ function Form({
       </div>
     );
   }
-  if (view === "receiving") {
-    return (
-      <div className="grid gap-3 sm:grid-cols-2">
-        {field("supplierName", he.mvp.supplier)}
-        {select("productId", he.mvp.product, products)}
-        {field("quantity", he.mvp.quantity)}
-        {field("unitCost", he.mvp.unitCost)}
-        {field("purchaseOrderId", he.mvp.purchaseOrder)}
-        {field("receivedQty", he.mvp.received)}
-        {field("damagedQty", he.mvp.damaged)}
-        {select("locationId", he.mvp.suggestedLocation, locationOptions)}
-        {field("locationBarcode", he.mvp.locationScan)}
-        <Button onClick={() => void act("createPurchaseOrder")}>{he.mvp.createPo}</Button>
-        <Button tone="secondary" onClick={() => void act("receivePurchaseOrder")}>
-          {he.mvp.receive}
-        </Button>
-      </div>
-    );
-  }
-  if (view === "orders") {
-    return (
-      <div className="grid gap-3 sm:grid-cols-2">
-        {select("orderId", he.mvp.order, orderOptions)}
-        {field("detail", he.mvp.detail)}
-        {field("requestId", he.mvp.request)}
-        <Button onClick={() => void act("requestOrderChange", { kind: "cancel" })}>{he.mvp.cancel}</Button>
-        <Button tone="secondary" onClick={() => void act("requestOrderChange", { kind: "edit" })}>
-          {he.mvp.edit}
-        </Button>
-        <Button tone="secondary" onClick={() => void act("decideOrderChange", { approve: "true" })}>
-          {he.mvp.approveOps}
-        </Button>
-        <Button tone="secondary" onClick={() => void act("unpackOrder")}>
-          {he.mvp.unpack}
-        </Button>
-      </div>
-    );
-  }
   if (view === "returns") {
     return (
       <div className="grid gap-3 sm:grid-cols-2">
@@ -1046,59 +850,53 @@ function Form({
       </div>
     );
   }
-  if (view === "counts") {
+  if (overlay === "addInfluencer") {
     return (
       <div className="grid gap-3 sm:grid-cols-2">
-        {select("productId", he.mvp.product, products)}
-        {select("locationId", he.mvp.locationsTitle, locationOptions)}
-        {field("basketBarcode", he.mvp.basket)}
-        {field("taskId", he.mvp.task)}
-        {field("countedQty", he.mvp.counted)}
-        <Button onClick={() => void act("createCount")}>{he.mvp.openCount}</Button>
-        <Button tone="secondary" onClick={() => void act("submitCount")}>
-          {he.mvp.submitCount}
-        </Button>
-        <Button tone="secondary" onClick={() => void act("decideCount", { approve: "true" })}>
-          {he.mvp.approve}
+        {field("name", he.mvp.influencerName)}
+        {field("commissionValue", he.mvp.commission)}
+        <p className="page-sub sm:col-span-2">{he.mvp.commissionHint}</p>
+        <Button onClick={() => void act("saveInfluencer")}>{he.mvp.addInfluencer}</Button>
+      </div>
+    );
+  }
+  if (overlay === "addCoupon") {
+    return (
+      <div className="grid gap-3 sm:grid-cols-2">
+        {field("code", he.mvp.coupon)}
+        {select(
+          "influencerId",
+          he.mvp.influencer,
+          influencers.map((row) => ({ id: String(row.id), label: String(row.name) })),
+          he.mvp.noInfluencer,
+        )}
+        {field("discountValue", he.mvp.discount)}
+        <Button className="self-end" onClick={() => void act("saveCoupon")}>
+          {he.mvp.addCoupon}
         </Button>
       </div>
     );
   }
-  if (view === "promotions") {
+  if (overlay === "addPromotion") {
     return (
       <div className="grid gap-3 sm:grid-cols-2">
-        {field("name", he.mvp.influencer)}
-        {field("commissionValue", he.mvp.commission)}
-        <p className="page-sub sm:col-span-2">{he.mvp.commissionHint}</p>
-        {field("code", he.mvp.coupon)}
-        {field("influencerId", he.mvp.influencer)}
-        {field("discountValue", he.mvp.discount)}
+        {field("name", he.mvp.promotionName)}
         {select("giftProductId", he.mvp.giftProduct, products)}
         {field("giftQuantity", he.mvp.giftQty)}
         {field("couponCode", he.mvp.promoCoupon)}
         {field("minimumSpend", he.mvp.minimum)}
-        {field("spend", he.mvp.spend)}
-        <Button tone="secondary" onClick={() => void act("saveInfluencer")}>
-          {he.mvp.influencer}
-        </Button>
-        <Button tone="secondary" onClick={() => void act("saveCoupon")}>
-          {he.mvp.coupon}
-        </Button>
-        <Button onClick={() => void act("savePromotion", { name: form.name })}>{he.mvp.promotion}</Button>
-        <Button tone="secondary" onClick={() => void act("previewPromotion")}>
-          {he.mvp.preview}
+        <Button className="self-end" onClick={() => void act("savePromotion")}>
+          {he.mvp.addPromotion}
         </Button>
       </div>
     );
   }
-  if (view === "reports") {
+  if (overlay === "checkPromotions") {
     return (
       <div className="grid gap-3 sm:grid-cols-2">
-        {field("status", he.ops.status)}
-        {select("productId", he.mvp.product, products)}
-        {field("from", he.mvp.fromDate)}
-        {field("to", he.mvp.toDate)}
-        <Button onClick={reload}>{he.mvp.filterReport}</Button>
+        {field("couponCode", he.mvp.coupon)}
+        {field("spend", he.mvp.spend)}
+        <Button onClick={() => void act("previewPromotion")}>{he.mvp.checkPromotionsRun}</Button>
       </div>
     );
   }
