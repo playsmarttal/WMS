@@ -2,6 +2,7 @@
  * Fast unit tests (no DB). Run: npm run test:unit
  */
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { escapeHtml, allowHeaderAuth } from "../src/lib/security";
 import { appOrigin } from "../src/lib/app-origin";
 import {
@@ -552,6 +553,24 @@ test("settings and policies stay in catalog order", () => {
     order,
   );
   assert.deepEqual(rows.map((row) => row.key).slice(0, 3), ["theme", "email_sender", "notify_email"]);
+});
+
+test("the build and release steps never seed data or edit users", () => {
+  const { scripts } = JSON.parse(readFileSync("package.json", "utf8")) as {
+    scripts: Record<string, string>;
+  };
+  assert.equal(scripts.build, "next build");
+  assert.equal(scripts.release, "node scripts/migrate.mjs");
+  assert.equal(scripts.prebuild ?? scripts.postbuild, undefined);
+});
+
+test("no script or seed switches off the ledger guard", () => {
+  const files = [
+    ...readdirSync("scripts").filter((name) => name !== "unit-tests.ts").map((name) => `scripts/${name}`),
+    ...readdirSync("src/db").map((name) => `src/db/${name}`),
+  ];
+  const offenders = files.filter((file) => /disable\s+trigger/i.test(readFileSync(file, "utf8")));
+  assert.deepEqual(offenders, []);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

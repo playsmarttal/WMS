@@ -6,6 +6,7 @@ import { config } from "dotenv";
 config({ path: ".env.local" });
 process.env.WMS_ALLOW_HEADER_AUTH = "1";
 
+import { spawnSync } from "node:child_process";
 import { eq } from "drizzle-orm";
 import { getDb } from "../src/db";
 import { baskets, products, users } from "../src/db/schema";
@@ -279,6 +280,24 @@ async function main() {
       .where(eq(users.email, "rotem@playsmart.local"))
       .limit(1);
     if (!u) throw new Error("picker missing");
+  });
+
+  await scenario("adding an admin is explicit and never re-activates a user", async () => {
+    const email = `scn-admin-${Date.now()}@playsmart.local`;
+    const addAdmin = () =>
+      spawnSync(process.execPath, ["scripts/add-admin.mjs", email, "מנהל בדיקה"], {
+        env: process.env,
+        encoding: "utf8",
+      });
+    const created = addAdmin();
+    if (created.status !== 0) throw new Error(`add-admin failed: ${created.stderr}`);
+    const person = await resolveUser(email);
+    if (!person.roles.includes("admin")) throw new Error("admin role missing");
+
+    await db.update(users).set({ active: false }).where(eq(users.id, person.id));
+    if (addAdmin().status === 0) throw new Error("add-admin accepted a disabled user");
+    const [row] = await db.select().from(users).where(eq(users.id, person.id)).limit(1);
+    if (row.active) throw new Error("a disabled user was re-activated");
   });
 
   console.log(`\n${passed} passed, ${failed} failed`);
