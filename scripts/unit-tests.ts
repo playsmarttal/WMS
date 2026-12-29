@@ -38,6 +38,7 @@ import {
 } from "../src/domain/settings-catalog";
 import { buildThroughputBuckets, isThroughputResolution, throughputStepsFor } from "../src/domain/throughput";
 import { historyReasonLabel, ledgerTypeLabel } from "../src/lib/history-labels";
+import { nextLineAfter } from "../src/lib/pick-route";
 import { resolveTheme } from "../src/lib/theme";
 import { STOREFRONT_PRODUCTS } from "../src/db/storefront-catalog";
 import {
@@ -212,6 +213,23 @@ test("the same product twice on one shelf fills the first open line", () => {
     { ...scanLines[0], id: "gift", location: "A-01-01", locationScanned: true },
   ];
   assert.equal(matchOpenPickLine(lines, "PS-1001"), "line-a");
+});
+
+test("the pick screen moves on when an item is finished", () => {
+  const line = (id: string, location: string, pickedQty: number, status = "pending") => ({
+    id,
+    location,
+    pickedQty,
+    expectedQty: 2,
+    status,
+  });
+  const next = (lines: ReturnType<typeof line>[], touched?: string) =>
+    nextLineAfter(lines, touched)?.id ?? null;
+  assert.equal(next([line("a", "A", 1), line("b", "A", 0)], "a"), "a", "stay until finished");
+  assert.equal(next([line("a", "A", 0), line("b", "B", 2), line("c", "B", 0)], "b"), "c", "same shelf first");
+  assert.equal(next([line("a", "A", 0), line("b", "B", 2)], "b"), "a", "then the first open item");
+  assert.equal(next([line("a", "A", 0, "short"), line("b", "B", 0)], "a"), "b", "skip a shortage");
+  assert.equal(next([line("a", "A", 2)], "a"), null, "nothing left");
 });
 
 test("a repeated product uses the line whose location was already scanned", () => {

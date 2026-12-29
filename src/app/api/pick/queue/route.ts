@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { orderLines, orders } from "@/db/schema";
 import { SCREEN_ROLES } from "@/domain/access";
+import { listOpenPicks } from "@/domain/open-picks";
 import { withUser } from "@/lib/api-auth";
 
 export async function GET(req: Request) {
@@ -50,7 +51,13 @@ export async function GET(req: Request) {
       skus.set(line.orderId, set);
     }
 
+    const seesAll = auth.user.roles.some((role) => ["admin", "ops", "operations"].includes(role));
+    const openPicks = await listOpenPicks(seesAll ? undefined : auth.user.id);
+
     return NextResponse.json({
+      openPicks: openPicks
+        .map(({ pickerId, ...pick }) => ({ ...pick, mine: pickerId === auth.user.id }))
+        .sort((a, b) => Number(b.mine) - Number(a.mine)),
       orders: rows.map((row) => ({
         ...row,
         unitCount: units.get(row.id) ?? 0,
