@@ -25,6 +25,7 @@ const SCREEN_LABEL: Record<Screen, string> = {
   policies: he.nav.policies,
   promotions: he.nav.promotions,
   reports: he.nav.reports,
+  forecast: he.nav.forecast,
   notices: he.nav.notices,
   history: he.nav.history,
   settings: he.nav.settings,

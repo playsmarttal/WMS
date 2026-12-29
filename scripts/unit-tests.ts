@@ -57,6 +57,9 @@ import {
 } from "../src/domain/notify";
 import { groupFailures } from "../src/lib/failure-text";
 import { shopPublicUrl } from "../src/lib/shop-url";
+import { addDays, buildForecast, holidayOn, seasonDays, type DailySale } from "../src/domain/forecast";
+import { sampleSales } from "../src/domain/forecast-sample";
+import { forecastQuerySchema } from "../src/lib/validators";
 
 let passed = 0;
 let failed = 0;
@@ -683,6 +686,121 @@ test("no script or seed switches off the ledger guard", () => {
   ];
   const offenders = files.filter((file) => /disable\s+trigger/i.test(readFileSync(file, "utf8")));
   assert.deepEqual(offenders, []);
+});
+
+const forecastItem = { productId: "a", sku: "PS-A", description: "פריט", available: 40, incoming: 0 };
+const forecastOptions = { today: "2026-06-01", leadDays: 14, coverDays: 28 };
+/** One unit a day for the given number of weeks, ending yesterday. */
+function steadySales(weeks: number, perDay = 1, productId = "a"): DailySale[] {
+  return Array.from({ length: weeks * 7 }, (_, i) => ({
+    productId,
+    day: addDays(forecastOptions.today, -1 - i),
+    quantity: perDay,
+  }));
+}
+
+test("steady sales give a steady forecast and an exact stock-out day", () => {
+  const [row] = buildForecast([forecastItem], steadySales(12), forecastOptions).rows;
+  assert.equal(row.next28, 28);
+  assert.equal(row.stockoutDay, addDays(forecastOptions.today, 40));
+  assert.ok(row.expected.every((week) => week === 7));
+});
+
+test("the suggested quantity is demand plus safety, less stock and open orders", () => {
+  const low = { ...forecastItem, available: 5, incoming: 3 };
+  const [row] = buildForecast([low], steadySales(12), forecastOptions).rows;
+  assert.equal(row.state, "now");
+  assert.equal(row.orderByDay, forecastOptions.today);
+  assert.equal(row.reason.position, 8);
+  assert.equal(row.reason.demand, 42);
+  assert.equal(row.suggestedQty, row.reason.demand + row.reason.safety - 8);
+});
+
+test("open purchase orders delay the next order but not the shelf running out", () => {
+  const low = { ...forecastItem, available: 5 };
+  const run = (incoming: number) => buildForecast([{ ...low, incoming }], steadySales(12), forecastOptions).rows[0];
+  assert.equal(run(0).state, "now");
+  assert.equal(run(100).state, "ok");
+  assert.equal(run(100).suggestedQty, 0);
+  assert.equal(run(100).stockoutDay, run(0).stockoutDay);
+});
+
+test("units already promised to waiting orders are added to the order", () => {
+  const short = { ...forecastItem, available: -6 };
+  const [row] = buildForecast([short], steadySales(12), forecastOptions).rows;
+  assert.equal(row.stockoutDay, forecastOptions.today);
+  assert.equal(row.suggestedQty, row.reason.demand + row.reason.safety + 6);
+});
+
+test("a product with no sales is never suggested, and today's sales are left out", () => {
+  const other = { ...forecastItem, productId: "b", sku: "PS-B", available: 0 };
+  const today = { productId: "a", day: forecastOptions.today, quantity: 500 };
+  const { rows } = buildForecast([forecastItem, other], [...steadySales(12), today], forecastOptions);
+  assert.equal(rows.find((row) => row.productId === "a")?.next28, 28);
+  const idle = rows.find((row) => row.productId === "b");
+  assert.equal(idle?.state, "no_sales");
+  assert.equal(idle?.suggestedQty, 0);
+});
+
+test("a new product is not dragged down by the weeks before it was on sale", () => {
+  const fresh = { ...forecastItem, productId: "b", sku: "PS-B" };
+  const sales = [...steadySales(60), ...steadySales(6, 2, "b")];
+  const row = buildForecast([forecastItem, fresh], sales, forecastOptions).rows.find((r) => r.productId === "b");
+  assert.equal(row?.next28, 56);
+});
+
+test("holidays follow the Hebrew calendar, including a leap year", () => {
+  assert.equal(holidayOn("2026-12-05"), "hanukkah");
+  assert.equal(holidayOn("2026-03-03"), "purim");
+  assert.equal(holidayOn("2027-03-23"), "purim");
+  assert.equal(holidayOn("2027-02-21"), null);
+  assert.equal(holidayOn("2027-04-22"), "passover");
+  assert.equal(holidayOn("2026-09-12"), "rosh_hashana");
+  assert.deepEqual(seasonDays("2027-03-01", 3), [null, "purim", "purim"]);
+});
+
+test("a holiday rise is learned and moves with the holiday", () => {
+  const today = "2027-02-20";
+  const seasons = seasonDays(addDays(today, -104 * 7), 104 * 7);
+  const sales = seasons.map((season, i) => ({
+    productId: "a",
+    day: addDays(today, i - 104 * 7),
+    quantity: season === "purim" ? 20 : 10,
+  }));
+  const result = buildForecast([{ ...forecastItem, available: 5000 }], sales, { ...forecastOptions, today });
+  const purim = result.seasons.find((season) => season.id === "purim");
+  assert.equal(purim?.startsOn, "2027-03-02");
+  assert.ok(purim && purim.liftPct >= 85 && purim.liftPct <= 115, `lift ${purim?.liftPct}`);
+  assert.ok(result.rows[0].expected[2] > result.rows[0].expected[0] * 1.7);
+});
+
+test("the check on past weeks never sees the weeks it is checked against", () => {
+  const quiet = steadySales(30).filter((sale) => sale.day < addDays(forecastOptions.today, -56));
+  const loud = steadySales(8, 10);
+  const { accuracy } = buildForecast([forecastItem], [...quiet, ...loud], forecastOptions);
+  assert.equal(accuracy?.errorPct, 90);
+});
+
+test("sample sales are the same every time and give a useful mix", () => {
+  const items = Array.from({ length: 60 }, (_, i) => ({
+    ...forecastItem,
+    productId: `p${i}`,
+    sku: `PS-${1001 + i}`,
+  }));
+  const sales = sampleSales(items, forecastOptions.today);
+  assert.deepEqual(sales, sampleSales(items, forecastOptions.today));
+  assert.ok(sales.every((sale) => sale.day < forecastOptions.today && Number.isInteger(sale.quantity)));
+  const { rows } = buildForecast(items, sales, forecastOptions);
+  assert.ok(rows.some((row) => row.state === "now") && rows.some((row) => row.state === "ok"));
+});
+
+test("forecast settings are checked, and buyers can open the screen", () => {
+  assert.deepEqual(forecastQuerySchema.parse({}), { source: "real", leadDays: 14, coverDays: 28 });
+  for (const bad of [{ leadDays: "0" }, { leadDays: "x" }, { coverDays: "900" }, { source: "other" }]) {
+    assert.equal(forecastQuerySchema.safeParse(bad).success, false);
+  }
+  assert.equal(canAccess(["purchasing"], "forecast"), true);
+  assert.equal(canAccess(["picker"], "forecast"), false);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);
