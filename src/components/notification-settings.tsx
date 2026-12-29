@@ -44,7 +44,13 @@ export function NotificationSettings({ rows }: { rows: SettingRow[] }) {
   // Saves run one after another, so the last choice is the one that stays.
   const queue = useRef<Promise<void>>(Promise.resolve());
   const picker = useRef<HTMLDivElement>(null);
+  const card = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+
+  // The card appears after the settings load, too late for the browser to find the link's target.
+  useEffect(() => {
+    if (window.location.hash === "#notifications") card.current?.scrollIntoView();
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -81,7 +87,7 @@ export function NotificationSettings({ rows }: { rows: SettingRow[] }) {
   }
 
   return (
-    <section className="catalog-row notification-settings">
+    <section ref={card} id="notifications" className="catalog-row notification-settings">
       <div>
         <h2 className="text-base font-bold">{he.mvp.notificationsTitle}</h2>
         <p className="page-sub">{he.mvp.notificationsHint}</p>

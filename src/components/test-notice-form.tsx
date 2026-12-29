@@ -1,13 +1,19 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
+import { EditRecipientsLink } from "@/components/edit-recipients-link";
 import { Banner, Button, Field, TextInput } from "@/components/ui";
 import { useFeedback } from "@/components/ui-feedback";
 import { he } from "@/i18n/he";
 import { humanError } from "@/lib/human-error";
 
-export type NoticeChannel = { channel: string; enabled: boolean; mode: string; recipients: string };
+export type NoticeChannel = {
+  channel: string;
+  enabled: boolean;
+  mode: string;
+  recipients: string;
+  failureRecipients?: string | null;
+};
 
 export function channelName(channel: string) {
   if (channel === "telegram") return he.mvp.channelTelegram;
@@ -95,9 +101,9 @@ export function TestNoticeForm({ channels, onSent }: { channels: NoticeChannel[]
           {busy ? he.common.waiting : he.mvp.sendTestNotice}
         </Button>
       )}
-      <Link href="/settings" className="text-sm font-bold text-[var(--info)] underline">
+      <EditRecipientsLink className="text-sm font-bold text-[var(--info)] underline">
         {he.mvp.testNoticeDefaults}
-      </Link>
+      </EditRecipientsLink>
     </form>
   );
 }

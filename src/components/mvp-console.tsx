@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FilterBar, useTableFilters, type ColumnFilter } from "@/components/filter-bar";
+import { EditRecipientsLink } from "@/components/edit-recipients-link";
 import { NotificationSettings } from "@/components/notification-settings";
 import { Overlay } from "@/components/overlay";
 import { OpenFailures } from "@/components/open-failures";
@@ -279,17 +280,34 @@ export function MvpConsole({
           <>
           <OpenFailures rows={(data?.deadLetters as FailureRow[] | undefined) ?? []} onChanged={() => load()} />
           <Card>
-            <h2 className="mb-3 text-lg font-bold">{he.mvp.notifyChannels}</h2>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-lg font-bold">{he.mvp.notifyChannels}</h2>
+              <EditRecipientsLink className="btn btn-secondary">{he.mvp.editRecipients}</EditRecipientsLink>
+            </div>
+            {data && !noticeChannels.some((row) => row.enabled) && (
+              <p className="page-sub">{he.mvp.notificationsNone}</p>
+            )}
             <div className="grid gap-3 sm:grid-cols-3">
               {noticeChannels.filter((row) => row.enabled).map((row) => (
-                <div key={row.channel} className="rounded-xl border border-[var(--line)] p-3">
+                <div key={row.channel} className="rounded-xl border border-[var(--border)] p-3">
                   <p className="font-bold">{channelName(row.channel)}</p>
                   <p className="page-sub">
                     {row.mode === "live" ? he.mvp.channelLive : he.mvp.channelSimulated}
                   </p>
+                  {row.failureRecipients != null && (
+                    <p className="mt-2 text-sm font-bold">{he.mvp.recipientsGift}</p>
+                  )}
                   <p className="mt-2 text-sm">
                     <span className="ltr break-words">{row.recipients || "—"}</span>
                   </p>
+                  {row.failureRecipients != null && (
+                    <>
+                      <p className="mt-2 text-sm font-bold">{he.mvp.recipientsFailure}</p>
+                      <p className="mt-2 text-sm">
+                        <span className="ltr break-words">{row.failureRecipients || "—"}</span>
+                      </p>
+                    </>
+                  )}
                 </div>
               ))}
             </div>

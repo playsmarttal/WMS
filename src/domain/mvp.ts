@@ -189,6 +189,7 @@ export async function listNotifyChannels() {
       "tal@playsmart.local, ofir@playsmart.local, shelly@playsmart.local",
     ),
   };
+  const opsRecipients = await setting("ops_notice_recipients", "ofir@playsmart.local");
   const enabled = new Set(enabledNotifyChannels(settingsMap));
   const remote = await notifyChannelStatus();
   const modes = new Map(remote.channels.map((row) => [row.channel, row.mode]));
@@ -202,6 +203,8 @@ export async function listNotifyChannels() {
         : channel === "telegram"
           ? settingsMap.telegram_chat_ids
           : settingsMap.whatsapp_recipients,
+    // Email has a second list, for failed integrations.
+    failureRecipients: channel === "email" ? opsRecipients : null,
   }));
 }
 
