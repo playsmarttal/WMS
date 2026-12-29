@@ -559,7 +559,7 @@ export const he = {
     noSales: "לא היו מכירות בתקופה הזו",
     bestSellers: "הנמכרים ביותר",
     bestSellersHint: "לפי יחידות. מתנות לא נספרות.",
-    unitsShort: (count: number) => `${count} יח׳`,
+    unitsShort: (count: number) => `${count.toLocaleString("en-US")} יח׳`,
     idle: "מלאי שלא נמכר",
     idleHint: "יש על המדף, ולא נמכר כלל בתקופה. פריטים שהגיעו במהלך התקופה לא נכללים.",
     noIdle: "כל מה שבמלאי נמכר בתקופה הזו",

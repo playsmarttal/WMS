@@ -132,6 +132,12 @@ Guessed reports stay in place until the Storeman report list arrives.
 
 The requirements document holds product behavior. Layout, control placement, and one-off interaction details stay in `IMPLEMENTATION.md`.
 
+## Reports (`/reports`) and user activity (`/users/activity`)
+
+- **Reports:** open orders by stage and stock that runs out within 14 days are always "now". Sales, best sellers, unsold stock and commissions follow the chosen period, which includes today.
+- **Net sales** are after line and order discounts, without cancelled or returned orders. Commission is a percentage of net sales. The rules are in `src/domain/report.ts`.
+- **User activity** is for admins. It reads the action log and the scan log: last sign-in, sign-ins, refused sign-ins, actions and scans per user. A sign-in lasts up to 30 days on a device, so few sign-ins do not mean little work.
+
 ## Stock forecast (`/forecast`)
 
 Shows when each product runs out and how much to order, from order history. Open to purchasing, operations and admin.

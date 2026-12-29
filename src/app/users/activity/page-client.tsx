@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import { ColumnChart } from "@/components/column-chart";
 import { LoadError } from "@/components/load-error";
 import { Pagination, usePage, usePagedRows, usePageSize } from "@/components/pagination";
@@ -47,6 +47,16 @@ function Activity() {
   );
 }
 
+/** Older rows use names such as "pick.start" for the same action, so rows are joined by their label. */
+function countByLabel(rows: ActivityDetail["byAction"]) {
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    const label = actionLabels[row.action] ?? row.action;
+    counts.set(label, (counts.get(label) ?? 0) + row.count);
+  }
+  return [...counts].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count);
+}
+
 function Stamp({ at }: { at: string | null }) {
   if (!at) return <>{text.never}</>;
   const { date, time } = formatWarehouseStamp(at);
@@ -57,7 +67,7 @@ function Failed({ count }: { count: number }) {
   return count > 0 ? <Badge tone="danger">{count}</Badge> : <>0</>;
 }
 
-function AllUsers({ period, picker }: { period: Period; picker: React.ReactNode }) {
+function AllUsers({ period, picker }: { period: Period; picker: ReactNode }) {
   const { data, error, loading, reload } = useLoaded<ActivitySummary>(
     `/api/users/activity?from=${period.from}&to=${period.to}`,
   );
@@ -149,14 +159,15 @@ function AllUsers({ period, picker }: { period: Period; picker: React.ReactNode 
   );
 }
 
-function OneUser({ userId, period, picker }: { userId: string; period: Period; picker: React.ReactNode }) {
+function OneUser({ userId, period, picker }: { userId: string; period: Period; picker: ReactNode }) {
   const pageSize = usePageSize();
   const [page, setPage] = usePage(`${period.from}|${period.to}`);
   const { data, error, loading, reload } = useLoaded<ActivityDetail>(
     `/api/users/activity?userId=${encodeURIComponent(userId)}&from=${period.from}&to=${period.to}&page=${page}&pageSize=${pageSize}`,
   );
   const user = data?.user;
-  const top = Math.max(1, ...(data?.byAction ?? []).map((row) => row.count));
+  const done = countByLabel(data?.byAction ?? []);
+  const top = Math.max(1, ...done.map((row) => row.count));
   return (
     <>
       <PageHeader
@@ -207,9 +218,9 @@ function OneUser({ userId, period, picker }: { userId: string; period: Period; p
                 <Card className="space-y-4">
                   <h3 className="text-lg font-bold">{text.byAction}</h3>
                   <ul className="rank-list">
-                    {data.byAction.map((row) => (
-                      <li key={row.action} className="rank-row">
-                        <span>{actionLabels[row.action] ?? row.action}</span>
+                    {done.map((row) => (
+                      <li key={row.label} className="rank-row">
+                        <span>{row.label}</span>
                         <strong>{row.count}</strong>
                         <span className="rank-track" aria-hidden>
                           <span className="rank-fill" style={{ width: `${(row.count / top) * 100}%` }} />
