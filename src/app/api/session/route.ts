@@ -5,6 +5,7 @@ import {
   SESSION_COOKIE,
   loadSessionView,
   resolveUser,
+  sessionFromRequest,
 } from "@/domain/session";
 import { signSessionEmail } from "@/domain/session-cookie";
 import { allowLocalSignIn, googleSignInConfigured } from "@/lib/security";
@@ -66,8 +67,17 @@ export async function POST(req: Request) {
   }
 }
 
-export async function DELETE() {
+export async function DELETE(req: Request) {
   await connection();
+  try {
+    const user = await sessionFromRequest(req);
+    if (user) {
+      await recordAudit({ userId: user.id, action: "logout", entityType: "user", entityId: user.id, detail: user.email });
+    }
+  } catch (error) {
+    // Signing out must work even when it cannot be logged.
+    console.error("logout was not logged", error);
+  }
   const res = NextResponse.json({ ok: true });
   res.cookies.set(SESSION_COOKIE, "", {
     path: "/",

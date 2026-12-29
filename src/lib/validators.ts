@@ -1,6 +1,18 @@
 import { z } from "zod";
+import { ASSIGNABLE_ROLES } from "@/domain/access";
 
 export const uuid = z.string().uuid();
+
+export const saveUserSchema = z.object({
+  id: uuid.optional(),
+  name: z.string().trim().min(1, "יש להזין שם").max(120),
+  username: z.string().trim().max(64).optional(),
+  email: z.string().trim().email("אימייל לא תקין").max(120),
+  phone: z.string().trim().max(32).optional(),
+  roles: z.array(z.enum(["ops", ...ASSIGNABLE_ROLES])).min(1, "יש לבחור לפחות תפקיד אחד"),
+});
+
+export const setUserActiveSchema = z.object({ id: uuid, active: z.boolean() });
 
 export const pickStartSchema = z.object({
   orderId: uuid,
