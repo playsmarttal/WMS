@@ -177,7 +177,8 @@ export async function getPickTask(pickTaskId: string) {
     .innerJoin(products, eq(pickTaskLines.productId, products.id))
     .innerJoin(locations, eq(pickTaskLines.locationId, locations.id))
     .innerJoin(orderLines, eq(pickTaskLines.orderLineId, orderLines.id))
-    .where(eq(pickTaskLines.pickTaskId, pickTaskId));
+    .where(eq(pickTaskLines.pickTaskId, pickTaskId))
+    .orderBy(locations.row, locations.column, locations.bin, products.sku, pickTaskLines.id);
 
   return {
     ...task,

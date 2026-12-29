@@ -8,6 +8,7 @@ import { useFeedback } from "@/components/ui-feedback";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
 import { humanError } from "@/lib/human-error";
+import { isOpenLine, nextLineAfter } from "@/lib/pick-route";
 import { newScanId } from "@/lib/scan-id";
 import { enqueueScan, isNetworkError } from "@/lib/scan-outbox";
 
@@ -76,7 +77,7 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
         prev.status !== line.status
       );
     });
-    setActiveLineId(touched?.id ?? null);
+    setActiveLineId(nextLineAfter(nextTask.lines, touched?.id)?.id ?? null);
   }
 
   async function scan() {
@@ -216,8 +217,10 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
   const totalUnits = task.lines.reduce((sum, line) => sum + line.expectedQty, 0);
   const active =
     task.lines.find((line) => line.id === activeLineId) ??
-    task.lines.find((line) => line.status !== "short" && line.pickedQty < line.expectedQty) ??
+    nextLineAfter(task.lines) ??
     task.lines[0];
+  const activeIndex = active ? task.lines.indexOf(active) : -1;
+  const step = (by: number) => setActiveLineId(task.lines[activeIndex + by]?.id ?? null);
   const lastPicked = [...task.lines].reverse().find((line) => line.pickedQty > 0);
 
   return (
@@ -255,6 +258,33 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
 
       {active && (
         <section className="card card-pad">
+          {task.lines.length > 1 && (
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={activeIndex <= 0}
+                aria-label={he.pick.previousItem}
+                onClick={() => step(-1)}
+              >
+                <Ltr>›</Ltr>
+              </button>
+              <span className="text-sm font-bold">
+                {he.pick.itemOf
+                  .replace("{index}", String(activeIndex + 1))
+                  .replace("{total}", String(task.lines.length))}
+              </span>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={activeIndex >= task.lines.length - 1}
+                aria-label={he.pick.nextItem}
+                onClick={() => step(1)}
+              >
+                <Ltr>‹</Ltr>
+              </button>
+            </div>
+          )}
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="text-lg font-bold">
@@ -376,6 +406,39 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
             {busy ? he.common.waiting : he.pick.complete}
           </FloorButton>
         </div>
+      )}
+
+      {task.lines.length > 1 && (
+        <section className="card card-pad space-y-2">
+          <h2 className="font-bold">{he.pick.items}</h2>
+          {task.lines.map((line) => (
+            <button
+              key={line.id}
+              type="button"
+              className={`pick-card ${line.id === active?.id ? "selected" : ""}`}
+              aria-current={line.id === active?.id ? "true" : undefined}
+              onClick={() => {
+                setActiveLineId(line.id);
+                window.scrollTo({ top: 0 });
+              }}
+            >
+              <span className="flex items-center justify-between gap-3">
+                <span className="min-w-0">
+                  <span className="block font-bold">{line.description}</span>
+                  <Ltr>
+                    <span className="page-sub">{line.location}</span>
+                  </Ltr>
+                </span>
+                <Badge
+                  tone={line.status === "short" ? "danger" : isOpenLine(line) ? "neutral" : "success"}
+                >
+                  {line.status === "short" ? `${he.pick.itemShort} · ` : ""}
+                  {line.pickedQty} {he.pick.of} {line.expectedQty}
+                </Badge>
+              </span>
+            </button>
+          ))}
+        </section>
       )}
 
       {task.status === "completed" && (

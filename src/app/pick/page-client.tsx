@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { FloorButton } from "@/components/floor-button";
@@ -26,6 +27,16 @@ type QueueOrder = {
   skuCount?: number;
 };
 
+type OpenPick = {
+  taskId: string;
+  externalId: string;
+  basketBarcode: string | null;
+  pickerName: string | null;
+  pickedUnits: number;
+  expectedUnits: number;
+  mine: boolean;
+};
+
 export default function PickPage() {
   return (
     <ScreenGate screen="pick">
@@ -38,6 +49,7 @@ function PickQueue() {
   const router = useRouter();
   const { prompt, toast } = useFeedback();
   const [orders, setOrders] = useState<QueueOrder[]>([]);
+  const [openPicks, setOpenPicks] = useState<OpenPick[]>([]);
   const [loading, setLoading] = useState(true);
   const [startingId, setStartingId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -50,6 +62,7 @@ function PickQueue() {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error ?? he.common.error);
         setOrders(data.orders);
+        setOpenPicks(data.openPicks ?? []);
         setSelectedId((current) => current ?? data.orders[0]?.id ?? null);
       })
       .catch((err: Error) => toast(humanError(err.message), "error"))
@@ -75,7 +88,7 @@ function PickQueue() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? he.common.error);
-      toast(he.pick.done, "success");
+      toast(he.pick.started, "success");
       router.push(`/pick/${data.task.id}`);
     } catch (err) {
       toast(humanError(err instanceof Error ? err.message : he.common.error), "error");
@@ -102,6 +115,33 @@ function PickQueue() {
 
       {loading && <WaitingNotice />}
       {startingId && <WaitingNotice />}
+
+      {openPicks.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="text-lg font-bold">{he.pick.openPicks}</h2>
+          {openPicks.map((pick) => (
+            <Link key={pick.taskId} href={`/pick/${pick.taskId}`} className="pick-card selected block">
+              <div className="flex items-start justify-between gap-3">
+                <Ltr>
+                  <span className="order-id text-lg">#{pick.externalId}</span>
+                </Ltr>
+                <Badge tone="info">
+                  {he.pick.pickedOf
+                    .replace("{picked}", String(pick.pickedUnits))
+                    .replace("{total}", String(pick.expectedUnits))}
+                </Badge>
+              </div>
+              <p className="page-sub">
+                {he.pick.basket} <Ltr>{pick.basketBarcode ?? "—"}</Ltr>
+                {!pick.mine && pick.pickerName
+                  ? ` · ${he.pick.pickedBy.replace("{name}", pick.pickerName)}`
+                  : ""}
+              </p>
+              <p className="mt-3 text-sm font-bold text-[var(--primary)]">{he.pick.resume}</p>
+            </Link>
+          ))}
+        </section>
+      )}
 
       {!loading && rows.length === 0 && <p className="page-sub">{he.pick.empty}</p>}
 

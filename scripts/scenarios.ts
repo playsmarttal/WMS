@@ -17,6 +17,7 @@ import {
   scanPickLine,
   startPick,
 } from "../src/domain/pick";
+import { listOpenPicks } from "../src/domain/open-picks";
 import {
   completePack,
   reprintLabel,
@@ -141,6 +142,45 @@ async function main() {
       .where(eq((await import("../src/db/schema")).orders.id, order.id))
       .limit(1);
     if (row.status !== "on_hold") throw new Error(`got ${row.status}`);
+  });
+
+  await scenario("a half-picked basket can be found and finished", async () => {
+    const { order } = await createSimulatedOrder({
+      type: "standard",
+      priceTier: "consumer",
+      recipientName: "Resume",
+      recipientPhone: "050",
+      shipStreet: "a",
+      shipCity: "b",
+      lines: [{ productId: catalog[1].id, quantity: 2 }],
+      userId: picker.id,
+    });
+    const [spare] = await db.insert(baskets).values({ barcode: `RESUME-${Date.now()}` }).returning();
+    const task = await startPick(order.id, spare.barcode, picker.id);
+    const codes = [task.lines[0].location, task.lines[0].barcode];
+    for (const [index, barcode] of codes.entries()) {
+      await scanPickLine({
+        pickTaskLineId: task.lines[0].id,
+        barcode,
+        clientScanId: `scenario-resume-${task.id}-${index}`,
+        userId: picker.id,
+      });
+    }
+    const found = (await listOpenPicks(picker.id)).find((row) => row.taskId === task.id);
+    if (found?.pickedUnits !== 1 || found.expectedUnits !== 2) throw new Error("half-picked basket not listed");
+    if (found.basketBarcode !== spare.barcode) throw new Error("wrong basket");
+    const other = await resolveUser("tal@playsmart.local");
+    if ((await listOpenPicks(other.id)).some((row) => row.taskId === task.id)) {
+      throw new Error("shown as another worker's pick");
+    }
+    await scanPickLine({
+      pickTaskLineId: task.lines[0].id,
+      barcode: task.lines[0].barcode,
+      clientScanId: `scenario-resume-${task.id}-last`,
+      userId: picker.id,
+    });
+    await completePick(task.id, picker.id);
+    if ((await listOpenPicks()).some((row) => row.taskId === task.id)) throw new Error("finished pick still listed");
   });
 
   await scenario("pack verify + label + reprint + handover", async () => {
