@@ -197,15 +197,13 @@ export function matchOpenPickLine(lines: ScannablePickLine[], barcode: string): 
   if (byProduct.length === 1) return byProduct[0].id;
   if (byProduct.length > 1) {
     const located = byProduct.filter((line) => line.locationScanned);
-    if (located.length === 1) return located[0].id;
+    // Several lines on one scanned shelf are the same units, so fill the first.
+    if (new Set(located.map((line) => line.location)).size === 1) return located[0].id;
     throw new Error("יותר משורה אחת עם המוצר הזה. סרוק את המיקום.");
   }
-  if (byLocation.length === 1) return byLocation[0].id;
-  if (byLocation.length > 1) {
-    const waiting = byLocation.filter((line) => !line.locationScanned);
-    if (waiting.length === 1) return waiting[0].id;
-    throw new Error("יותר משורה אחת במיקום הזה.");
-  }
+  // One shelf scan covers every line on it, so any of them can stand for the shelf.
+  const atShelf = byLocation.find((line) => !line.locationScanned) ?? byLocation[0];
+  if (atShelf) return atShelf.id;
   throw new Error("הברקוד לא תואם שורה בליקוט");
 }
 
@@ -283,7 +281,12 @@ export async function scanPickLine(input: {
     await db
       .update(pickTaskLines)
       .set({ locationScanned: true, updatedAt: new Date() })
-      .where(eq(pickTaskLines.id, lineId));
+      .where(
+        and(
+          eq(pickTaskLines.pickTaskId, line.task.id),
+          eq(pickTaskLines.locationId, line.line.locationId),
+        ),
+      );
     return getPickTask(line.task.id);
   }
   if (scanned === locationCode) {
