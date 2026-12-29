@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
+import { usePagedRows } from "@/components/pagination";
 import { ScreenGate } from "@/components/screen-gate";
 import { Badge, Ltr, Page, PageHeader } from "@/components/ui";
 import { useFeedback } from "@/components/ui-feedback";
@@ -82,6 +83,8 @@ function StockTable() {
     );
   }, [search, stock]);
 
+  const { pageRows, pager } = usePagedRows(rows, search);
+
   const selected = stock.find((row) => row.productId === selectedId) ?? rows[0] ?? null;
 
   return (
@@ -133,7 +136,7 @@ function StockTable() {
                     <td colSpan={5}>{he.stock.empty}</td>
                   </tr>
                 )}
-                {rows.map((row) => (
+                {pageRows.map((row) => (
                   <tr
                     key={row.productId}
                     className="cursor-pointer"
@@ -158,9 +161,7 @@ function StockTable() {
               </tbody>
             </table>
           </div>
-          <p className="px-4 py-3 text-sm text-[var(--text-muted)]">
-            {he.stock.showing} {rows.length}
-          </p>
+          {pager}
         </section>
 
         {selected && (

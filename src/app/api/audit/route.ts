@@ -11,17 +11,19 @@ export async function GET(req: Request) {
   if (auth instanceof NextResponse) return auth;
   try {
     const url = new URL(req.url);
-    const [events, options] = await Promise.all([
+    const [result, options] = await Promise.all([
       listAudit({
         action: url.searchParams.get("action") || undefined,
         entityType: url.searchParams.get("entity") || undefined,
         userId: url.searchParams.get("userId") || undefined,
         q: url.searchParams.get("q") || undefined,
+        page: Number(url.searchParams.get("page")) || 1,
+        pageSize: Number(url.searchParams.get("pageSize")) || undefined,
       }),
       auditFilterOptions(),
     ]);
     return NextResponse.json({
-      events,
+      ...result,
       options,
       canUndo: canUndoAudit(auth.user.email),
     });

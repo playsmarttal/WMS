@@ -2,8 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FilterBar, useTableFilters, type ColumnFilter } from "@/components/filter-bar";
+import { NotificationSettings } from "@/components/notification-settings";
 import { Overlay } from "@/components/overlay";
 import { OpenFailures } from "@/components/open-failures";
+import { usePagedRows } from "@/components/pagination";
 import { ScreenGate } from "@/components/screen-gate";
 import {
   Badge,
@@ -20,6 +22,7 @@ import {
 import { WaitingNotice } from "@/components/waiting-notice";
 import type { Screen } from "@/domain/access";
 import { roleLabel } from "@/domain/access";
+import { isNotificationSetting } from "@/domain/notify";
 import { matchesTableFilters } from "@/domain/table-filters";
 import { channelName, TestNoticeForm, type NoticeChannel } from "@/components/test-notice-form";
 import { he } from "@/i18n/he";
@@ -284,7 +287,9 @@ export function MvpConsole({
                   <p className="page-sub">
                     {row.mode === "live" ? he.mvp.channelLive : he.mvp.channelSimulated}
                   </p>
-                  <p className="mt-2 break-words text-sm">{row.recipients || "—"}</p>
+                  <p className="mt-2 text-sm">
+                    <span className="ltr break-words">{row.recipients || "—"}</span>
+                  </p>
                 </div>
               ))}
             </div>
@@ -328,6 +333,7 @@ export function MvpConsole({
             <RowsTable
               view={view}
               rows={rows}
+              resetKey={JSON.stringify([search, values])}
               act={act}
               onEditProduct={(row) => {
                 setForm({
@@ -491,9 +497,10 @@ function CatalogCards({
   rows: Row[];
   onSave: (key: string, value: string) => void;
 }) {
+  const grouped = view === "settings" ? rows.filter((row) => isNotificationSetting(String(row.key))) : [];
   return (
     <div className="catalog-list">
-      {rows.map((row) => (
+      {rows.filter((row) => !grouped.includes(row)).map((row) => (
         <CatalogCard
           key={`${String(row.key)}:${String(row.value)}`}
           view={view}
@@ -501,6 +508,16 @@ function CatalogCards({
           onSave={onSave}
         />
       ))}
+      {grouped.length > 0 && (
+        <NotificationSettings
+          rows={grouped.map((row) => ({
+            key: String(row.key),
+            value: String(row.value ?? ""),
+            name: String(row.name ?? ""),
+            description: String(row.description ?? ""),
+          }))}
+        />
+      )}
     </div>
   );
 }
@@ -544,6 +561,8 @@ function CatalogCard({
         </Select>
       ) : (
         <TextInput
+          dir={row.ltr ? "ltr" : undefined}
+          aria-label={String(row.name ?? "")}
           value={value}
           onChange={(event) => setValue(event.target.value)}
           onBlur={() => commit()}
@@ -579,11 +598,24 @@ function HistoryPanel({
       {!productId ? (
         <p className="page-sub">{he.mvp.chooseProduct}</p>
       ) : (
-        <RowsTable view="history" rows={rows} act={async () => undefined} />
+        <RowsTable view="history" resetKey={productId} rows={rows} act={async () => undefined} />
       )}
     </div>
   );
 }
+
+/** Form fields that hold Latin text or codes, which read wrongly in a right-to-left field. */
+const LTR_FIELDS = new Set([
+  "email",
+  "username",
+  "phone",
+  "sku",
+  "barcode",
+  "code",
+  "couponCode",
+  "locationBarcode",
+  "basketBarcode",
+]);
 
 function cell(value: unknown) {
   if (value == null || value === "") return "—";
@@ -598,13 +630,16 @@ function RowsTable({
   rows,
   act,
   onEditProduct,
+  resetKey,
 }: {
   view: string;
   rows: Row[];
   act: (action: string, extra?: Record<string, string>) => Promise<void>;
   onEditProduct?: (row: Row) => void;
+  resetKey?: string;
 }) {
   const columns = columnsFor(view, rows);
+  const { pageRows, pager } = usePagedRows(rows, resetKey);
   return (
     <div className="table-wrap">
       <table className="data-table">
@@ -623,7 +658,7 @@ function RowsTable({
               <td colSpan={columns.length + 1}>{he.mvp.empty}</td>
             </tr>
           )}
-          {rows.map((row, index) => (
+          {pageRows.map((row, index) => (
             <tr key={String(row.id ?? `${row.kind ?? "row"}-${index}`)}>
               {columns.map((column) => (
                 <td key={column}>{renderCell(column, row[column], row)}</td>
@@ -654,6 +689,7 @@ function RowsTable({
           ))}
         </tbody>
       </table>
+      {pager}
     </div>
   );
 }
@@ -779,7 +815,7 @@ function renderCell(column: string, value: unknown, row: Row) {
     return cell(value);
   }
   if (column === "recipients") {
-    return <span className="break-words">{cell(value)}</span>;
+    return <span className="ltr break-words">{cell(value)}</span>;
   }
   if (column === "createdAt" && value) {
     const stamp = formatWarehouseStamp(String(value));
@@ -805,7 +841,7 @@ function renderCell(column: string, value: unknown, row: Row) {
   if (column === "suggestedLocation" && value && typeof value === "object" && "code" in value) {
     return <Ltr>{String((value as { code: string }).code)}</Ltr>;
   }
-  if (["sku", "barcode", "externalId", "phone", "email", "basketBarcode", "code"].includes(column)) {
+  if (["sku", "barcode", "externalId", "phone", "email", "username", "basketBarcode", "code", "couponCode"].includes(column)) {
     return (
       <Ltr>
         <span className={column === "externalId" ? "order-id" : ""}>{cell(value)}</span>
@@ -835,7 +871,11 @@ function Form({
   const set = (key: string, value: string) => setForm({ ...form, [key]: value });
   const field = (key: string, label: string) => (
     <Field key={key} label={label}>
-      <TextInput value={form[key] ?? ""} onChange={(event) => set(key, event.target.value)} />
+      <TextInput
+        dir={LTR_FIELDS.has(key) ? "ltr" : undefined}
+        value={form[key] ?? ""}
+        onChange={(event) => set(key, event.target.value)}
+      />
     </Field>
   );
   const select = (key: string, label: string, options: Array<{ id: string; label: string }>) => (

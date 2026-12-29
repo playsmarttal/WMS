@@ -8,6 +8,8 @@ export type CatalogEntry = {
   options?: CatalogOption[];
   trueValue?: string;
   falseValue?: string;
+  /** Mostly Latin text, such as an email address, so it reads left to right. */
+  ltr?: boolean;
 };
 
 export const SETTING_CATALOG: CatalogEntry[] = [
@@ -27,6 +29,7 @@ export const SETTING_CATALOG: CatalogEntry[] = [
     name: "כתובת שולח להתראות",
     description: "כתובת הדואר שמופיעה על התראות המחסן היוצאות.",
     kind: "text",
+    ltr: true,
   },
   {
     key: "notify_email",
@@ -61,7 +64,7 @@ export const SETTING_CATALOG: CatalogEntry[] = [
   {
     key: "gift_notice_recipients",
     name: "נמעני התראת מתנה חסרה",
-    description: "כתובות דואר של נמען המנכ״ל, התפעול והשיווק, מופרדות בפסיק.",
+    description: "כתובות דואר של המנכ״ל, התפעול והשיווק.",
     kind: "text",
   },
   {
@@ -73,13 +76,13 @@ export const SETTING_CATALOG: CatalogEntry[] = [
   {
     key: "whatsapp_recipients",
     name: "נמעני וואטסאפ",
-    description: "מספרי טלפון לקבלת התראות בוואטסאפ, מופרדים בפסיק.",
+    description: "מספרי טלפון. בלי מספרים, ההודעה נשלחת לטלפונים של משתמשים שכתובת הדואר שלהם ברשימת הנמענים.",
     kind: "text",
   },
   {
     key: "telegram_chat_ids",
     name: "מזהי צ׳אט בטלגרם",
-    description: "מזהי הצ׳אט או הערוץ בטלגרם, מופרדים בפסיק.",
+    description: "מזהי הצ׳אט או הערוץ בטלגרם. בלי מזהה לא נשלחות הודעות.",
     kind: "text",
   },
   {
@@ -215,6 +218,7 @@ export function presentCatalogRow(
     description: entry.description,
     kind: entry.kind,
     options: entry.options ?? [],
+    ltr: entry.ltr ?? false,
     displayValue: option?.label ?? row.value,
   };
 }

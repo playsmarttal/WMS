@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { FloorButton } from "@/components/floor-button";
+import { usePagedRows } from "@/components/pagination";
 import { ScreenGate } from "@/components/screen-gate";
 import { Badge, Banner, Ltr, Page, PageHeader, StatusBadge } from "@/components/ui";
 import { WaitingNotice } from "@/components/waiting-notice";
@@ -35,6 +36,8 @@ function CountsDesk() {
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const { pageRows, pager } = usePagedRows(rows ?? []);
 
   async function load() {
     const [countsRes, lookupRes] = await Promise.all([
@@ -151,7 +154,7 @@ function CountsDesk() {
                   </tr>
                 </thead>
                 <tbody>
-                  {(rows ?? []).map((row) => {
+                  {pageRows.map((row) => {
                     const item = products.find((entry) => entry.id === row.productId);
                     const bin = locations.find((entry) => entry.id === row.locationId);
                     const delta = (row.countedQty ?? 0) - row.expectedQty;
@@ -174,6 +177,7 @@ function CountsDesk() {
                   })}
                 </tbody>
               </table>
+              {pager}
             </div>
             {variance !== 0 && (
               <div className="card-pad">

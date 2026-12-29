@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { FilterBar, useTableFilters } from "@/components/filter-bar";
+import { Pagination, usePage, usePageSize } from "@/components/pagination";
 import { ScreenGate } from "@/components/screen-gate";
 import { Badge, Banner, Ltr, Page, PageHeader } from "@/components/ui";
 import { useFeedback } from "@/components/ui-feedback";
@@ -70,6 +71,8 @@ export default function AuditPage() {
 
 function AuditTable() {
   const [events, setEvents] = useState<Event[]>([]);
+  const [total, setTotal] = useState(0);
+  const [shownPage, setShownPage] = useState(1);
   const [options, setOptions] = useState<Options>({
     actions: [],
     entities: [],
@@ -86,6 +89,8 @@ function AuditTable() {
   const action = values.action ?? "";
   const entity = values.entity ?? "";
   const userId = values.user ?? "";
+  const pageSize = usePageSize();
+  const [page, setPage] = usePage(JSON.stringify([query, action, entity, userId]));
 
   useEffect(() => {
     const timer = window.setTimeout(() => setQuery(search), 250);
@@ -98,16 +103,19 @@ function AuditTable() {
     if (action) params.set("action", action);
     if (entity) params.set("entity", entity);
     if (userId) params.set("userId", userId);
-    const suffix = params.size ? `?${params}` : "";
+    params.set("page", String(page));
+    params.set("pageSize", String(pageSize));
     let stop = false;
     const timer = window.setTimeout(() => {
       setLoading(true);
-      fetch(`/api/audit${suffix}`)
+      fetch(`/api/audit?${params}`)
         .then(async (r) => {
           const d = await r.json();
           if (!r.ok) throw new Error(d.error ?? "Failed");
           if (stop) return;
           setEvents(d.events);
+          setTotal(d.total);
+          setShownPage(d.page);
           setOptions(d.options);
           setCanUndo(Boolean(d.canUndo));
           setError(null);
@@ -123,7 +131,7 @@ function AuditTable() {
       stop = true;
       window.clearTimeout(timer);
     };
-  }, [query, action, entity, userId, reloadKey]);
+  }, [query, action, entity, userId, page, pageSize, reloadKey]);
 
   async function undo(event: Event) {
     const ok = await confirm({
@@ -203,9 +211,6 @@ function AuditTable() {
 
       {events.length > 0 && (
         <div className="table-wrap">
-          <p className="border-b border-[var(--border)] px-4 py-2 text-sm text-[var(--text-muted)]">
-            {he.audit.showing} {events.length}
-          </p>
           <table className="data-table">
             <thead>
               <tr>
@@ -258,6 +263,7 @@ function AuditTable() {
               })}
             </tbody>
           </table>
+          <Pagination total={total} page={shownPage} onPage={setPage} />
         </div>
       )}
     </Page>

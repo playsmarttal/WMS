@@ -1,8 +1,9 @@
-import { and, asc, desc, eq, ilike, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, or } from "drizzle-orm";
 import { getDb } from "@/db";
 import { auditEvents, users } from "@/db/schema";
 import { auditUserOptions } from "@/domain/audit-filters";
 import { listActiveUsers } from "@/domain/session";
+import { pageWindow, parsePageSize } from "@/lib/pagination";
 
 export async function recordAudit(input: {
   userId?: string | null;
@@ -26,9 +27,11 @@ export type AuditFilters = {
   entityType?: string;
   userId?: string;
   q?: string;
-  limit?: number;
+  page?: number;
+  pageSize?: number;
 };
 
+/** One page of the action log, with the number of rows on all pages. */
 export async function listAudit(filters: AuditFilters = {}) {
   const db = getDb();
   const conditions = [];
@@ -49,6 +52,15 @@ export async function listAudit(filters: AuditFilters = {}) {
     );
   }
 
+  const where = conditions.length ? and(...conditions) : undefined;
+  const [{ total }] = await db
+    .select({ total: count() })
+    .from(auditEvents)
+    .leftJoin(users, eq(auditEvents.userId, users.id))
+    .where(where);
+  const size = parsePageSize(String(filters.pageSize ?? ""));
+  const view = pageWindow(total, filters.page ?? 1, size);
+
   const rows = await db
     .select({
       id: auditEvents.id,
@@ -63,9 +75,10 @@ export async function listAudit(filters: AuditFilters = {}) {
     })
     .from(auditEvents)
     .leftJoin(users, eq(auditEvents.userId, users.id))
-    .where(conditions.length ? and(...conditions) : undefined)
-    .orderBy(desc(auditEvents.createdAt))
-    .limit(Math.min(filters.limit ?? 200, 500));
+    .where(where)
+    .orderBy(desc(auditEvents.createdAt), desc(auditEvents.id))
+    .limit(size)
+    .offset(view.start);
 
   const undoneRows = await db
     .select({ entityId: auditEvents.entityId })
@@ -74,7 +87,11 @@ export async function listAudit(filters: AuditFilters = {}) {
   const undoneIds = new Set(
     undoneRows.map((row) => row.entityId).filter((id): id is string => Boolean(id)),
   );
-  return rows.map((row) => ({ ...row, undone: undoneIds.has(row.id) }));
+  return {
+    events: rows.map((row) => ({ ...row, undone: undoneIds.has(row.id) })),
+    total,
+    page: view.page,
+  };
 }
 
 export async function auditFilterOptions() {

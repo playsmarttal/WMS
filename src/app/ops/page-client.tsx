@@ -6,6 +6,7 @@ import { FloorButton } from "@/components/floor-button";
 import { Icon } from "@/components/icons";
 import { FailureSummary } from "@/components/open-failures";
 import { OrderDetailOverlay } from "@/components/order-detail";
+import { usePagedRows } from "@/components/pagination";
 import { ScreenGate } from "@/components/screen-gate";
 import { Badge, Banner, Ltr, Page, PageHeader, StatusBadge } from "@/components/ui";
 import { useFeedback } from "@/components/ui-feedback";
@@ -195,6 +196,7 @@ function OpsDashboard() {
   const waitingPack = (counts?.waiting_for_packing ?? 0) + (counts?.in_packing ?? 0);
   const waitingHandover = counts?.labeled ?? 0;
   const exceptions = (counts?.on_hold ?? 0) + (holds?.length ?? 0);
+  const { pageRows, pager } = usePagedRows(recent ?? []);
   const sameDay = (recent ?? []).filter((order) => order.type === "same_day").length;
   const maxBucket = Math.max(1, ...buckets.map((row) => row.count));
   const completedToday = (counts?.labeled ?? 0) + (counts?.handed_over ?? 0) + (counts?.handed_to_carrier ?? 0);
@@ -363,7 +365,7 @@ function OpsDashboard() {
                 </tr>
               </thead>
               <tbody>
-                {recent.map((order) => {
+                {pageRows.map((order) => {
                   const stamp = formatWarehouseStamp(order.createdAt);
                   return (
                     <tr
@@ -393,6 +395,7 @@ function OpsDashboard() {
                 })}
               </tbody>
             </table>
+            {pager}
           </div>
         )}
       </section>

@@ -36,6 +36,7 @@ import {
   enabledNotifyChannels,
   invalidRecipients,
   parseRecipientList,
+  RECIPIENT_SETTINGS,
   type NotifyChannel,
 } from "@/domain/notify";
 import { drainChannels, drainNotify, notifyChannelStatus, replayNotify } from "@/lib/service-clients";
@@ -1178,6 +1179,11 @@ export async function listSettings() {
 
 export async function saveSetting(key: string, value: string, actorId: string) {
   if (key === "session_signing_secret") throw new Error("Cannot change the session secret");
+  const channel = RECIPIENT_SETTINGS[key];
+  if (channel) {
+    const wrong = invalidRecipients(channel, parseRecipientList(value));
+    if (wrong.length > 0) throw new Error(he.mvp.testNoticeBadRecipient.replace("{value}", wrong[0]));
+  }
   const db = getDb();
   const [existing] = await db.select().from(settings).where(eq(settings.key, key)).limit(1);
   if (existing) {

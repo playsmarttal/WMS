@@ -178,6 +178,7 @@ function PackStation() {
       {!loading && (
         <DataTable
           rows={visible}
+          resetKey={JSON.stringify([search, values])}
           empty={he.pack.empty}
           onRowClick={(row) => setOpenOrderId(row.id)}
           columns={[
