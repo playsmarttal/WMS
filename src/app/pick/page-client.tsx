@@ -92,6 +92,8 @@ function PickQueue() {
       router.push(`/pick/${data.task.id}`);
     } catch (err) {
       toast(humanError(err instanceof Error ? err.message : he.common.error), "error");
+    } finally {
+      // The framework keeps this page alive after leaving it, so the flag has to be cleared here.
       setStartingId(null);
     }
   }
@@ -114,11 +116,13 @@ function PickQueue() {
       </div>
 
       {loading && <WaitingNotice />}
-      {startingId && <WaitingNotice />}
+      {startingId && <WaitingNotice compact />}
 
       {openPicks.length > 0 && (
         <section className="space-y-3">
-          <h2 className="text-lg font-bold">{he.pick.openPicks}</h2>
+          <h2 className="text-lg font-bold">
+            {he.pick.openPicks} · {openPicks.length}
+          </h2>
           {openPicks.map((pick) => (
             <Link key={pick.taskId} href={`/pick/${pick.taskId}`} className="pick-card selected block">
               <div className="flex items-start justify-between gap-3">
@@ -143,9 +147,11 @@ function PickQueue() {
         </section>
       )}
 
-      {!loading && rows.length === 0 && <p className="page-sub">{he.pick.empty}</p>}
-
-      <div className="space-y-3">
+      <section className={`space-y-3 ${openPicks.length > 0 ? "border-t border-[var(--border)] pt-4" : ""}`}>
+        <h2 className="text-lg font-bold">
+          {he.pick.waitingOrders} · {rows.length}
+        </h2>
+        {!loading && rows.length === 0 && <p className="page-sub">{he.pick.empty}</p>}
         {rows.map((order) => {
           const stamp = formatWarehouseStamp(order.createdAt);
           const selectedCard = selected?.id === order.id;
@@ -182,7 +188,7 @@ function PickQueue() {
             </button>
           );
         })}
-      </div>
+      </section>
 
       <ScanPanel title={he.pick.routeTitle} hint={he.pick.routeHint} />
 

@@ -50,7 +50,10 @@ import {
   enabledNotifyChannels,
   parseRecipientList,
   settingEnabled,
+  invalidRecipients,
 } from "../src/domain/notify";
+import { groupFailures } from "../src/lib/failure-text";
+import { shopPublicUrl } from "../src/lib/shop-url";
 
 let passed = 0;
 let failed = 0;
@@ -577,6 +580,40 @@ test("notification channels stay on unless a setting turns them off", () => {
     enabledNotifyChannels({ notify_email: "1", notify_telegram: "0", notify_whatsapp: "1" }),
     ["email", "whatsapp"],
   );
+});
+
+test("WhatsApp stays off until a setting turns it on", () => {
+  assert.deepEqual(enabledNotifyChannels({}), ["email", "telegram"]);
+  assert.deepEqual(enabledNotifyChannels({ notify_whatsapp: "1" }), ["email", "telegram", "whatsapp"]);
+});
+
+test("a recipient must fit its channel", () => {
+  assert.deepEqual(invalidRecipients("email", ["a@b.co", "123"]), ["123"]);
+  assert.deepEqual(invalidRecipients("telegram", ["9255366874", "-100123", "a@b.co"]), ["a@b.co"]);
+});
+
+test("failures are grouped and never show the raw provider reply", () => {
+  const raw = 'Resend 403: {"message":"The example.com domain is not verified."}';
+  const rows = [
+    { id: "1", kind: "notify:email", error: raw, status: "open" },
+    { id: "2", kind: "notify:email", error: raw, status: "open" },
+    { id: "3", kind: "notify:email", error: "Connection timeout", status: "open" },
+    { id: "4", kind: "notify:telegram", error: "Bad Request: chat not found", status: "replayed" },
+  ];
+  const groups = groupFailures(rows);
+  assert.deepEqual(groups.map((group) => group.count), [2, 1]);
+  assert.equal(JSON.stringify(groups).includes("Resend"), false);
+});
+
+test("shop links go to the shop root, also with the old /shop address", () => {
+  const before = process.env.NEXT_PUBLIC_SHOP_URL;
+  for (const base of ["https://shop.test", "https://shop.test/", "https://shop.test/shop", "https://shop.test/shop/"]) {
+    process.env.NEXT_PUBLIC_SHOP_URL = base;
+    assert.equal(shopPublicUrl(), "https://shop.test/");
+    assert.equal(shopPublicUrl("/cart"), "https://shop.test/cart");
+  }
+  if (before === undefined) delete process.env.NEXT_PUBLIC_SHOP_URL;
+  else process.env.NEXT_PUBLIC_SHOP_URL = before;
 });
 
 test("notification settings are named in the catalog", () => {

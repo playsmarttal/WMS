@@ -16,6 +16,7 @@ import {
 import { requireActor } from "@/domain/actor";
 import { recordAudit } from "@/domain/audit";
 import { availableQty } from "@/domain/stock";
+import { he } from "@/i18n/he";
 
 export async function startPick(
   orderId: string,
@@ -85,17 +86,17 @@ export async function startPick(
     })
     .returning();
 
-  for (const row of allocations) {
-    await db.insert(pickTaskLines).values({
+  await db.insert(pickTaskLines).values(
+    allocations.map((row) => ({
       pickTaskId: task.id,
       orderLineId: row.orderLine.id,
       productId: row.product.id,
       locationId: row.location.id,
       expectedQty: row.allocation.quantity,
       pickedQty: 0,
-      status: "pending",
-    });
-  }
+      status: "pending" as const,
+    })),
+  );
 
   await db
     .update(orders)
@@ -214,6 +215,8 @@ export async function scanPickLine(input: {
   barcode: string;
   clientScanId: string;
   userId: string;
+  /** Units confirmed by one product scan. More than one needs the manual quantity setting. */
+  quantity?: number;
 }) {
   const db = getDb();
   const pickerId = requireActor(input.userId);
@@ -301,7 +304,17 @@ export async function scanPickLine(input: {
     throw new Error("Line already fully picked");
   }
 
-  const nextQty = line.line.pickedQty + 1;
+  const quantity = input.quantity ?? 1;
+  const remaining = line.line.expectedQty - line.line.pickedQty;
+  if (quantity > remaining) {
+    throw new Error(he.pick.tooMany.replace("{count}", String(remaining)));
+  }
+  if (quantity > 1) {
+    const { pickQuantityMode } = await import("@/domain/mvp");
+    if ((await pickQuantityMode()) !== "manual") throw new Error(he.pick.scanEach);
+  }
+
+  const nextQty = line.line.pickedQty + quantity;
   const nextStatus = nextQty >= line.line.expectedQty ? "picked" : "pending";
 
   await db
@@ -317,7 +330,7 @@ export async function scanPickLine(input: {
     type: "pick",
     productId: line.product.id,
     fromLocationId: line.line.locationId,
-    quantity: 1,
+    quantity,
     userId: pickerId,
     reason: "customer order",
     sourceType: "pick_task_line",

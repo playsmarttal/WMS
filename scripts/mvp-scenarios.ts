@@ -14,20 +14,24 @@ import { completePick, scanPickLine, startPick } from "../src/domain/pick";
 import { completePack, scanPackLine, startPack } from "../src/domain/pack";
 import { handoverByTracking } from "../src/domain/handover";
 import { resolveUser } from "../src/domain/session";
+import { he } from "../src/i18n/he";
 import {
   applyGifts,
   commissionReport,
   createPurchaseOrder,
   createReturn,
+  dismissDeadLetter,
   itemHistory,
   listDeadLetters,
   listMessages,
   receivePurchaseOrder,
+  recordDeadLetter,
   requestOrderChange,
   saveCoupon,
   saveInfluencer,
   saveProduct,
   savePromotion,
+  saveSetting,
   saveUser,
   sendNotice,
   sendTestNotice,
@@ -256,6 +260,7 @@ async function main() {
   });
 
   await scenario("warehouse notices go out on email, telegram, and whatsapp", async () => {
+    await saveSetting("notify_whatsapp", "1", admin.id);
     await sendTestNotice(admin.id);
     await settleServices();
     const messages = await listMessages();
@@ -268,6 +273,28 @@ async function main() {
         throw new Error(`${channel} status ${row.status}`);
       }
     }
+  });
+
+  await scenario("a test notice goes only to the chosen channel and recipient", async () => {
+    const before = new Set((await listMessages()).map((message) => message.id));
+    await sendTestNotice(admin.id, { email: "one@playsmart.test" });
+    const sent = (await listMessages()).filter((message) => !before.has(message.id));
+    if (sent.length !== 1 || sent[0].channel !== "email" || sent[0].recipients !== "one@playsmart.test") {
+      throw new Error(`sent ${sent.map((message) => `${message.channel}:${message.recipients}`).join(" | ")}`);
+    }
+    for (const targets of [{}, { email: "" }, { telegram: "one@playsmart.test" }]) {
+      const refused = await sendTestNotice(admin.id, targets).then(() => false, () => true);
+      if (!refused) throw new Error(`accepted ${JSON.stringify(targets)}`);
+    }
+  });
+
+  await scenario("a failure can be closed once", async () => {
+    const row = await recordDeadLetter("courier", `close-${Date.now()}`, "timeout");
+    await dismissDeadLetter(row.id, admin.id);
+    const closed = (await listDeadLetters()).find((item) => item.id === row.id);
+    if (closed?.status !== "dismissed") throw new Error(`status ${closed?.status}`);
+    const again = await dismissDeadLetter(row.id, admin.id).then(() => false, () => true);
+    if (!again) throw new Error("closed twice");
   });
 
   await scenario("a failed notify channel retries and lands in the dead-letter queue", async () => {
@@ -294,6 +321,47 @@ async function main() {
     } finally {
       delete process.env.NOTIFY_FAIL;
     }
+  });
+
+  await scenario("packing survives a courier outage and closes the failure after a retry", async () => {
+    const { order } = await createSimulatedOrder({
+      type: "standard",
+      priceTier: "consumer",
+      recipientName: "שליח",
+      recipientPhone: "0500000088",
+      shipStreet: "a",
+      shipCity: "b",
+      lines: [{ productId: product.id, quantity: 1 }],
+      userId: picker.id,
+      allocate: true,
+    });
+    const pick = await startPick(order.id, "BASKET-05", picker.id);
+    for (const code of [pick.lines[0].location, pick.lines[0].barcode]) {
+      await scanPickLine({ pickTaskId: pick.id, barcode: code, clientScanId: `out-${code}-${pick.id}`, userId: picker.id });
+    }
+    await completePick(pick.id, picker.id);
+    const pack = await startPack("BASKET-05", picker.id, order.id);
+    await scanPackLine({
+      packTaskLineId: pack.lines[0].id,
+      barcode: pack.lines[0].barcode,
+      clientScanId: `out-pack-${pack.id}`,
+      userId: picker.id,
+    });
+    const url = process.env.SHIPPING_URL;
+    process.env.SHIPPING_URL = "http://127.0.0.1:9";
+    const mine = async () =>
+      (await listDeadLetters()).find((row) => row.kind === "courier" && row.payload === pack.id);
+    try {
+      const message = await completePack(pack.id, picker.id).then(() => "", (error: Error) => error.message);
+      if (message !== he.pack.courierUnavailable) throw new Error(`message ${message}`);
+      if ((await mine())?.status !== "open") throw new Error("failure not recorded");
+    } finally {
+      if (url === undefined) delete process.env.SHIPPING_URL;
+      else process.env.SHIPPING_URL = url;
+    }
+    const done = await completePack(pack.id, picker.id);
+    if (!done.parcel.tracking) throw new Error("no label after retry");
+    if ((await mine())?.status !== "replayed") throw new Error("failure still open");
   });
 
   await scenario("store order packs without a courier label and hands over", async () => {

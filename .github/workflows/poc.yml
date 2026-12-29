@@ -26,7 +26,7 @@ jobs:
       SERVICE_TOKEN: ci-service-token
       WAREHOUSE_URL: http://127.0.0.1:3000
       SHOP_URL: http://127.0.0.1:3001
-      NEXT_PUBLIC_SHOP_URL: http://127.0.0.1:3001/shop
+      NEXT_PUBLIC_SHOP_URL: http://127.0.0.1:3001
       NOTIFY_URL: http://127.0.0.1:3010
       CHANNELS_URL: http://127.0.0.1:3011
       SHIPPING_URL: http://127.0.0.1:3012

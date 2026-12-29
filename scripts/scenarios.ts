@@ -7,6 +7,7 @@ config({ path: ".env.local" });
 process.env.WMS_ALLOW_HEADER_AUTH = "1";
 
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { getDb } from "../src/db";
 import { baskets, inventoryTransactions, locations, products, users } from "../src/db/schema";
@@ -17,6 +18,7 @@ import {
   scanPickLine,
   startPick,
 } from "../src/domain/pick";
+import { saveSetting } from "../src/domain/mvp";
 import { listOpenPicks } from "../src/domain/open-picks";
 import {
   completePack,
@@ -376,6 +378,49 @@ async function main() {
       .where(eq(users.email, "rotem@playsmart.local"))
       .limit(1);
     if (!u) throw new Error("picker missing");
+  });
+
+  await scenario("several units need the manual quantity setting, and never pass what is left", async () => {
+    const { order } = await createSimulatedOrder({
+      type: "standard",
+      priceTier: "consumer",
+      recipientName: "כמות",
+      recipientPhone: "0500000077",
+      shipStreet: "a",
+      shipCity: "b",
+      lines: [{ productId: catalog[0].id, quantity: 3 }],
+      userId: picker.id,
+      allocate: true,
+    });
+    const task = await startPick(order.id, "BASKET-06", picker.id);
+    const line = task.lines[0];
+    const scan = (barcode: string, quantity?: number) =>
+      scanPickLine({
+        pickTaskId: task.id,
+        barcode,
+        quantity,
+        clientScanId: `qty-${randomUUID()}`,
+        userId: picker.id,
+      });
+    await scan(line.location);
+    await saveSetting("pick_quantity_mode", "scan", picker.id);
+    if (!(await scan(line.barcode, 2).then(() => false, () => true))) throw new Error("scan mode took 2 units");
+    await saveSetting("pick_quantity_mode", "manual", picker.id);
+    try {
+      if (!(await scan(line.barcode, 99).then(() => false, () => true))) throw new Error("took more than ordered");
+      const after = await scan(line.barcode, 2);
+      if (after.lines[0].pickedQty !== 2) throw new Error(`picked ${after.lines[0].pickedQty}`);
+      const done = await scan(line.barcode, 1);
+      if (done.lines[0].status !== "picked") throw new Error(done.lines[0].status);
+      const ledger = await getDb()
+        .select({ quantity: inventoryTransactions.quantity })
+        .from(inventoryTransactions)
+        .where(eq(inventoryTransactions.sourceId, line.id));
+      const units = ledger.reduce((sum, row) => sum + row.quantity, 0);
+      if (units !== 3) throw new Error(`ledger ${units}`);
+    } finally {
+      await saveSetting("pick_quantity_mode", "scan", picker.id);
+    }
   });
 
   await scenario("adding an admin is explicit and never re-activates a user", async () => {

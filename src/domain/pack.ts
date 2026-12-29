@@ -2,6 +2,7 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import {
   baskets,
+  deadLetters,
   inventoryTransactions,
   orderLines,
   orderStatusHistory,
@@ -432,6 +433,19 @@ export async function reprintLabel(packTaskId: string, userId: string) {
   return getPackTask(packTaskId);
 }
 
+/** The packer sees what to do. The technical cause goes to the notice and the server log. */
+export class CourierError extends Error {
+  /** True when the carrier answered with a refusal. False when the service could not be used at all. */
+  readonly refused: boolean;
+
+  constructor(cause: unknown) {
+    const refused = cause instanceof Error && cause.message === he.pack.carrierFailed;
+    super(refused ? he.pack.carrierFailed : he.pack.courierUnavailable, { cause });
+    this.name = "CourierError";
+    this.refused = refused;
+  }
+}
+
 export async function completePack(
   packTaskId: string,
   userId: string,
@@ -476,21 +490,29 @@ export async function completePack(
       labelUrl = label.labelUrl;
       carrierName = label.carrierName;
     } catch (error) {
-      const { sendNotice } = await import("@/domain/mvp");
-      const { parseRecipientList } = await import("@/domain/notify");
-      const { settings } = await import("@/db/schema");
-      const [ops] = await db
-        .select()
-        .from(settings)
-        .where(eq(settings.key, "ops_notice_recipients"))
-        .limit(1);
-      await sendNotice({
-        kind: "integration_failed",
-        recipients: parseRecipientList(ops?.value ?? "ofir@playsmart.local"),
-        subject: "קריאה חיצונית נכשלה",
-        body: error instanceof Error ? error.message : "courier failed",
-      });
-      throw error;
+      const courierError = new CourierError(error);
+      if (courierError.refused) {
+        // The shipping service already recorded this failure.
+        const { sendNotice } = await import("@/domain/mvp");
+        const { parseRecipientList } = await import("@/domain/notify");
+        const { settings } = await import("@/db/schema");
+        const [ops] = await db
+          .select()
+          .from(settings)
+          .where(eq(settings.key, "ops_notice_recipients"))
+          .limit(1);
+        await sendNotice({
+          kind: "integration_failed",
+          recipients: parseRecipientList(ops?.value ?? "ofir@playsmart.local"),
+          subject: "קריאה חיצונית נכשלה",
+          body: courierError.message,
+        });
+      } else {
+        const { recordDeadLetter } = await import("@/domain/mvp");
+        await recordDeadLetter("courier", packTaskId, error instanceof Error ? error.message : "courier failed");
+      }
+      console.error("shipping label failed", error);
+      throw courierError;
     }
   } else {
     tracking = `PS-STORE-${packTaskId.slice(0, 8).toUpperCase()}`;
@@ -523,6 +545,18 @@ export async function completePack(
     .update(orders)
     .set({ status: "labeled", updatedAt: new Date() })
     .where(eq(orders.id, task.orderId));
+
+  // The label exists now, so earlier courier failures for this pack need no attention.
+  await db
+    .update(deadLetters)
+    .set({ status: "replayed" })
+    .where(
+      and(
+        eq(deadLetters.kind, "courier"),
+        eq(deadLetters.payload, packTaskId),
+        eq(deadLetters.status, "open"),
+      ),
+    );
 
   await db.insert(orderStatusHistory).values({
     orderId: task.orderId,
