@@ -72,7 +72,7 @@ html[data-theme="dark"] .pick-card {
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-heebo), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-heebo-hebrew), var(--font-heebo-latin), ui-sans-serif, system-ui, sans-serif;
 }
 
 body {
