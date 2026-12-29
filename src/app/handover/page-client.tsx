@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FloorButton } from "@/components/floor-button";
+import { usePagedRows } from "@/components/pagination";
 import { ScreenGate } from "@/components/screen-gate";
 import { Badge, Ltr, Page, PageHeader, ScanPanel } from "@/components/ui";
 import { useFeedback } from "@/components/ui-feedback";
@@ -36,6 +37,7 @@ function HandoverDesk() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [lastHanded, setLastHanded] = useState<string | null>(null);
+  const { pageRows, pager } = usePagedRows(parcels);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(() => {
@@ -149,7 +151,7 @@ function HandoverDesk() {
                     <td colSpan={4}>{he.handover.empty}</td>
                   </tr>
                 )}
-                {parcels.map((parcel) => (
+                {pageRows.map((parcel) => (
                   <tr key={parcel.id}>
                     <td>
                       <Ltr><span className="order-id">#{parcel.externalId}</span></Ltr>
@@ -172,6 +174,7 @@ function HandoverDesk() {
                 ))}
               </tbody>
             </table>
+            {pager}
           </div>
         </section>
 

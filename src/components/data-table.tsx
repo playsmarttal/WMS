@@ -1,11 +1,15 @@
+"use client";
+
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
+import { usePagedRows } from "./pagination";
 
 export function DataTable<T extends { id: string }>({
   columns,
   rows,
   empty,
   onRowClick,
+  resetKey,
 }: {
   columns: Array<{
     header: string;
@@ -16,9 +20,12 @@ export function DataTable<T extends { id: string }>({
   rows: T[];
   empty: string;
   onRowClick?: (row: T) => void;
+  resetKey?: string;
 }) {
+  const { pageRows, pager } = usePagedRows(rows, resetKey);
   return (
-    <div className="table-wrap mt-2 max-h-[70vh]">
+    <div className="table-wrap mt-2">
+    <div className="max-h-[70vh] overflow-auto">
       <table className="data-table">
         <colgroup>
           {columns.map((column) => (
@@ -40,7 +47,7 @@ export function DataTable<T extends { id: string }>({
               </td>
             </tr>
           )}
-          {rows.map((row) => (
+          {pageRows.map((row) => (
             <tr
               key={row.id}
               className={onRowClick ? "clickable-row" : undefined}
@@ -55,6 +62,8 @@ export function DataTable<T extends { id: string }>({
           ))}
         </tbody>
       </table>
+    </div>
+    {pager}
     </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FloorButton } from "@/components/floor-button";
+import { usePagedRows } from "@/components/pagination";
 import { ScreenGate } from "@/components/screen-gate";
 import { Badge, Banner, Ltr, Page, PageHeader, ScanPanel, StatusBadge } from "@/components/ui";
 import { WaitingNotice } from "@/components/waiting-notice";
@@ -66,6 +67,7 @@ function ReceivingDesk() {
     () => (rows ?? []).filter((row) => !selected || row.id === selected.id || row.supplier === selected.supplier),
     [rows, selected],
   );
+  const { pageRows, pager } = usePagedRows(lines, selected?.supplier);
   const expected = lines.reduce((sum, row) => sum + Number(row.quantity), 0);
   const received = Number(receivedQty || selected?.quantity || 0);
   const damaged = Number(damagedQty || 0);
@@ -196,7 +198,7 @@ function ReceivingDesk() {
                   </tr>
                 </thead>
                 <tbody>
-                  {lines.map((row) => (
+                  {pageRows.map((row) => (
                     <tr key={`${row.id}-${row.sku}`} onClick={() => setSelectedId(row.id)}>
                       <td>
                         <div className="font-bold">{row.sku}</div>
@@ -214,6 +216,7 @@ function ReceivingDesk() {
                   ))}
                 </tbody>
               </table>
+              {pager}
             </div>
             <div className="card-pad">
               <FloorButton

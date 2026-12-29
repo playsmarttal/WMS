@@ -2,6 +2,7 @@
  * Fast unit tests (no DB). Run: npm run test:unit
  */
 import assert from "node:assert/strict";
+import { pageNumbers, pageWindow, parsePageSize } from "../src/lib/pagination";
 import { readdirSync, readFileSync } from "node:fs";
 import { escapeHtml, allowHeaderAuth } from "../src/lib/security";
 import { appOrigin } from "../src/lib/app-origin";
@@ -33,6 +34,7 @@ import {
   parseCatalogOrder,
   presentCatalogRow,
   policyEntry,
+  SETTING_CATALOG,
   settingEntry,
   sortCatalogRows,
 } from "../src/domain/settings-catalog";
@@ -51,6 +53,7 @@ import {
   parseRecipientList,
   settingEnabled,
   invalidRecipients,
+  isNotificationSetting,
 } from "../src/domain/notify";
 import { groupFailures } from "../src/lib/failure-text";
 import { shopPublicUrl } from "../src/lib/shop-url";
@@ -620,6 +623,33 @@ test("notification settings are named in the catalog", () => {
   assert.equal(settingEntry("notify_email").name, "התראות בדואר");
   assert.equal(settingEntry("gift_notice_recipients").kind, "text");
   assert.equal(settingEntry("telegram_chat_ids").name.includes("טלגרם"), true);
+});
+
+test("every notification setting is grouped, and other settings keep their own card", () => {
+  const own = SETTING_CATALOG.map((entry) => entry.key).filter((key) => !isNotificationSetting(key));
+  assert.deepEqual(own, ["theme", "email_sender", "pick_quantity_mode"]);
+});
+
+test("tables split into pages and never show an empty page", () => {
+  assert.deepEqual(pageWindow(340, 2, 25), { page: 2, pages: 14, start: 25, end: 50 });
+  assert.deepEqual(pageWindow(26, 9, 25), { page: 2, pages: 2, start: 25, end: 26 });
+  assert.deepEqual(pageWindow(0, 1, 25), { page: 1, pages: 1, start: 0, end: 0 });
+  assert.equal(pageWindow(100, NaN, 25).page, 1);
+  assert.equal(parsePageSize("50"), 50);
+  assert.equal(parsePageSize("100000"), 25);
+});
+
+test("page buttons keep the first, last and nearby pages", () => {
+  assert.deepEqual(pageNumbers(1, 1), [1]);
+  assert.deepEqual(pageNumbers(1, 14), [1, 2, null, 14]);
+  assert.deepEqual(pageNumbers(7, 14), [1, null, 6, 7, 8, null, 14]);
+  assert.deepEqual(pageNumbers(3, 5), [1, 2, 3, 4, 5]);
+  assert.deepEqual(pageNumbers(4, 14), [1, 2, 3, 4, 5, null, 14]);
+});
+
+test("the sender address reads left to right", () => {
+  assert.equal(presentCatalogRow("settings", { key: "email_sender", value: "PlaySmart <a@b.co>" }).ltr, true);
+  assert.equal(presentCatalogRow("settings", { key: "theme", value: "dark" }).ltr, false);
 });
 
 test("settings and policies stay in catalog order", () => {

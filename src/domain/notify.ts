@@ -23,6 +23,19 @@ export function enabledNotifyChannels(settings: Record<string, string>): NotifyC
   );
 }
 
+/** Settings that hold a recipient list, and the channel each list belongs to. */
+export const RECIPIENT_SETTINGS: Record<string, NotifyChannel> = {
+  gift_notice_recipients: "email",
+  ops_notice_recipients: "email",
+  telegram_chat_ids: "telegram",
+  whatsapp_recipients: "whatsapp",
+};
+
+/** Settings shown together in the notifications card, not as cards of their own. */
+export function isNotificationSetting(key: string): boolean {
+  return key in RECIPIENT_SETTINGS || NOTIFY_CHANNELS.some((channel) => key === `notify_${channel}`);
+}
+
 const RECIPIENT_SHAPE: Record<NotifyChannel, RegExp> = {
   email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
   telegram: /^(-?\d+|@[A-Za-z0-9_]{5,})$/,

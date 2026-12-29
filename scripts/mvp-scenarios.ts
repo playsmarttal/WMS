@@ -2,6 +2,7 @@
  * MVP scenarios against the local DATABASE_URL.
  * Run: npm run test:mvp
  */
+import { listAudit } from "../src/domain/audit";
 import { config } from "dotenv";
 config({ path: ".env.local" });
 process.env.WMS_ALLOW_HEADER_AUTH = "1";
@@ -286,6 +287,22 @@ async function main() {
       const refused = await sendTestNotice(admin.id, targets).then(() => false, () => true);
       if (!refused) throw new Error(`accepted ${JSON.stringify(targets)}`);
     }
+  });
+
+  await scenario("the action log pages reach every row once", async () => {
+    const seen = new Set<string>();
+    const first = await listAudit({ pageSize: 10 });
+    for (let page = 1; page <= Math.ceil(first.total / 10); page += 1) {
+      const result = await listAudit({ page, pageSize: 10 });
+      if (result.page !== page) throw new Error(`asked for ${page}, got ${result.page}`);
+      for (const event of result.events) seen.add(event.id);
+    }
+    if (first.total < 11 || seen.size !== first.total) throw new Error(`saw ${seen.size} of ${first.total}`);
+  });
+
+  await scenario("a recipient that does not fit its channel is not saved", async () => {
+    const refused = await saveSetting("telegram_chat_ids", "one@playsmart.test", admin.id).then(() => false, () => true);
+    if (!refused) throw new Error("accepted an email address as a Telegram chat");
   });
 
   await scenario("a failure can be closed once", async () => {

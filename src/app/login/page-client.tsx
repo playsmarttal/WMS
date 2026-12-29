@@ -45,6 +45,7 @@ function LoginForm() {
           <>
             <Field label={he.login.localEmail}>
               <TextInput
+                dir="ltr"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
               />

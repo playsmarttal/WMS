@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/icons";
 import { OrderDetailOverlay } from "@/components/order-detail";
+import { usePagedRows } from "@/components/pagination";
 import { ScreenGate } from "@/components/screen-gate";
 import { Badge, Chip, Ltr, Page, PageHeader, StatusBadge } from "@/components/ui";
 import { WaitingNotice } from "@/components/waiting-notice";
@@ -82,6 +83,7 @@ function OrdersDesk() {
     if (status === "handover") return row.status === "labeled";
     return true;
   });
+  const { pageRows, pager } = usePagedRows(visible, JSON.stringify([search, status, source, delivery]));
 
   return (
     <Page>
@@ -160,7 +162,7 @@ function OrdersDesk() {
                   <td colSpan={7}>{he.mvp.empty}</td>
                 </tr>
               )}
-              {visible.map((row) => {
+              {pageRows.map((row) => {
                 const stamp = formatWarehouseStamp(row.createdAt);
                 return (
                   <tr
@@ -192,11 +194,7 @@ function OrdersDesk() {
               })}
             </tbody>
           </table>
-          <div className="flex items-center justify-between px-4 py-3 text-sm text-[var(--text-muted)]">
-            <span>
-              {he.mvp.showing} 1–{visible.length} {he.mvp.ofTotal} {rows.length}
-            </span>
-          </div>
+          {pager}
         </div>
       )}
       <OrderDetailOverlay orderId={openOrderId} onClose={() => setOpenOrderId(null)} />
