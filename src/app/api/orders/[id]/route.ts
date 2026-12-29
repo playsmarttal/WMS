@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { NextResponse } from "next/server";
 import { getOrderDetail } from "@/domain/mvp";
+import { orderDetailFor } from "@/domain/role-data";
 import { withUser } from "@/lib/api-auth";
 
 const ORDER_VIEW_ROLES = [
@@ -23,7 +24,7 @@ export async function GET(
   try {
     const { id } = await ctx.params;
     const order = await getOrderDetail(id);
-    return NextResponse.json({ order });
+    return NextResponse.json({ order: orderDetailFor(auth.user.roles, order) });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
     return NextResponse.json({ error: message }, { status: 404 });

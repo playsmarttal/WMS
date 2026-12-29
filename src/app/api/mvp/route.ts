@@ -1,4 +1,5 @@
 import { connection, NextResponse } from "next/server";
+import { lookupsFor } from "@/domain/role-data";
 import { withUser } from "@/lib/api-auth";
 import { parseBody, testNoticeSchema } from "@/lib/validators";
 import {
@@ -100,11 +101,8 @@ export async function GET(req: Request) {
       });
     }
     if (view === "lookups") {
-      return NextResponse.json({
-        products: await listProducts(),
-        locations: await listLocations(),
-        orders: await listOrders(),
-      });
+      const [products, locations, orders] = await Promise.all([listProducts(), listLocations(), listOrders()]);
+      return NextResponse.json(lookupsFor(auth.user.roles, { products, locations, orders }));
     }
     if (view === "returns") return NextResponse.json({ rows: await listReturns() });
     if (view === "counts") return NextResponse.json({ rows: await listCounts() });

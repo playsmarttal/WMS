@@ -14,15 +14,14 @@ type OrderDetail = {
   status: string;
   type: string;
   recipientName: string;
-  recipientPhone: string;
-  shipStreet: string;
-  shipHouseNumber: string | null;
+  /** Pickers do not receive the address or the sales channel. */
+  shipStreet?: string;
+  shipHouseNumber?: string | null;
   shipCity: string;
   notes: string | null;
   deliveryMethod: string;
   deliveryInstruction: string | null;
-  couponCodeSnapshot: string | null;
-  channelName: string;
+  channelName?: string;
   createdAt: string;
   lines: Array<{
     id: string;
@@ -84,7 +83,7 @@ function OrderDetailBody({
             <Badge tone={detail.type === "same_day" ? "warning" : "neutral"}>
               {detail.type === "same_day" ? he.ops.today : he.ops.regular}
             </Badge>
-            <span className="page-sub">{detail.channelName}</span>
+            {detail.channelName && <span className="page-sub">{detail.channelName}</span>}
           </div>
           <dl className="grid gap-2 text-sm sm:grid-cols-2">
             <div>
@@ -94,7 +93,8 @@ function OrderDetailBody({
             <div>
               <dt className="text-[var(--text-muted)]">{he.mvp.destCity}</dt>
               <dd className="font-bold">
-                {detail.shipStreet} {detail.shipHouseNumber ?? ""} · {detail.shipCity}
+                {detail.shipStreet && `${detail.shipStreet} ${detail.shipHouseNumber ?? ""} · `}
+                {detail.shipCity}
               </dd>
             </div>
             <div>
