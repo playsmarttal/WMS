@@ -13,33 +13,18 @@ import {
   pickTasks,
   products,
   stations,
-  users,
 } from "@/db/schema";
+import { requireActor } from "@/domain/actor";
 import { recordAudit } from "@/domain/audit";
 import { suggestBoxForPack } from "@/domain/boxes";
 import { he } from "@/i18n/he";
 import { requestShippingLabel } from "@/lib/service-clients";
-
-async function defaultPackerId() {
-  const db = getDb();
-  const [packer] = await db
-    .select()
-    .from(users)
-    .where(eq(users.email, "rotem@playsmart.local"))
-    .limit(1);
-  if (!packer) throw new Error("Packer user missing — run npm run db:seed");
-  return packer.id;
-}
 
 async function defaultStationId() {
   const db = getDb();
   const [station] = await db.select().from(stations).limit(1);
   if (!station) throw new Error("Station missing — run npm run db:seed");
   return station.id;
-}
-
-async function actorId(userId?: string) {
-  return userId ?? (await defaultPackerId());
 }
 
 export async function listPackQueue() {
@@ -86,9 +71,9 @@ export async function listPackQueue() {
   ];
 }
 
-export async function startPack(basketBarcode: string, userId?: string, orderId?: string) {
+export async function startPack(basketBarcode: string, userId: string, orderId?: string) {
   const db = getDb();
-  const packerId = await actorId(userId);
+  const packerId = requireActor(userId);
   const stationId = await defaultStationId();
 
   const [basket] = await db
@@ -189,9 +174,9 @@ export async function startPack(basketBarcode: string, userId?: string, orderId?
   return getPackTask(packTask.id);
 }
 
-export async function cancelPack(packTaskId: string, userId?: string) {
+export async function cancelPack(packTaskId: string, userId: string) {
   const db = getDb();
-  const packerId = await actorId(userId);
+  const packerId = requireActor(userId);
   const task = await getPackTask(packTaskId);
   if (task.status !== "in_progress") {
     throw new Error(he.pack.cancelBlocked);
@@ -292,10 +277,10 @@ export async function scanPackLine(input: {
   packTaskLineId: string;
   barcode: string;
   clientScanId: string;
-  userId?: string;
+  userId: string;
 }) {
   const db = getDb();
-  const packerId = await actorId(input.userId);
+  const packerId = requireActor(input.userId);
   const stationId = await defaultStationId();
 
   const [prior] = await db
@@ -379,10 +364,10 @@ export async function scanPackLine(input: {
 export async function markPackException(
   packTaskId: string,
   reason: string,
-  userId?: string,
+  userId: string,
 ) {
   const db = getDb();
-  const packerId = await actorId(userId);
+  const packerId = requireActor(userId);
   const task = await getPackTask(packTaskId);
   if (task.status !== "in_progress") {
     throw new Error("Pack task is not in progress");
@@ -420,9 +405,9 @@ export async function markPackException(
 }
 
 /** PAK-7: regenerate label URL for an existing labeled parcel. */
-export async function reprintLabel(packTaskId: string, userId?: string) {
+export async function reprintLabel(packTaskId: string, userId: string) {
   const db = getDb();
-  const packerId = await actorId(userId);
+  const packerId = requireActor(userId);
   const [parcel] = await db
     .select()
     .from(parcels)
@@ -449,11 +434,11 @@ export async function reprintLabel(packTaskId: string, userId?: string) {
 
 export async function completePack(
   packTaskId: string,
-  userId?: string,
+  userId: string,
   options?: { simulateCarrierFailure?: boolean },
 ) {
   const db = getDb();
-  const packerId = await actorId(userId);
+  const packerId = requireActor(userId);
   const task = await getPackTask(packTaskId);
 
   if (task.status !== "in_progress") {
