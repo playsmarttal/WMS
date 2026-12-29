@@ -289,7 +289,7 @@ export function MvpConsole({
             )}
             <div className="grid gap-3 sm:grid-cols-3">
               {noticeChannels.filter((row) => row.enabled).map((row) => (
-                <div key={row.channel} className="rounded-xl border border-[var(--line)] p-3">
+                <div key={row.channel} className="rounded-xl border border-[var(--border)] p-3">
                   <p className="font-bold">{channelName(row.channel)}</p>
                   <p className="page-sub">
                     {row.mode === "live" ? he.mvp.channelLive : he.mvp.channelSimulated}
