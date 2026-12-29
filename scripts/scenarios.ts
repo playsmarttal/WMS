@@ -18,7 +18,7 @@ import {
   scanPickLine,
   startPick,
 } from "../src/domain/pick";
-import { saveSetting } from "../src/domain/mvp";
+import { saveSetting, setUserActive } from "../src/domain/mvp";
 import { listOpenPicks } from "../src/domain/open-picks";
 import {
   completePack,
@@ -28,7 +28,8 @@ import {
 } from "../src/domain/pack";
 import { handoverByTracking } from "../src/domain/handover";
 import { listStockOnHand } from "../src/domain/stock";
-import { resolveUser } from "../src/domain/session";
+import { resolveUser, userFromCookie } from "../src/domain/session";
+import { revokeSessions, startSession } from "../src/domain/session-lifecycle";
 
 let passed = 0;
 let failed = 0;
@@ -378,6 +379,22 @@ async function main() {
       .where(eq(users.email, "rotem@playsmart.local"))
       .limit(1);
     if (!u) throw new Error("picker missing");
+  });
+
+  await scenario("a copied cookie stops working after sign-out and after deactivation", async () => {
+    const admin = await resolveUser("tal@playsmart.local");
+    const email = `cookie-${Date.now()}@playsmart.local`;
+    await db.insert(users).values({ name: "עוגייה", email });
+    const person = await resolveUser(email);
+    const first = (await startSession(person)).value;
+    if ((await userFromCookie(first))?.id !== person.id) throw new Error("fresh cookie refused");
+    await revokeSessions(person.id);
+    if (await userFromCookie(first)) throw new Error("copied cookie works after sign-out");
+    const second = (await startSession(person)).value;
+    if (!(await userFromCookie(second))) throw new Error("new sign-in refused");
+    await setUserActive(person.id, false, admin.id);
+    await setUserActive(person.id, true, admin.id);
+    if (await userFromCookie(second)) throw new Error("old cookie came back with the account");
   });
 
   await scenario("several units need the manual quantity setting, and never pass what is left", async () => {

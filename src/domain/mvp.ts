@@ -32,6 +32,7 @@ import {
 } from "@/db/schema";
 import { allocateOrder } from "@/domain/allocate";
 import { recordAudit } from "@/domain/audit";
+import { revokeSessions } from "@/domain/session-lifecycle";
 import {
   enabledNotifyChannels,
   invalidRecipients,
@@ -440,6 +441,7 @@ export async function setUserActive(id: string, active: boolean, actorId: string
     entityType: "user",
     entityId: id,
   });
+  if (!active) await revokeSessions(id);
 }
 
 export async function listProducts() {

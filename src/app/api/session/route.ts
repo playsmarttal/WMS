@@ -6,7 +6,7 @@ import {
   loadSessionView,
   resolveUser,
 } from "@/domain/session";
-import { signSessionEmail } from "@/domain/session-cookie";
+import { endCurrentSession, startSession } from "@/domain/session-lifecycle";
 import { allowLocalSignIn, googleSignInConfigured } from "@/lib/security";
 import { parseBody, sessionSwitchSchema } from "@/lib/validators";
 
@@ -51,13 +51,14 @@ export async function POST(req: Request) {
       entityId: user.id,
       detail: user.email,
     });
+    const session = await startSession(user);
     const res = NextResponse.json({ user });
-    res.cookies.set(SESSION_COOKIE, await signSessionEmail(user.email), {
+    res.cookies.set(SESSION_COOKIE, session.value, {
       path: "/",
       sameSite: "lax",
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
-      maxAge: 60 * 60 * 24 * 30,
+      maxAge: session.maxAge,
     });
     return res;
   } catch (error) {
@@ -76,5 +77,11 @@ export async function DELETE() {
     secure: process.env.NODE_ENV === "production",
     maxAge: 0,
   });
+  try {
+    await endCurrentSession();
+  } catch (error) {
+    // The browser must still drop its cookie. A copy then lasts until it expires.
+    console.error("sessions were not revoked at sign-out", error);
+  }
   return res;
 }

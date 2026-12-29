@@ -5,7 +5,7 @@
 | Control | Behavior |
 |---|---|
 | Role gates | Mutating APIs require an allowed role (`picker` / `packer` / `ops` / `sales`). |
-| Session cookie | `wms_user_email` is **httpOnly** (+ `secure` in production). |
+| Session cookie | `wms_user_email` is signed and **httpOnly** (+ `secure` in production). The server refuses it 12 hours after sign-in. Signing out or deactivating a user ends all their sessions, on every device. |
 | Header impersonation | `x-wms-user-email` only when `WMS_ALLOW_HEADER_AUTH=1` (or `NODE_ENV=test`). |
 | Optional API token | If `WMS_API_TOKEN` is set, mutating calls need matching `x-wms-api-token`. |
 | Input validation | Zod schemas on pick/pack/order/handover/session bodies. |

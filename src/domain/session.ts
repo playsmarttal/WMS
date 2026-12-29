@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { getDb } from "@/db";
 import { roles, userRoles, users } from "@/db/schema";
 import { deniedText } from "@/domain/access";
-import { readSessionEmail } from "@/domain/session-cookie";
+import { readSession } from "@/domain/session-cookie";
 import { allowHeaderAuth } from "@/lib/security";
 
 export type SessionUser = {
@@ -66,29 +66,43 @@ export async function resolveUser(email?: string | null): Promise<SessionUser> {
   return person;
 }
 
-/** Everyone, plus the signed-in person, from a single query. */
+/** Everyone, plus the signed-in person. */
 export async function loadSessionView(req: Request): Promise<{
   user: SessionUser | null;
   users: SessionUser[];
 }> {
-  const email = await requestEmail(req);
-  const directory = await listActiveUsers();
-  const user = email ? (directory.find((person) => person.email === email) ?? null) : null;
+  const [user, directory] = await Promise.all([currentUser(req), listActiveUsers()]);
   return { user, users: directory };
 }
 
-async function requestEmail(req: Request): Promise<string | null> {
+export async function sessionCookie(): Promise<string | undefined> {
+  try {
+    return (await cookies()).get(COOKIE)?.value;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The person behind a cookie, or null when it expired, was signed out, or the user is disabled. */
+export async function userFromCookie(cookie: string | undefined): Promise<SessionUser | null> {
+  const claims = await readSession(cookie);
+  if (!claims) return null;
+  const [current] = await getDb()
+    .select({ version: users.sessionVersion })
+    .from(users)
+    .where(and(eq(users.email, claims.email), eq(users.active, true)))
+    .limit(1);
+  if (current?.version !== claims.version) return null;
+  return resolveUser(claims.email);
+}
+
+async function currentUser(req: Request): Promise<SessionUser | null> {
   const header = req.headers.get("x-wms-user-email");
   if (header) {
     if (!allowHeaderAuth()) throw new Error("Header auth disabled");
-    return header.trim();
+    return resolveUser(header);
   }
-  try {
-    const jar = await cookies();
-    return readSessionEmail(jar.get(COOKIE)?.value);
-  } catch {
-    return null;
-  }
+  return userFromCookie(await sessionCookie());
 }
 
 export class NotSignedInError extends Error {
@@ -100,18 +114,9 @@ export class NotSignedInError extends Error {
 
 /** Cookie session, or the test header. Missing cookie means signed out. */
 export async function sessionFromRequest(req: Request): Promise<SessionUser | null> {
-  const header = req.headers.get("x-wms-user-email");
-  if (header) {
-    if (!allowHeaderAuth()) {
-      throw new Error("Header auth disabled");
-    }
-    return resolveUser(header);
-  }
+  if (req.headers.get("x-wms-user-email")) return currentUser(req);
   try {
-    const jar = await cookies();
-    const email = await readSessionEmail(jar.get(COOKIE)?.value);
-    if (!email) return null;
-    return await resolveUser(email);
+    return await currentUser(req);
   } catch {
     return null;
   }

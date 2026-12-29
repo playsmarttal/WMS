@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { recordAudit } from "@/domain/audit";
 import { resolveUser, SESSION_COOKIE } from "@/domain/session";
-import { signSessionEmail } from "@/domain/session-cookie";
+import { startSession } from "@/domain/session-lifecycle";
 import { appOrigin } from "@/lib/app-origin";
 import { verifiedGoogleEmail, type GoogleProfile } from "@/lib/google-profile";
 import { OAUTH_REDIRECT_COOKIE, OAUTH_STATE_COOKIE } from "../route";
@@ -61,13 +61,14 @@ export async function GET(req: Request) {
   try {
     const user = await resolveUser(profileRes.ok ? verifiedGoogleEmail(profile) : null);
     await recordAudit({ userId: user.id, action: "login", entityType: "user", entityId: user.id, detail: user.email });
+    const session = await startSession(user);
     const res = NextResponse.redirect(new URL("/", origin));
-    res.cookies.set(SESSION_COOKIE, await signSessionEmail(user.email), {
+    res.cookies.set(SESSION_COOKIE, session.value, {
       path: "/",
       sameSite: "lax",
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
-      maxAge: 60 * 60 * 24 * 30,
+      maxAge: session.maxAge,
     });
     res.cookies.set(OAUTH_STATE_COOKIE, "", { path: "/", maxAge: 0 });
     res.cookies.set(OAUTH_REDIRECT_COOKIE, "", { path: "/", maxAge: 0 });
