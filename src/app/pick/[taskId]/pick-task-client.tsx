@@ -4,12 +4,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { FloorButton } from "@/components/floor-button";
 import { Badge, Banner, Ltr, Page, Progress, ScanPanel } from "@/components/ui";
+import { useSession } from "@/components/session-context";
 import { useFeedback } from "@/components/ui-feedback";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
 import { humanError } from "@/lib/human-error";
 import { newScanId } from "@/lib/scan-id";
-import { enqueueScan, isNetworkError } from "@/lib/scan-outbox";
+import { SCANS_SENT_EVENT, enqueueScan, isNetworkError } from "@/lib/scan-outbox";
 
 type PickLine = {
   id: string;
@@ -41,6 +42,7 @@ function locationHint(code: string) {
 
 export function PickTaskClient({ taskId }: { taskId: string }) {
   const router = useRouter();
+  const { user } = useSession();
   const { confirm, toast } = useFeedback();
   const inputRef = useRef<HTMLInputElement>(null);
   const [task, setTask] = useState<PickTask | null>(null);
@@ -52,17 +54,22 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
 
   useEffect(() => {
     let stop = false;
-    fetch(`/api/pick/task/${taskId}`)
-      .then(async (res) => {
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? he.common.error);
-        if (!stop) setTask(data.task);
-      })
-      .catch((err: Error) => {
-        if (!stop) setError(humanError(err.message));
-      });
+    const load = () => {
+      fetch(`/api/pick/task/${taskId}`)
+        .then(async (res) => {
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error ?? he.common.error);
+          if (!stop) setTask(data.task);
+        })
+        .catch((err: Error) => {
+          if (!stop) setError(humanError(err.message));
+        });
+    };
+    load();
+    window.addEventListener(SCANS_SENT_EVENT, load);
     return () => {
       stop = true;
+      window.removeEventListener(SCANS_SENT_EVENT, load);
     };
   }, [taskId]);
 
@@ -102,7 +109,7 @@ export function PickTaskClient({ taskId }: { taskId: string }) {
       setBarcode("");
     } catch (err) {
       if (isNetworkError(err)) {
-        await enqueueScan({ id: clientScanId, url: "/api/pick/scan", body });
+        await enqueueScan({ id: clientScanId, url: "/api/pick/scan", body, userId: user?.id });
         setBarcode("");
         toast(he.pick.offlineSaved, "info");
       } else {

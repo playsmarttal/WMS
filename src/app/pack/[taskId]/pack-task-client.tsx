@@ -4,12 +4,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { FloorAnchor, FloorButton, FloorLink } from "@/components/floor-button";
 import { Badge, Banner, Ltr, Page, ScanPanel, StatusBadge } from "@/components/ui";
+import { useSession } from "@/components/session-context";
 import { useFeedback } from "@/components/ui-feedback";
 import { he } from "@/i18n/he";
 import { humanError } from "@/lib/human-error";
 import { newScanId } from "@/lib/scan-id";
 import { WaitingNotice } from "@/components/waiting-notice";
-import { enqueueScan, isNetworkError } from "@/lib/scan-outbox";
+import { SCANS_SENT_EVENT, enqueueScan, isNetworkError } from "@/lib/scan-outbox";
 
 type PackLine = {
   id: string;
@@ -45,6 +46,7 @@ function deliveryLabel(method?: string) {
 
 export function PackTaskClient({ taskId }: { taskId: string }) {
   const router = useRouter();
+  const { user } = useSession();
   const { prompt, confirm, toast } = useFeedback();
   const inputRef = useRef<HTMLInputElement>(null);
   const [task, setTask] = useState<PackTask | null>(null);
@@ -56,22 +58,27 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
 
   useEffect(() => {
     let stop = false;
-    fetch(`/api/pack/task/${taskId}`)
-      .then(async (res) => {
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? he.common.error);
-        if (stop) return;
-        setTask(data.task);
-        const next = data.task.lines.find(
-          (l: PackLine) => l.scannedQty < l.expectedQty,
-        );
-        setActiveLineId(next?.id ?? null);
-      })
-      .catch((err: Error) => {
-        if (!stop) setError(humanError(err.message));
-      });
+    const load = () => {
+      fetch(`/api/pack/task/${taskId}`)
+        .then(async (res) => {
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error ?? he.common.error);
+          if (stop) return;
+          setTask(data.task);
+          const next = data.task.lines.find(
+            (l: PackLine) => l.scannedQty < l.expectedQty,
+          );
+          setActiveLineId(next?.id ?? null);
+        })
+        .catch((err: Error) => {
+          if (!stop) setError(humanError(err.message));
+        });
+    };
+    load();
+    window.addEventListener(SCANS_SENT_EVENT, load);
     return () => {
       stop = true;
+      window.removeEventListener(SCANS_SENT_EVENT, load);
     };
   }, [taskId]);
 
@@ -101,7 +108,7 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
       setActiveLineId(next?.id ?? null);
     } catch (err) {
       if (isNetworkError(err)) {
-        await enqueueScan({ id: clientScanId, url: "/api/pack/scan", body });
+        await enqueueScan({ id: clientScanId, url: "/api/pack/scan", body, userId: user?.id });
         setBarcode("");
         toast(he.pack.offlineSaved, "info");
       } else {
