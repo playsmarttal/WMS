@@ -125,18 +125,18 @@ The MVP keeps the PoC floor flow and adds the client warehouse path:
 
 Guessed reports stay in place until the Storeman report list arrives.
 
+## Reports (`/reports`) and user activity (`/users/activity`)
+
+- **Reports:** open orders by stage and stock that runs out within 14 days are always "now". Sales, best sellers, unsold stock and commissions follow the chosen period, which includes today.
+- **Net sales** are after line and order discounts, without cancelled or returned orders. Commission is a percentage of net sales. The rules are in `src/domain/report.ts`.
+- **User activity** is for admins. It reads the action log and the scan log: last sign-in, sign-ins, refused sign-ins, actions and scans per user. A sign-in lasts up to 30 days on a device, so few sign-ins do not mean little work.
+
 ## Documentation
 
 - Product requirements: [PlaySmart WMS System Specification & Requirements](https://docs.google.com/document/d/1cIqZF4VhquM4l6j2inspcZIFCEwqXhlfDP4q4QaLbbY)
 - Screen-level implementation notes: [`IMPLEMENTATION.md`](IMPLEMENTATION.md)
 
 The requirements document holds product behavior. Layout, control placement, and one-off interaction details stay in `IMPLEMENTATION.md`.
-
-## Reports (`/reports`) and user activity (`/users/activity`)
-
-- **Reports:** open orders by stage and stock that runs out within 14 days are always "now". Sales, best sellers, unsold stock and commissions follow the chosen period, which includes today.
-- **Net sales** are after line and order discounts, without cancelled or returned orders. Commission is a percentage of net sales. The rules are in `src/domain/report.ts`.
-- **User activity** is for admins. It reads the action log and the scan log: last sign-in, sign-ins, refused sign-ins, actions and scans per user. A sign-in lasts up to 30 days on a device, so few sign-ins do not mean little work.
 
 ## Stock forecast (`/forecast`)
 
