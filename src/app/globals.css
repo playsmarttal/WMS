@@ -1033,3 +1033,96 @@ body {
 .forecast-legend svg {
   flex: none;
 }
+
+.bi-table {
+  table-layout: auto;
+}
+
+.bi-table-narrow {
+  min-width: 0;
+}
+
+.bi-table th,
+.bi-table td {
+  padding-inline: 10px;
+  vertical-align: top;
+}
+
+.bi-table th,
+.bi-table td:not(:first-child) {
+  white-space: nowrap;
+}
+
+.revenue-cell {
+  display: grid;
+  gap: 6px;
+  min-width: 96px;
+}
+
+.insight-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.insight-list > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 16px;
+  padding-block: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.insight-units {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 8px;
+  max-width: 260px;
+}
+
+.insight-why {
+  grid-column: 1 / -1;
+  font-size: 14px;
+}
+
+@media (min-width: 900px) {
+  .insight-list > li {
+    grid-template-columns: minmax(0, 1fr) 240px minmax(0, 1.4fr);
+  }
+
+  .insight-units {
+    justify-content: flex-start;
+  }
+
+  .insight-why {
+    grid-column: 3;
+  }
+}
+
+.bi-table td:first-child {
+  min-width: 150px;
+}
+
+.bi-table-narrow td:first-child {
+  min-width: 0;
+}
+
+.revenue-cell .report-bar-fill {
+  background: var(--info);
+}
+
+@media (max-width: 899px) {
+  .kpi-row .stat-number {
+    font-size: 24px;
+  }
+
+  .insight-list > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .insight-units {
+    justify-content: flex-start;
+    max-width: none;
+  }
+}
