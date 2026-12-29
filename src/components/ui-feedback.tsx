@@ -16,6 +16,7 @@ import {
 import { FloorButton } from "@/components/floor-button";
 import { Icon } from "@/components/icons";
 import { he } from "@/i18n/he";
+import { useScrollLock } from "@/lib/scroll-lock";
 import {
   freshToastClock,
   pauseToastClock,
@@ -227,6 +228,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
     options: PromptOptions;
     resolve: (value: string | null) => void;
   } | null>(null);
+  useScrollLock(confirmState !== null || promptState !== null);
   const [promptValue, setPromptValue] = useState("");
   const promptInputRef = useRef<HTMLInputElement>(null);
   const titleId = useId();
