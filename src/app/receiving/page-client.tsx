@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FloorButton } from "@/components/floor-button";
-import { usePagedRows } from "@/components/pagination";
+import { useSortedPages } from "@/components/sort-table";
 import { ScreenGate } from "@/components/screen-gate";
 import { Badge, Banner, Ltr, Page, PageHeader, ScanPanel, StatusBadge } from "@/components/ui";
 import { WaitingNotice } from "@/components/waiting-notice";
+import { statusOrder } from "@/domain/status-tone";
 import { he } from "@/i18n/he";
 
 type PoRow = {
@@ -67,7 +68,11 @@ function ReceivingDesk() {
     () => (rows ?? []).filter((row) => !selected || row.id === selected.id || row.supplier === selected.supplier),
     [rows, selected],
   );
-  const { pageRows, pager } = usePagedRows(lines, selected?.supplier);
+  const { pageRows, pager, th } = useSortedPages(
+    lines,
+    { item: (row) => row.sku, expected: (row) => Number(row.quantity), state: (row) => statusOrder(row.status) },
+    { resetKey: selected?.supplier },
+  );
   const expected = lines.reduce((sum, row) => sum + Number(row.quantity), 0);
   const received = Number(receivedQty || selected?.quantity || 0);
   const damaged = Number(damagedQty || 0);
@@ -190,11 +195,11 @@ function ReceivingDesk() {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>{he.stock.item}</th>
-                    <th>{he.mvp.expectedQty}</th>
+                    {th("item", he.stock.item)}
+                    {th("expected", he.mvp.expectedQty)}
                     <th>{he.mvp.receivedUnits}</th>
                     <th>{he.mvp.damagedUnits}</th>
-                    <th>{he.pack.state}</th>
+                    {th("state", he.pack.state)}
                   </tr>
                 </thead>
                 <tbody>

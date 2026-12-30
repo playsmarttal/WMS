@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ASSIGNABLE_ROLES } from "@/domain/access";
 import { NOTICE_KINDS, NOTIFY_CHANNELS } from "@/domain/notify";
+import { PAGE_SIZES } from "@/lib/pagination";
 import { VIEWED_ROLES, type ViewedRole } from "@/domain/view-as";
 
 export const uuid = z.string().uuid();
@@ -26,6 +27,13 @@ export const noticePersonSchema = z.object({
 });
 
 export const removeNoticePersonSchema = z.object({ userId: uuid });
+
+const pageSize = z.number().int().refine((size) => PAGE_SIZES.some((option) => option === size));
+
+export const pageSizesSchema = z.object({
+  rowsPerPage: pageSize,
+  pageRows: z.record(z.string().max(60), pageSize).refine((pages) => Object.keys(pages).length <= 60),
+});
 
 export const setUserActiveSchema = z.object({ id: uuid, active: z.boolean() });
 

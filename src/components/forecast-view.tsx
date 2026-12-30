@@ -6,6 +6,7 @@ import { Icon } from "@/components/icons";
 import { HistoryNotice, LoadFailure } from "@/components/bi-notices";
 import { Badge, Banner, Chip, Field, Ltr, Select } from "@/components/ui";
 import { Kpi } from "@/components/kpi";
+import { useSort } from "@/components/sort-table";
 import { WaitingNotice } from "@/components/waiting-notice";
 import type { ForecastResult, ForecastRow, OrderState } from "@/domain/forecast";
 import type { ForecastAnswer, ForecastSource } from "@/domain/forecast-data";
@@ -108,6 +109,14 @@ function Results({ forecast }: { forecast: ForecastResult }) {
         (!needle || `${row.sku} ${row.description}`.toLowerCase().includes(needle)),
     );
   }, [rows, onlyOrder, search]);
+  const sorted = useSort(shown, {
+    item: (row) => row.description,
+    state: (row) => ["now", "soon", "ok", "no_sales"].indexOf(row.state),
+    suggested: (row) => row.suggestedQty,
+    orderBy: (row) => row.orderByDay,
+    stockout: (row) => row.stockoutDay,
+    available: (row) => row.available,
+  }, "state:asc");
   const selected = shown.find((row) => row.productId === selectedId) ?? shown[0] ?? null;
   const count = (state: OrderState) => rows.filter((row) => row.state === state).length;
 
@@ -163,12 +172,12 @@ function Results({ forecast }: { forecast: ForecastResult }) {
             <table className="data-table forecast-table">
               <thead>
                 <tr>
-                  <th>{text.item}</th>
-                  <th>{text.state}</th>
-                  <th>{text.suggested}</th>
-                  <th>{text.orderBy}</th>
-                  <th>{text.stockout}</th>
-                  <th>{text.available}</th>
+                  {sorted.th("item", text.item)}
+                  {sorted.th("state", text.state)}
+                  {sorted.th("suggested", text.suggested)}
+                  {sorted.th("orderBy", text.orderBy)}
+                  {sorted.th("stockout", text.stockout)}
+                  {sorted.th("available", text.available)}
                 </tr>
               </thead>
               <tbody>
@@ -177,7 +186,7 @@ function Results({ forecast }: { forecast: ForecastResult }) {
                     <td colSpan={6}>{onlyOrder && !search.trim() ? text.emptyOrder : text.empty}</td>
                   </tr>
                 )}
-                {shown.map((row) => (
+                {sorted.rows.map((row) => (
                   <tr
                     key={row.productId}
                     className={`cursor-pointer ${row === selected ? "is-selected" : ""}`}

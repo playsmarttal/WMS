@@ -9,6 +9,7 @@ import { useFeedback } from "@/components/ui-feedback";
 import { he } from "@/i18n/he";
 import { humanError } from "@/lib/human-error";
 import { newScanId } from "@/lib/scan-id";
+import { useSort } from "@/components/sort-table";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { SCANS_SENT_EVENT, enqueueScan, isNetworkError } from "@/lib/scan-outbox";
 
@@ -55,6 +56,12 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
   const [failCarrier, setFailCarrier] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const sorted = useSort(task?.lines ?? [], {
+    item: (line) => line.description,
+    picked: (line) => line.expectedQty,
+    verified: (line) => line.scannedQty,
+    state: (line) => (line.scannedQty >= line.expectedQty ? 1 : 0),
+  });
 
   useEffect(() => {
     let stop = false;
@@ -298,14 +305,14 @@ export function PackTaskClient({ taskId }: { taskId: string }) {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>{he.pack.item}</th>
-                  <th>{he.pack.picked}</th>
-                  <th>{he.pack.verified}</th>
-                  <th>{he.pack.state}</th>
+                  {sorted.th("item", he.pack.item)}
+                  {sorted.th("picked", he.pack.picked)}
+                  {sorted.th("verified", he.pack.verified)}
+                  {sorted.th("state", he.pack.state)}
                 </tr>
               </thead>
               <tbody>
-                {task.lines.map((line) => (
+                {sorted.rows.map((line) => (
                   <tr key={line.id}>
                     <td>
                       <div className="font-bold">

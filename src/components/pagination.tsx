@@ -1,33 +1,48 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 import { Ltr } from "@/components/ui";
 import { he } from "@/i18n/he";
-import { DEFAULT_PAGE_SIZE, PAGE_SIZES, pageNumbers, pageWindow, parsePageSize } from "@/lib/pagination";
+import { NO_PAGE_SIZES, pageSizeOf, readPageSizes, type PageSizes } from "@/lib/page-sizes";
+import { PAGE_SIZES, pageNumbers, pageWindow } from "@/lib/pagination";
+import { sendJson } from "@/lib/send-json";
 
-const SIZE_KEY = "wms.rowsPerPage";
+const STORE_KEY = "wms.pageSizes";
 const listeners = new Set<() => void>();
-let chosen: number | null = null;
+let sizes: PageSizes | null = null;
 
-function readSize(): number {
-  if (chosen === null) {
+function readSizes(): PageSizes {
+  if (sizes === null) {
     try {
-      chosen = parsePageSize(localStorage.getItem(SIZE_KEY));
+      sizes = readPageSizes(JSON.parse(localStorage.getItem(STORE_KEY) ?? "null"));
     } catch {
-      chosen = DEFAULT_PAGE_SIZE;
+      sizes = NO_PAGE_SIZES;
     }
   }
-  return chosen;
+  return sizes;
 }
 
-function writeSize(size: number) {
-  chosen = size;
+function show(next: PageSizes) {
+  sizes = next;
   try {
-    localStorage.setItem(SIZE_KEY, String(size));
+    localStorage.setItem(STORE_KEY, JSON.stringify(next));
   } catch {
     /* private mode: the choice lasts until the page is reloaded */
   }
   for (const listener of listeners) listener();
+}
+
+/** Shows the choice at once and saves it with the person, so it follows them to other devices. */
+export async function savePageSizes(next: PageSizes) {
+  show(next);
+  await sendJson("/api/account/preferences", next, "PUT");
+}
+
+/** Reads the saved choices after sign-in. Until then, and offline, the last ones on this device are used. */
+export async function loadPageSizes() {
+  const res = await fetch("/api/account/preferences");
+  if (res.ok) show(readPageSizes(await res.json()));
 }
 
 function subscribe(listener: () => void) {
@@ -37,9 +52,13 @@ function subscribe(listener: () => void) {
   };
 }
 
-/** Rows per page, one choice for every table, remembered on this device. */
+export function usePageSizes(): PageSizes {
+  return useSyncExternalStore(subscribe, readSizes, () => NO_PAGE_SIZES);
+}
+
+/** Rows per page on this screen. Each screen keeps its own number. */
 export function usePageSize(): number {
-  return useSyncExternalStore(subscribe, readSize, () => DEFAULT_PAGE_SIZE);
+  return pageSizeOf(usePageSizes(), usePathname());
 }
 
 /** The chosen page. A change of resetKey, such as a new search, goes back to page 1. */
@@ -70,7 +89,9 @@ export function Pagination({
   page: number;
   onPage: (page: number) => void;
 }) {
-  const size = usePageSize();
+  const path = usePathname();
+  const sizes = usePageSizes();
+  const size = pageSizeOf(sizes, path);
   if (total <= PAGE_SIZES[0]) return null;
   const view = pageWindow(total, page, size);
   return (
@@ -80,7 +101,11 @@ export function Pagination({
         <select
           className="field pagination-size"
           value={size}
-          onChange={(event) => writeSize(Number(event.target.value))}
+          onChange={(event) => {
+            const pageRows = { ...sizes.pageRows, [path]: Number(event.target.value) };
+            // Not saved, for example offline: it still applies on this device.
+            savePageSizes({ ...sizes, pageRows }).catch(() => undefined);
+          }}
         >
           {PAGE_SIZES.map((option) => (
             <option key={option} value={option}>

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
-import { usePagedRows } from "@/components/pagination";
+import { useSortedPages } from "@/components/sort-table";
 import { ScreenGate } from "@/components/screen-gate";
 import { Badge, Ltr, Page, PageHeader } from "@/components/ui";
 import { useFeedback } from "@/components/ui-feedback";
@@ -83,7 +83,17 @@ function StockTable() {
     );
   }, [search, stock]);
 
-  const { pageRows, pager } = usePagedRows(rows, search);
+  const { pageRows, pager, th } = useSortedPages(
+    rows,
+    {
+      item: (row) => row.description,
+      onHand: (row) => row.onHand,
+      reserved: (row) => row.reserved,
+      available: (row) => row.available,
+      location: (row) => row.pickLocation,
+    },
+    { resetKey: search },
+  );
 
   const selected = stock.find((row) => row.productId === selectedId) ?? rows[0] ?? null;
 
@@ -123,11 +133,11 @@ function StockTable() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>{he.stock.item}</th>
-                  <th>{he.stock.onHand}</th>
-                  <th>{he.stock.reserved}</th>
-                  <th>{he.stock.available}</th>
-                  <th>{he.stock.location}</th>
+                  {th("item", he.stock.item)}
+                  {th("onHand", he.stock.onHand)}
+                  {th("reserved", he.stock.reserved)}
+                  {th("available", he.stock.available)}
+                  {th("location", he.stock.location)}
                 </tr>
               </thead>
               <tbody>

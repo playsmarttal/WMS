@@ -1,6 +1,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
 import { listUsers } from "@/domain/mvp";
+import type { Sort } from "@/lib/sort";
 import { pageWindow, parsePageSize } from "@/lib/pagination";
 import { bucketDays, type DayBucket, type Period } from "@/lib/period";
 
@@ -127,11 +128,19 @@ export async function activitySummary(period: Period): Promise<ActivitySummary> 
   };
 }
 
+export const EVENT_SORTS = ["date", "action", "entity", "detail"] as const;
+const EVENT_ORDER: Record<string, ReturnType<typeof sql>> = {
+  date: sql`e.created_at`,
+  action: sql`e.action`,
+  entity: sql`e.entity_type`,
+  detail: sql`nullif(e.detail, '')`,
+};
+
 /** One person: what they did, on which days, and every logged event. */
 export async function activityDetail(
   userId: string,
   period: Period,
-  paging: { page: number; pageSize: number },
+  paging: { page: number; pageSize: number; sort: Sort },
 ): Promise<ActivityDetail | null> {
   const user = (await activitySummary(period)).users.find((person) => person.id === userId);
   if (!user) return null;
@@ -158,7 +167,7 @@ export async function activityDetail(
   }>(sql`
     select e.id, e.action, e.entity_type, e.detail, e.created_at from (${personEvents}) e
     where ${mine}
-    order by e.created_at desc, e.id desc
+    order by ${EVENT_ORDER[paging.sort.column]} ${paging.sort.direction === "asc" ? sql`asc` : sql`desc`} nulls last, e.created_at desc, e.id desc
     limit ${size} offset ${view.start}
   `);
   return {

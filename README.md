@@ -131,6 +131,10 @@ Guessed reports stay in place until the Storeman report list arrives.
 - **Net sales** are after line and order discounts, without cancelled or returned orders. Commission is a percentage of net sales. The rules are in `src/domain/report.ts`.
 - **User activity** is for admins. It reads the action log and the scan log: last sign-in, sign-ins, refused sign-ins, actions and scans per user. A sign-in lasts up to 30 days on a device, so few sign-ins do not mean little work.
 
+## Tables
+
+Every column title sorts the table, and pressing it again turns the order round. The arrow shows only on the active column. Rows per page are kept per screen and per person (`user_details`, migration `008`). The default is set under "ההגדרות שלי".
+
 ## Alerts
 
 In settings, an admin adds a user, chooses which alerts they get (missing gift, failed integration, password request) and on which channels. Each channel shows the address from the user's details. A different one can be typed for alerts only; without one, alerts follow the user's details when they change. Telegram needs an ID, because the user's details have none.

@@ -8,6 +8,7 @@ import { PeriodPicker } from "@/components/period-picker";
 import { ScreenGate } from "@/components/screen-gate";
 import { StatusLink } from "@/components/status-link";
 import { Badge, Button, Card, Ltr, Page, PageHeader } from "@/components/ui";
+import { useSort } from "@/components/sort-table";
 import { WaitingNotice } from "@/components/waiting-notice";
 import type { InfluencerSales, LowStock, ProductSales, Report, ReportProduct, StageCount } from "@/domain/report";
 import { he } from "@/i18n/he";
@@ -158,7 +159,13 @@ function ProductName({ row }: { row: { sku: string; description: string } }) {
 }
 
 function Low({ rows }: { rows: LowStock[] }) {
-  const { shown, more } = useFirstRows(rows);
+  const sorted = useSort(rows, {
+    product: (row) => row.description,
+    available: (row) => row.available,
+    weekly: (row) => row.weeklyUnits,
+    daysLeft: (row) => row.daysLeft,
+  }, "daysLeft:asc");
+  const { shown, more } = useFirstRows(sorted.rows);
   return (
     <Panel title={text.lowStock} hint={text.lowStockHint}>
       {rows.length === 0 ? (
@@ -167,10 +174,10 @@ function Low({ rows }: { rows: LowStock[] }) {
         <table className="mini-table">
           <thead>
             <tr>
-              <th>{text.product}</th>
-              <th>{text.available}</th>
-              <th>{text.weekly}</th>
-              <th>{text.daysLeft}</th>
+              {sorted.th("product", text.product)}
+              {sorted.th("available", text.available)}
+              {sorted.th("weekly", text.weekly)}
+              {sorted.th("daysLeft", text.daysLeft)}
             </tr>
           </thead>
           <tbody>
@@ -252,7 +259,12 @@ function Best({ rows }: { rows: ProductSales[] }) {
 }
 
 function Idle({ rows }: { rows: ReportProduct[] }) {
-  const { shown, more } = useFirstRows(rows);
+  const sorted = useSort(rows, {
+    product: (row) => row.description,
+    onHand: (row) => row.onHand,
+    age: (row) => row.stockAgeDays,
+  }, "onHand:desc");
+  const { shown, more } = useFirstRows(sorted.rows);
   return (
     <Panel title={text.idle} hint={text.idleHint}>
       {rows.length === 0 ? (
@@ -261,9 +273,9 @@ function Idle({ rows }: { rows: ReportProduct[] }) {
         <table className="mini-table">
           <thead>
             <tr>
-              <th>{text.product}</th>
-              <th>{text.onHand}</th>
-              <th>{text.age}</th>
+              {sorted.th("product", text.product)}
+              {sorted.th("onHand", text.onHand)}
+              {sorted.th("age", text.age)}
             </tr>
           </thead>
           <tbody>
@@ -283,6 +295,13 @@ function Idle({ rows }: { rows: ReportProduct[] }) {
 }
 
 function Influencers({ rows }: { rows: InfluencerSales[] }) {
+  const sorted = useSort(rows, {
+    influencer: (row) => row.name,
+    orders: (row) => row.orders,
+    revenue: (row) => row.revenue,
+    discount: (row) => row.discount,
+    commission: (row) => (row.known ? row.commission : null),
+  }, "revenue:desc");
   return (
     <Panel title={text.influencers} hint={text.influencersHint}>
       {rows.length === 0 ? (
@@ -292,15 +311,15 @@ function Influencers({ rows }: { rows: InfluencerSales[] }) {
           <table className="mini-table">
             <thead>
               <tr>
-                <th>{text.influencer}</th>
-                <th>{text.orders}</th>
-                <th>{text.revenue}</th>
-                <th>{text.discount}</th>
-                <th>{text.commission}</th>
+                {sorted.th("influencer", text.influencer)}
+                {sorted.th("orders", text.orders)}
+                {sorted.th("revenue", text.revenue)}
+                {sorted.th("discount", text.discount)}
+                {sorted.th("commission", text.commission)}
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
+              {sorted.rows.map((row) => (
                 <tr key={`${row.known}:${row.name}`}>
                   <td>
                     <div className="font-bold">{row.name}</div>

@@ -7,7 +7,7 @@ import { EditRecipientsLink } from "@/components/edit-recipients-link";
 import { NotificationSettings } from "@/components/notification-settings";
 import { Overlay } from "@/components/overlay";
 import { OpenFailures } from "@/components/open-failures";
-import { usePagedRows } from "@/components/pagination";
+import { useSortedPages } from "@/components/sort-table";
 import { ScreenGate } from "@/components/screen-gate";
 import {
   Badge,
@@ -27,7 +27,9 @@ import { roleLabel } from "@/domain/access";
 import { isNotificationSetting } from "@/domain/notify";
 import { matchesTableFilters } from "@/domain/table-filters";
 import { channelName, TestNoticeForm, type NoticeChannel } from "@/components/test-notice-form";
+import { statusOrder } from "@/domain/status-tone";
 import { he } from "@/i18n/he";
+import type { SortValue } from "@/lib/sort";
 import type { FailureRow } from "@/lib/failure-text";
 import { historyReasonLabel, ledgerTypeLabel } from "@/lib/history-labels";
 import { applyTheme, isThemePreference, writeThemePreference } from "@/lib/theme";
@@ -541,15 +543,17 @@ function RowsTable({
   resetKey?: string;
 }) {
   const columns = columnsFor(view, rows);
-  const { pageRows, pager } = usePagedRows(rows, resetKey);
+  const { pageRows, pager, th } = useSortedPages(
+    rows,
+    Object.fromEntries(columns.map((column) => [column, (row: Row) => sortValue(column, row[column], row)])),
+    { resetKey, first: view === "history" ? "createdAt:asc" : undefined },
+  );
   return (
     <div className="table-wrap">
       <table className="data-table">
         <thead>
           <tr>
-            {columns.map((column) => (
-              <th key={column}>{labelFor(column)}</th>
-            ))}
+            {columns.map((column) => th(column, labelFor(column)))}
             {view === "products" && <th>{he.mvp.edit}</th>}
           </tr>
         </thead>
@@ -667,6 +671,17 @@ function labelFor(column: string) {
     error: he.common.error,
   };
   return labels[column] ?? column;
+}
+
+/** Money and amounts arrive as text, so text that is a number sorts as one. */
+function sortValue(column: string, value: unknown, row: Row): SortValue {
+  if (value == null || value === "") return null;
+  if (["sku", "barcode", "externalId", "code", "createdAt"].includes(column)) return String(value);
+  if (typeof value === "number") return value;
+  if (typeof value === "string" && Number.isFinite(Number(value))) return Number(value);
+  if (column === "status") return statusOrder(String(value));
+  const shown = renderCell(column, value, row);
+  return typeof shown === "string" ? shown : String(cell(value));
 }
 
 function renderCell(column: string, value: unknown, row: Row) {

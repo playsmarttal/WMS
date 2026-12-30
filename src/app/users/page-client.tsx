@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { LoadError } from "@/components/load-error";
 import { Overlay } from "@/components/overlay";
-import { usePagedRows } from "@/components/pagination";
+import { useSortedPages } from "@/components/sort-table";
 import { ScreenGate } from "@/components/screen-gate";
 import { useSession } from "@/components/session-context";
 import { Badge, Button, Field, Ltr, Page, PageHeader, TextInput } from "@/components/ui";
@@ -60,7 +60,17 @@ function Users() {
         .includes(needle),
     )
     .sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "he"));
-  const { pageRows, pager } = usePagedRows(rows, needle);
+  const { pageRows, pager, th } = useSortedPages(
+    rows,
+    {
+      name: (row) => row.name,
+      email: (row) => row.email,
+      phone: (row) => row.phone,
+      roles: (row) => roleNames(row.roles),
+      status: (row) => (row.active ? he.mvp.active : he.mvp.inactive),
+    },
+    { resetKey: needle },
+  );
 
   return (
     <Page>
@@ -87,11 +97,11 @@ function Users() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>{he.mvp.name}</th>
-                  <th style={{ width: "28%" }}>{he.mvp.email}</th>
-                  <th>{he.mvp.phone}</th>
-                  <th>{text.roles}</th>
-                  <th>{text.status}</th>
+                  {th("name", he.mvp.name)}
+                  {th("email", he.mvp.email, { width: "26%" })}
+                  {th("phone", he.mvp.phone)}
+                  {th("roles", text.roles)}
+                  {th("status", text.status)}
                   <th>{text.actions}</th>
                 </tr>
               </thead>

@@ -7,12 +7,13 @@ import { FloorButton } from "@/components/floor-button";
 import { Icon } from "@/components/icons";
 import { FailureSummary } from "@/components/open-failures";
 import { OrderDetailOverlay } from "@/components/order-detail";
-import { usePagedRows } from "@/components/pagination";
+import { useSortedPages } from "@/components/sort-table";
 import { ScreenGate } from "@/components/screen-gate";
 import { Badge, Banner, Ltr, Page, PageHeader } from "@/components/ui";
 import { StatusLink } from "@/components/status-link";
 import { useFeedback } from "@/components/ui-feedback";
 import { WaitingNotice } from "@/components/waiting-notice";
+import { statusOrder } from "@/domain/status-tone";
 import { he } from "@/i18n/he";
 import type { FailureRow } from "@/lib/failure-text";
 import { humanError } from "@/lib/human-error";
@@ -198,7 +199,17 @@ function OpsDashboard() {
   const waitingPack = (counts?.waiting_for_packing ?? 0) + (counts?.in_packing ?? 0);
   const waitingHandover = counts?.labeled ?? 0;
   const exceptions = (counts?.on_hold ?? 0) + (holds?.length ?? 0);
-  const { pageRows, pager } = usePagedRows(recent ?? []);
+  const { pageRows, pager, th } = useSortedPages(
+    recent ?? [],
+    {
+      order: (row) => row.externalId,
+      city: (row) => row.shipCity,
+      status: (row) => statusOrder(row.status),
+      delivery: (row) => (row.type === "same_day" ? he.ops.today : he.ops.regular),
+      updated: (row) => row.createdAt,
+    },
+    { first: "updated:desc" },
+  );
   const sameDay = (recent ?? []).filter((order) => order.type === "same_day").length;
   const maxBucket = Math.max(1, ...buckets.map((row) => row.count));
   const completedToday = (counts?.labeled ?? 0) + (counts?.handed_over ?? 0) + (counts?.handed_to_carrier ?? 0);
@@ -359,11 +370,11 @@ function OpsDashboard() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>{he.ops.order}</th>
-                  <th>{he.ops.destination}</th>
-                  <th>{he.ops.status}</th>
-                  <th>{he.ops.delivery}</th>
-                  <th>{he.ops.updatedAt}</th>
+                  {th("order", he.ops.order)}
+                  {th("city", he.ops.destination)}
+                  {th("status", he.ops.status)}
+                  {th("delivery", he.ops.delivery)}
+                  {th("updated", he.ops.updatedAt)}
                 </tr>
               </thead>
               <tbody>

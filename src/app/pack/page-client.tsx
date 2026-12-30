@@ -176,8 +176,8 @@ function PackStation() {
           empty={he.pack.empty}
           onRowClick={(row) => setOpenOrderId(row.id)}
           columns={[
-            { header: he.pack.order, cell: (row) => <Ltr><span className="order-id">{row.externalId}</span></Ltr> },
-            { header: he.pack.basket, cell: (row) => <Ltr>{row.basketBarcode}</Ltr> },
+            { header: he.pack.order, sort: (row) => row.externalId, cell: (row) => <Ltr><span className="order-id">{row.externalId}</span></Ltr> },
+            { header: he.pack.basket, sort: (row) => row.basketBarcode, cell: (row) => <Ltr>{row.basketBarcode}</Ltr> },
             {
               header: he.pack.open,
               cell: (row) => (

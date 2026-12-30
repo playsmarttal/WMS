@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FloorButton } from "@/components/floor-button";
 import { deliveryMethodLabel } from "@/components/order-detail";
-import { usePagedRows } from "@/components/pagination";
+import { useSortedPages } from "@/components/sort-table";
 import { ScreenGate } from "@/components/screen-gate";
 import { Badge, Ltr, Page, PageHeader, ScanPanel } from "@/components/ui";
 import { useFeedback } from "@/components/ui-feedback";
@@ -36,7 +36,11 @@ function HandoverDesk() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [lastHanded, setLastHanded] = useState<string | null>(null);
-  const { pageRows, pager } = usePagedRows(parcels);
+  const { pageRows, pager, th } = useSortedPages(parcels, {
+    order: (row) => row.externalId,
+    tracking: (row) => row.tracking,
+    method: (row) => deliveryMethodLabel(row.deliveryMethod),
+  });
   const inputRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(() => {
@@ -138,9 +142,9 @@ function HandoverDesk() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>{he.handover.order}</th>
-                  <th>{he.handover.trackingNo}</th>
-                  <th>{he.pack.deliveryMethod}</th>
+                  {th("order", he.handover.order)}
+                  {th("tracking", he.handover.trackingNo)}
+                  {th("method", he.pack.deliveryMethod)}
                   <th>{he.handover.scanState}</th>
                 </tr>
               </thead>

@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/icons";
 import { OrderDetailOverlay } from "@/components/order-detail";
-import { usePagedRows } from "@/components/pagination";
+import { useSortedPages } from "@/components/sort-table";
 import { ScreenGate } from "@/components/screen-gate";
 import { Badge, Chip, Ltr, Page, PageHeader } from "@/components/ui";
 import { StatusLink } from "@/components/status-link";
 import { WaitingNotice } from "@/components/waiting-notice";
+import { statusOrder } from "@/domain/status-tone";
 import { he } from "@/i18n/he";
 import { shopPublicUrl } from "@/lib/shop-url";
 import { formatWarehouseStamp } from "@/lib/warehouse-time";
@@ -84,7 +85,19 @@ function OrdersDesk() {
     if (status === "handover") return row.status === "labeled";
     return true;
   });
-  const { pageRows, pager } = usePagedRows(visible, JSON.stringify([search, status, source, delivery]));
+  const { pageRows, pager, th } = useSortedPages(
+    visible,
+    {
+      order: (row) => row.externalId,
+      city: (row) => row.shipCity ?? row.recipientName,
+      status: (row) => statusOrder(row.status),
+      source: (row) => channelLabel(row.channelName),
+      delivery: (row) => (row.type === "same_day" ? he.ops.today : he.ops.regular),
+      items: (row) => row.unitCount ?? 0,
+      received: (row) => row.createdAt,
+    },
+    { first: "received:desc", resetKey: JSON.stringify([search, status, source, delivery]) },
+  );
 
   return (
     <Page>
@@ -148,13 +161,13 @@ function OrdersDesk() {
           <table className="data-table">
             <thead>
               <tr>
-                <th>{he.ops.order}</th>
-                <th>{he.mvp.destCity}</th>
-                <th>{he.ops.status}</th>
-                <th>{he.orders.source}</th>
-                <th>{he.mvp.delivery}</th>
-                <th>{he.mvp.items}</th>
-                <th>{he.mvp.receivedAt}</th>
+                {th("order", he.ops.order)}
+                {th("city", he.mvp.destCity)}
+                {th("status", he.ops.status)}
+                {th("source", he.orders.source)}
+                {th("delivery", he.mvp.delivery)}
+                {th("items", he.mvp.items)}
+                {th("received", he.mvp.receivedAt)}
               </tr>
             </thead>
             <tbody>

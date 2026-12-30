@@ -1,7 +1,9 @@
 import {
   bigint,
   boolean,
+  date,
   integer,
+  jsonb,
   numeric,
   pgEnum,
   pgTable,
@@ -613,6 +615,44 @@ export const noticePeople = pgTable("notice_people", {
   email: text("email"),
   telegram: text("telegram"),
   whatsapp: text("whatsapp"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Personal details and table choices. Separate from users, so sign-in never depends on them. */
+export const userDetails = pgTable("user_details", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  telegram: text("telegram"),
+  rowsPerPage: integer("rows_per_page"),
+  pageRows: jsonb("page_rows").$type<Record<string, number>>().notNull().default({}),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** People and groups who get alerts and are not users. */
+export const noticeContacts = pgTable("notice_contacts", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: text("name").notNull(),
+  kinds: text("kinds").array().notNull().default([]),
+  channels: text("channels").array().notNull().default([]),
+  email: text("email"),
+  telegram: text("telegram"),
+  whatsapp: text("whatsapp"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** A supplier's usual delivery time for a product, when someone sets it by hand. */
+export const productLeadTimes = pgTable("product_lead_times", {
+  productId: uuid("product_id").primaryKey().references(() => products.id, { onDelete: "cascade" }),
+  days: integer("days").notNull(),
+  updatedBy: uuid("updated_by").references(() => users.id),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** When an open purchase order is expected, when someone sets it by hand. */
+export const purchaseOrderDates = pgTable("purchase_order_dates", {
+  purchaseOrderId: uuid("purchase_order_id").primaryKey().references(() => purchaseOrders.id, { onDelete: "cascade" }),
+  expectedOn: date("expected_on").notNull(),
+  updatedBy: uuid("updated_by").references(() => users.id),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

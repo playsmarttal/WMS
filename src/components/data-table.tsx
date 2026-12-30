@@ -2,7 +2,8 @@
 
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
-import { usePagedRows } from "./pagination";
+import type { SortValue } from "@/lib/sort";
+import { useSortedPages } from "./sort-table";
 
 export function DataTable<T extends { id: string }>({
   columns,
@@ -14,6 +15,8 @@ export function DataTable<T extends { id: string }>({
   columns: Array<{
     header: string;
     cell: (row: T) => ReactNode;
+    /** What the column sorts by. Without it the column does not sort. */
+    sort?: (row: T) => SortValue;
     className?: string;
     width?: string;
   }>;
@@ -22,7 +25,11 @@ export function DataTable<T extends { id: string }>({
   onRowClick?: (row: T) => void;
   resetKey?: string;
 }) {
-  const { pageRows, pager } = usePagedRows(rows, resetKey);
+  const { pageRows, pager, th } = useSortedPages(
+    rows,
+    Object.fromEntries(columns.flatMap(({ header, sort }) => (sort ? [[header, sort]] : []))),
+    { resetKey },
+  );
   return (
     <div className="table-wrap mt-2">
     <div className="max-h-[70vh] overflow-auto">
@@ -34,9 +41,9 @@ export function DataTable<T extends { id: string }>({
         </colgroup>
         <thead className="sticky top-0 z-10">
           <tr>
-            {columns.map((column) => (
-              <th key={column.header}>{column.header}</th>
-            ))}
+            {columns.map((column) =>
+              column.sort ? th(column.header, column.header) : <th key={column.header}>{column.header}</th>,
+            )}
           </tr>
         </thead>
         <tbody>
