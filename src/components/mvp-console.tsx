@@ -8,6 +8,7 @@ import { NotificationSettings } from "@/components/notification-settings";
 import { Overlay } from "@/components/overlay";
 import { OpenFailures } from "@/components/open-failures";
 import { useSortedPages } from "@/components/sort-table";
+import { OrderProductSelect } from "@/components/order-product-select";
 import { ScreenGate } from "@/components/screen-gate";
 import {
   Badge,
@@ -795,9 +796,10 @@ function Form({
     id: String(row.id),
     label: `${row.row}-${row.column}-${row.bin}`,
   }));
-  const orderOptions = (lookups.orders ?? []).map((row) => ({
+  // Only an order that left the warehouse can come back.
+  const orderOptions = (lookups.orders ?? []).filter((row) => ["handed_over", "handed_to_carrier"].includes(String(row.status))).map((row) => ({
     id: String(row.id),
-    label: `${row.externalId} · ${row.status}`,
+    label: String(row.externalId),
   }));
 
   if (view === "products") {
@@ -869,8 +871,33 @@ function Form({
   if (view === "returns") {
     return (
       <div className="grid gap-3 sm:grid-cols-2">
-        {select("orderId", he.mvp.order, orderOptions)}
-        {select("productId", he.mvp.product, products)}
+        <Field label={he.mvp.order}>
+          <Select
+            value={form.orderId ?? ""}
+            onChange={(event) => setForm({ ...form, orderId: event.target.value, productId: "" })}
+          >
+            <option value="">{he.mvp.choose}</option>
+            {orderOptions.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {form.orderId ? (
+          <OrderProductSelect
+            key={form.orderId}
+            orderId={form.orderId}
+            value={form.productId ?? ""}
+            onChange={(productId) => set("productId", productId)}
+          />
+        ) : (
+          <Field label={he.mvp.product}>
+            <Select disabled value="">
+              <option value="">{he.mvp.chooseOrderFirst}</option>
+            </Select>
+          </Field>
+        )}
         {field("quantity", he.mvp.quantity)}
         {select("locationId", he.mvp.locationsTitle, locationOptions)}
         {select("disposition", he.mvp.disposition, [

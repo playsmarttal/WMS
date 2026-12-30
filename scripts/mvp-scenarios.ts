@@ -9,7 +9,7 @@ import { config } from "dotenv";
 config({ path: ".env.local" });
 process.env.WMS_ALLOW_HEADER_AUTH = "1";
 
-import { eq } from "drizzle-orm";
+import { eq, ne } from "drizzle-orm";
 import { getDb } from "../src/db";
 import {
   purchaseOrders, channels, locations, orderLines, orders, products, users } from "../src/db/schema";
@@ -543,6 +543,13 @@ async function main() {
       actorId: admin.id,
     });
     if (!returned.id) throw new Error("return missing");
+    const [foreign] = await db.select().from(products).where(ne(products.id, product.id)).limit(1);
+    for (const wrong of [{ productId: foreign.id, quantity: 1 }, { productId: product.id, quantity: 9999 }]) {
+      const refused = await createReturn({
+        orderId: created.order.id, ...wrong, disposition: "restock", locationId: location.id, actorId: admin.id,
+      }).then(() => false, () => true);
+      if (!refused) throw new Error(`accepted a return of ${wrong.quantity}`);
+    }
     const history = await itemHistory(product.id);
     if (!history.some((entry) => entry.kind === "order")) throw new Error("history missing orders");
     await settleServices();

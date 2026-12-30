@@ -859,6 +859,7 @@ export async function getOrderDetail(orderId: string) {
   const lines = await db
     .select({
       id: orderLines.id,
+      productId: orderLines.productId,
       sku: products.sku,
       description: products.description,
       quantity: orderLines.quantity,
@@ -976,6 +977,21 @@ export async function createReturn(input: {
   const db = getDb();
   const [order] = await db.select().from(orders).where(eq(orders.id, input.orderId)).limit(1);
   if (!order || !HANDED.has(order.status)) throw new Error("החזרה אפשרית רק אחרי מסירה");
+  if (input.disposition === "restock" && !input.locationId) throw new Error("החזרה למלאי דורשת מיקום");
+  const [sold] = await db
+    .select({ quantity: sql<number>`coalesce(sum(${orderLines.quantity}), 0)::int` })
+    .from(orderLines)
+    .where(and(eq(orderLines.orderId, input.orderId), eq(orderLines.productId, input.productId)));
+  if (!sold?.quantity) throw new Error("המוצר לא נמצא בהזמנה הזו");
+  const [back] = await db
+    .select({ quantity: sql<number>`coalesce(sum(${returnLines.quantity}), 0)::int` })
+    .from(returnLines)
+    .innerJoin(returns, eq(returns.id, returnLines.returnId))
+    .where(and(eq(returns.orderId, input.orderId), eq(returnLines.productId, input.productId)));
+  const left = sold.quantity - (back?.quantity ?? 0);
+  if (!Number.isInteger(input.quantity) || input.quantity < 1 || input.quantity > left) {
+    throw new Error(`אפשר להחזיר עד ${left} יחידות מהמוצר בהזמנה הזו`);
+  }
   const [ret] = await db
     .insert(returns)
     .values({
@@ -993,7 +1009,6 @@ export async function createReturn(input: {
     locationId: input.locationId,
   });
   if (input.disposition === "restock") {
-    if (!input.locationId) throw new Error("החזרה למלאי דורשת מיקום");
     await db.insert(inventoryTransactions).values({
       type: "return",
       productId: input.productId,

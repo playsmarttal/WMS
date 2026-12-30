@@ -1018,6 +1018,7 @@ export const he = {
     kindGiftOos: "מתנה חסרה במלאי",
     kindIntegrationFailed: "כשל אינטגרציה",
     kindPasswordRequest: "בקשה לסיסמה חדשה",
+    chooseOrderFirst: "קודם בוחרים הזמנה",
     kindOrderProblem: "בעיה בהזמנה",
     kindTestNotice: "התראת בדיקה",
     kindChannelUpdate: "עדכון ערוץ",
