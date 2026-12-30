@@ -5,8 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Icon } from "@/components/icons";
 import { useSession } from "@/components/session-context";
-import { canAccess } from "@/domain/access";
-import { roleLabel } from "@/domain/access";
+import { Badge } from "@/components/ui";
+import { canAccess, isReadOnly, roleLabel } from "@/domain/access";
 import { he } from "@/i18n/he";
 import { crumbFor, HOME_NAV, NAV_ITEMS, scannerLabelFor } from "@/lib/nav";
 import { applyTheme, readThemePreference, writeThemePreference, type ThemePreference } from "@/lib/theme";
@@ -234,7 +234,7 @@ export function AppHeader({ children }: { children: ReactNode }) {
           <div className="min-w-0 flex-1 text-center">
             <div className="truncate text-lg font-bold">{crumb}</div>
             <div className="truncate text-xs text-[var(--header-icons)]">
-              {he.shell.warehouse} · {scannerLabelFor(path)}
+              {isReadOnly(roles) ? he.access.readOnly : he.shell.warehouse} · {scannerLabelFor(path)}
             </div>
           </div>
           <button
@@ -261,7 +261,10 @@ export function AppHeader({ children }: { children: ReactNode }) {
               {he.shell.warehouse} / {crumb}
             </p>
           </div>
-          <span className="system-chip">{he.shell.systemActive}</span>
+          <div className="flex items-center gap-2">
+            {isReadOnly(roles) && <Badge tone="warning">{he.access.readOnly}</Badge>}
+            <span className="system-chip">{he.shell.systemActive}</span>
+          </div>
         </div>
         {children}
       </div>
