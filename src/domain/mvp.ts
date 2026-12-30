@@ -27,6 +27,7 @@ import {
   roles,
   settings,
   suppliers,
+  userDetails,
   userRoles,
   users,
 } from "@/db/schema";
@@ -35,11 +36,12 @@ import { recordAudit } from "@/domain/audit";
 import { revokeSessions } from "@/domain/session-lifecycle";
 import { listNoticePeople } from "@/domain/notice-people";
 import {
+  addressOf,
   enabledNotifyChannels,
   invalidRecipients,
   parseRecipientList,
+  NOTIFY_CHANNELS,
   peopleAddresses,
-  RECIPIENT_SETTINGS,
   type NotifyChannel,
 } from "@/domain/notify";
 import { drainChannels, drainNotify, notifyChannelStatus, replayNotify } from "@/lib/service-clients";
@@ -86,10 +88,6 @@ export async function ensureMvpDefaults() {
     // Off until the owner turns them on. Google always works.
     ["login_password", "0"],
     ["login_passkey", "0"],
-    ["gift_notice_recipients", "tal@playsmart.local, ofir@playsmart.local, shelly@playsmart.local"],
-    ["ops_notice_recipients", "ofir@playsmart.local"],
-    ["telegram_chat_ids", ""],
-    ["whatsapp_recipients", "0500000010, 0500000003, 0500000011"],
   ] as const;
   for (const [key, value] of settingDefaults) {
     const [row] = await db.select().from(settings).where(eq(settings.key, key)).limit(1);
@@ -166,16 +164,6 @@ async function writeDeadLetter(kind: string, payload: string, error: string) {
   return row;
 }
 
-async function phonesForEmails(emails: string[]) {
-  const wanted = new Set(emails.map((email) => email.trim().toLowerCase()).filter(Boolean));
-  if (wanted.size === 0) return [];
-  const db = getDb();
-  const rows = await db.select({ email: users.email, phone: users.phone }).from(users);
-  return rows
-    .filter((row) => wanted.has(row.email.toLowerCase()) && row.phone)
-    .map((row) => row.phone as string);
-}
-
 /** An alert must never stop the order that caused it, for example before the table exists. */
 async function noticePeople() {
   try {
@@ -186,55 +174,24 @@ async function noticePeople() {
   }
 }
 
-/** People chosen for this alert, together with the general lists. */
-async function recipientsFor(kind: string, channel: NotifyChannel, emailRecipients: string[]) {
-  const people = peopleAddresses(await noticePeople(), kind, channel);
-  // About one user, so it goes only to the admins who asked for it.
-  const general = kind === "password_request" ? [] : await recipientsForChannel(channel, emailRecipients);
-  return [...new Set([...people, ...general])];
-}
-
-async function recipientsForChannel(channel: NotifyChannel, emailRecipients: string[]) {
-  if (channel === "email") return emailRecipients;
-  if (channel === "telegram") return parseRecipientList(await setting("telegram_chat_ids", ""));
-  const configured = parseRecipientList(await setting("whatsapp_recipients", ""));
-  if (configured.length > 0) return configured;
-  return phonesForEmails(emailRecipients);
-}
-
 export async function listNotifyChannels() {
   await ensureMvpDefaults();
   const settingsMap = {
     notify_email: await setting("notify_email", "1"),
     notify_telegram: await setting("notify_telegram", "1"),
     notify_whatsapp: await setting("notify_whatsapp", "1"),
-    telegram_chat_ids: await setting("telegram_chat_ids", ""),
-    whatsapp_recipients: await setting("whatsapp_recipients", ""),
-    gift_notice_recipients: await setting(
-      "gift_notice_recipients",
-      "tal@playsmart.local, ofir@playsmart.local, shelly@playsmart.local",
-    ),
   };
-  const opsRecipients = await setting("ops_notice_recipients", "ofir@playsmart.local");
   const enabled = new Set(enabledNotifyChannels(settingsMap));
   const remote = await notifyChannelStatus();
   const modes = new Map(remote.channels.map((row) => [row.channel, row.mode]));
   const people = await noticePeople();
-  const withPeople = (list: string, channel: NotifyChannel, kinds: string[]) =>
-    [...new Set([...parseRecipientList(list), ...kinds.flatMap((kind) => peopleAddresses(people, kind, channel))])].join(", ");
-  const both = ["gift_out_of_stock", "integration_failed"];
-  return (["email", "telegram", "whatsapp"] as const).map((channel) => ({
+  return NOTIFY_CHANNELS.map((channel) => ({
     channel,
     enabled: enabled.has(channel),
     mode: modes.get(channel) ?? "simulated",
-    recipients:
-      channel === "email"
-        ? withPeople(settingsMap.gift_notice_recipients, channel, ["gift_out_of_stock"])
-        : channel === "telegram"
-          ? withPeople(settingsMap.telegram_chat_ids, channel, both)
-          : withPeople(settingsMap.whatsapp_recipients, channel, both),
-    // Email has a second list, for failed integrations.
-    failureRecipients: channel === "email" ? withPeople(opsRecipients, channel, ["integration_failed"]) : null,
+    recipients: people
+      .filter((person) => person.active && person.channels.includes(channel))
+      .map((person) => ({ name: person.name, address: addressOf(person, channel), kinds: person.kinds })),
   }));
 }
 
@@ -246,7 +203,8 @@ export async function pickQuantityMode(): Promise<PickQuantityMode> {
 
 export async function sendNotice(input: {
   kind: string;
-  recipients: string[];
+  /** Only for updates to a sales channel. Alerts go to the people chosen in settings. */
+  recipients?: string[];
   subject: string;
   body: string;
   channels?: NotifyChannel[];
@@ -260,7 +218,7 @@ export async function sendNotice(input: {
       kind: input.kind,
       channel: "channel",
       sender,
-      recipients: input.recipients,
+      recipients: input.recipients ?? [],
       subject: input.subject,
       body: input.body,
       status: "queued",
@@ -276,13 +234,16 @@ export async function sendNotice(input: {
     notify_whatsapp: await setting("notify_whatsapp", "1"),
   };
   const channels = input.channels ?? enabledNotifyChannels(settingsMap);
+  const people = input.recipientsByChannel ? [] : await noticePeople();
+  const targets = channels.map((channel) => ({
+    channel,
+    recipients: input.recipientsByChannel?.[channel] ?? [...new Set(peopleAddresses(people, input.kind, channel))],
+  }));
+  // Channels nobody chose are left out. When nobody chose the alert at all, one line says so.
+  const used = targets.filter((target) => target.recipients.length > 0);
   const rows = [];
-  for (const channel of channels) {
-    const recipients =
-      input.recipientsByChannel?.[channel] ?? (await recipientsFor(input.kind, channel, input.recipients));
+  for (const { channel, recipients } of used.length > 0 ? used : targets.slice(0, 1)) {
     if (recipients.length === 0) {
-      // One line is enough to show that nobody gets password requests.
-      if (input.kind === "password_request" && channel !== "email") continue;
       rows.push(
         await recordOutbound({
           kind: input.kind,
@@ -292,7 +253,7 @@ export async function sendNotice(input: {
           subject: input.subject,
           body: input.body,
           status: "skipped",
-          error: "לא הוגדרו נמענים לערוץ",
+          error: "אף אחד לא נבחר לקבל את ההתראה הזו",
         }),
       );
       continue;
@@ -322,42 +283,31 @@ export async function sendNotice(input: {
 
 export type TestNoticeTargets = Partial<Record<NotifyChannel, string>>;
 
-/** With targets, sends only to those channels and recipients. The saved defaults do not change. */
-export async function sendTestNotice(actorId: string, targets?: TestNoticeTargets) {
-  const chosen = targets
-    ? (Object.entries(targets) as Array<[NotifyChannel, string]>).map(
-        ([channel, value]) => [channel, parseRecipientList(value)] as const,
-      )
-    : null;
-  if (chosen) {
-    if (chosen.length === 0) throw new Error(he.mvp.testNoticeNoChannel);
-    for (const [channel, list] of chosen) {
-      if (list.length === 0) throw new Error(he.mvp.testNoticeNoRecipient);
-      if (list.length > 10) throw new Error(he.mvp.testNoticeTooMany);
-      const wrong = invalidRecipients(channel, list);
-      if (wrong.length > 0) throw new Error(he.mvp.testNoticeBadRecipient.replace("{value}", wrong[0]));
-    }
-  }
-  const recipients = parseRecipientList(
-    await setting(
-      "gift_notice_recipients",
-      "tal@playsmart.local, ofir@playsmart.local, shelly@playsmart.local",
-    ),
+/** Sends only to the channels and recipients typed in the form. */
+export async function sendTestNotice(actorId: string, targets: TestNoticeTargets) {
+  const chosen = (Object.entries(targets) as Array<[NotifyChannel, string]>).map(
+    ([channel, value]) => [channel, parseRecipientList(value)] as const,
   );
+  if (chosen.length === 0) throw new Error(he.mvp.testNoticeNoChannel);
+  for (const [channel, list] of chosen) {
+    if (list.length === 0) throw new Error(he.mvp.testNoticeNoRecipient);
+    if (list.length > 10) throw new Error(he.mvp.testNoticeTooMany);
+    const wrong = invalidRecipients(channel, list);
+    if (wrong.length > 0) throw new Error(he.mvp.testNoticeBadRecipient.replace("{value}", wrong[0]));
+  }
   const row = await sendNotice({
     kind: "test_notice",
-    recipients,
     subject: "התראת בדיקה",
     body: "בדיקת ערוצי ההתראה של המחסן.",
-    channels: chosen?.map(([channel]) => channel),
-    recipientsByChannel: chosen ? Object.fromEntries(chosen) : undefined,
+    channels: chosen.map(([channel]) => channel),
+    recipientsByChannel: Object.fromEntries(chosen),
   });
   await recordAudit({
     userId: actorId,
     action: "test_notice_sent",
     entityType: "outbound_message",
     entityId: row?.id,
-    detail: (chosen ? chosen.flatMap(([, list]) => list) : recipients).join(", "),
+    detail: chosen.flatMap(([, list]) => list).join(", "),
   });
   return row;
 }
@@ -371,18 +321,21 @@ export async function listUsers() {
       username: users.username,
       email: users.email,
       phone: users.phone,
+      telegram: userDetails.telegram,
       active: users.active,
       role: roles.name,
     })
     .from(users)
     .leftJoin(userRoles, eq(userRoles.userId, users.id))
-    .leftJoin(roles, eq(roles.id, userRoles.roleId));
+    .leftJoin(roles, eq(roles.id, userRoles.roleId))
+    .leftJoin(userDetails, eq(userDetails.userId, users.id));
   const byId = new Map<string, {
     id: string;
     name: string;
     username: string | null;
     email: string;
     phone: string | null;
+    telegram: string | null;
     active: boolean;
     roles: string[];
   }>();
@@ -393,6 +346,7 @@ export async function listUsers() {
       username: row.username,
       email: row.email,
       phone: row.phone,
+      telegram: row.telegram,
       active: row.active,
       roles: [],
     };
@@ -433,6 +387,8 @@ export async function saveUser(input: {
   username?: string;
   email: string;
   phone?: string;
+  /** Left alone when missing. */
+  telegram?: string;
   roles: string[];
   actorId: string;
 }) {
@@ -448,6 +404,8 @@ export async function saveUser(input: {
   if (emailOwner && emailOwner.id !== input.id) throw new Error("האימייל כבר קיים");
   const [usernameOwner] = await db.select().from(users).where(eq(users.username, username)).limit(1);
   if (usernameOwner && usernameOwner.id !== input.id) throw new Error("שם המשתמש כבר קיים");
+  const telegram = input.telegram?.trim();
+  if (telegram && invalidRecipients("telegram", [telegram]).length > 0) throw new Error(he.users.telegramBad);
   const roleIds = await Promise.all(roleNames.map(roleId));
   const values = { name, username, email, phone: input.phone?.trim() || null };
   const userId = await db.transaction(async (tx) => {
@@ -465,6 +423,13 @@ export async function saveUser(input: {
       id = created.id;
     }
     await tx.insert(userRoles).values(roleIds.map((role) => ({ userId: id, roleId: role })));
+    if (telegram !== undefined) {
+      const details = { telegram: telegram || null, updatedAt: new Date() };
+      await tx
+        .insert(userDetails)
+        .values({ userId: id, ...details })
+        .onConflictDoUpdate({ target: userDetails.userId, set: details });
+    }
     await requireActiveAdmin(tx);
     return id;
   });
@@ -1241,11 +1206,6 @@ export async function listSettings() {
 
 export async function saveSetting(key: string, value: string, actorId: string) {
   if (key === "session_signing_secret") throw new Error("Cannot change the session secret");
-  const channel = RECIPIENT_SETTINGS[key];
-  if (channel) {
-    const wrong = invalidRecipients(channel, parseRecipientList(value));
-    if (wrong.length > 0) throw new Error(he.mvp.testNoticeBadRecipient.replace("{value}", wrong[0]));
-  }
   const db = getDb();
   const [existing] = await db.select().from(settings).where(eq(settings.key, key)).limit(1);
   if (existing) {
@@ -1347,15 +1307,8 @@ export async function applyGifts(orderId: string, actorId?: string) {
         entityId: orderId,
         detail: rule.name,
       });
-      const giftRecipients = parseRecipientList(
-        await setting(
-          "gift_notice_recipients",
-          "tal@playsmart.local, ofir@playsmart.local, shelly@playsmart.local",
-        ),
-      );
       await sendNotice({
         kind: "gift_out_of_stock",
-        recipients: giftRecipients,
         subject: "מתנה חסרה במלאי",
         body: `${rule.name} · ${order.externalId}`,
       });
@@ -1379,10 +1332,8 @@ export async function applyGifts(orderId: string, actorId?: string) {
 
 export async function recordDeadLetter(kind: string, payload: string, error: string) {
   const row = await writeDeadLetter(kind, payload, error);
-  const recipients = parseRecipientList(await setting("ops_notice_recipients", "ofir@playsmart.local"));
   await sendNotice({
     kind: "integration_failed",
-    recipients,
     subject: "קריאה חיצונית נכשלה",
     body: error,
   });

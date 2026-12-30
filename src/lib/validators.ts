@@ -12,6 +12,7 @@ export const saveUserSchema = z.object({
   username: z.string().trim().max(64).optional(),
   email: z.string().trim().email("אימייל לא תקין").max(120),
   phone: z.string().trim().max(32).optional(),
+  telegram: z.string().trim().max(64).optional(),
   roles: z.array(z.enum(["ops", ...ASSIGNABLE_ROLES])).min(1, "יש לבחור לפחות תפקיד אחד"),
 });
 
@@ -20,13 +21,18 @@ export const viewAsSchema = z.object({ role: z.enum(VIEWED_ROLES as [ViewedRole,
 const noticeAddress = z.string().trim().max(120).default("");
 
 export const noticePersonSchema = z.object({
-  userId: uuid,
+  id: uuid.optional(),
+  contact: z.boolean(),
+  name: z.string().trim().max(80).optional(),
   kinds: z.array(z.enum(NOTICE_KINDS)),
   channels: z.array(z.enum(NOTIFY_CHANNELS)),
   own: z.object({ email: noticeAddress, telegram: noticeAddress, whatsapp: noticeAddress }),
 });
 
-export const removeNoticePersonSchema = z.object({ userId: uuid });
+export const removeNoticePersonSchema = z.object({ id: uuid, contact: z.boolean() });
+
+/** The code inside the link that a person opens to connect their Telegram. */
+export const telegramCodeSchema = z.object({ code: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/) });
 
 const pageSize = z.number().int().refine((size) => PAGE_SIZES.some((option) => option === size));
 

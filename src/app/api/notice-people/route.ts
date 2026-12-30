@@ -34,7 +34,7 @@ export async function DELETE(req: Request) {
   const auth = await withUser(req, ["admin"]);
   if (auth instanceof NextResponse) return auth;
   try {
-    await removeNoticePerson(parseBody(removeNoticePersonSchema, await req.json()).userId, auth.user.id);
+    await removeNoticePerson(parseBody(removeNoticePersonSchema, await req.json()), auth.user.id);
     return NextResponse.json(await listNoticePeople());
   } catch (error) {
     return failed(error);

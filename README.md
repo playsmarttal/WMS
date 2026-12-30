@@ -137,9 +137,11 @@ Every column title sorts the table, and pressing it again turns the order round.
 
 ## Alerts
 
-In settings, an admin adds a user, chooses which alerts they get (missing gift, failed integration, password request) and on which channels. Each channel shows the address from the user's details. A different one can be typed for alerts only; without one, alerts follow the user's details when they change. Telegram needs an ID, because the user's details have none.
+In settings, an admin adds a recipient: a user, or someone who is not a user, such as a Telegram group. For each one they choose alerts (missing gift, order problem, failed integration, password request) and channels. Only channels that are switched on are offered. A user's addresses come from their details. A different one can be typed for alerts only; without one, alerts follow the user's details when they change. Choices are stored in `notice_people` and `notice_contacts`. Migration `008` moves the old recipient lists there once.
 
-A password request names the person who asked and never holds the link. Only admins can receive it. Recipients who are not users, such as a Telegram group, stay in the lists under "נמענים נוספים". Choices are stored in `notice_people` (migration `007`).
+A password request names the person who asked and never holds the link. Only admins can receive it.
+
+Telegram cannot find a person by phone number. "חיבור דרך הבוט" makes a link to the bot of this environment. The person opens it and presses Start, and "בדיקה" fills in their ID.
 
 ## Looking through another role
 

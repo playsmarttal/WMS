@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { noticePeople, roles, userRoles, users } from "@/db/schema";
+import { noticeContacts, noticePeople, roles, userDetails, userRoles, users } from "@/db/schema";
 import { recordAudit } from "@/domain/audit";
 import {
   addressOf,
@@ -14,72 +14,103 @@ import {
 } from "@/domain/notify";
 import { he } from "@/i18n/he";
 
-/** Everyone who could get alerts, and the choices of those who were added. */
+type Addresses = Record<NotifyChannel, string>;
+type Saved = { kinds: string[]; channels: string[]; email: string | null; telegram: string | null; whatsapp: string | null };
+
+const NOBODY: Addresses = { email: "", telegram: "", whatsapp: "" };
+
+const choicesOf = (saved: Saved | null) => ({
+  kinds: NOTICE_KINDS.filter((kind) => saved?.kinds.includes(kind)),
+  channels: NOTIFY_CHANNELS.filter((channel) => saved?.channels.includes(channel)),
+  own: { email: saved?.email ?? "", telegram: saved?.telegram ?? "", whatsapp: saved?.whatsapp ?? "" },
+});
+
+/** Everyone who gets alerts, users and others, and the active users who could be added. */
 export async function listNoticePeople(): Promise<{ people: NoticePerson[]; others: NoticePerson[] }> {
   const db = getDb();
-  const rows = await db
-    .select({
-      id: users.id,
-      name: users.name,
-      email: users.email,
-      phone: users.phone,
-      active: users.active,
-      role: roles.name,
-      saved: noticePeople,
-    })
-    .from(users)
-    .leftJoin(userRoles, eq(userRoles.userId, users.id))
-    .leftJoin(roles, eq(roles.id, userRoles.roleId))
-    .leftJoin(noticePeople, eq(noticePeople.userId, users.id))
-    .orderBy(users.name);
-  const byId = new Map<string, NoticePerson & { added: boolean }>();
+  const [rows, contacts] = await Promise.all([
+    db
+      .select({
+        id: users.id,
+        name: users.name,
+        email: users.email,
+        phone: users.phone,
+        telegram: userDetails.telegram,
+        active: users.active,
+        role: roles.name,
+        saved: noticePeople,
+      })
+      .from(users)
+      .leftJoin(userRoles, eq(userRoles.userId, users.id))
+      .leftJoin(roles, eq(roles.id, userRoles.roleId))
+      .leftJoin(userDetails, eq(userDetails.userId, users.id))
+      .leftJoin(noticePeople, eq(noticePeople.userId, users.id))
+      .orderBy(users.name),
+    db.select().from(noticeContacts).orderBy(noticeContacts.name),
+  ]);
+  const added: NoticePerson[] = [];
+  const others: NoticePerson[] = [];
+  const byId = new Map<string, NoticePerson>();
   for (const row of rows) {
-    const person = byId.get(row.id) ?? {
-      userId: row.id,
-      name: row.name,
-      active: row.active,
-      roles: [],
-      kinds: NOTICE_KINDS.filter((kind) => row.saved?.kinds.includes(kind)),
-      channels: NOTIFY_CHANNELS.filter((channel) => row.saved?.channels.includes(channel)),
-      profile: { email: row.email, telegram: "", whatsapp: row.phone ?? "" },
-      own: {
-        email: row.saved?.email ?? "",
-        telegram: row.saved?.telegram ?? "",
-        whatsapp: row.saved?.whatsapp ?? "",
-      },
-      added: row.saved !== null,
-    };
+    let person = byId.get(row.id);
+    if (!person) {
+      person = {
+        id: row.id,
+        contact: false,
+        name: row.name,
+        active: row.active,
+        roles: [],
+        profile: { email: row.email, telegram: row.telegram ?? "", whatsapp: row.phone ?? "" },
+        ...choicesOf(row.saved),
+      };
+      byId.set(row.id, person);
+      if (row.saved) added.push(person);
+      else if (row.active) others.push(person);
+    }
     if (row.role) person.roles.push(row.role);
-    byId.set(row.id, person);
   }
-  const all = [...byId.values()].map(({ added, ...person }) => ({ added, person }));
-  return {
-    people: all.filter((row) => row.added).map((row) => row.person),
-    others: all.filter((row) => !row.added && row.person.active).map((row) => row.person),
-  };
+  const outside = contacts.map((row) => ({
+    id: row.id,
+    contact: true,
+    name: row.name,
+    active: true,
+    roles: [],
+    profile: NOBODY,
+    ...choicesOf(row),
+  }));
+  return { people: [...added, ...outside], others };
 }
 
 export type NoticeChoice = {
-  userId: string;
+  /** Missing for a new recipient who is not a user. */
+  id?: string;
+  contact: boolean;
+  /** Only for someone who is not a user. */
+  name?: string;
   kinds: NoticeKind[];
   channels: NotifyChannel[];
-  own: Record<NotifyChannel, string>;
+  own: Addresses;
 };
 
 export async function saveNoticePerson(input: NoticeChoice, actorId: string) {
   const { people, others } = await listNoticePeople();
-  const person = [...people, ...others].find((row) => row.userId === input.userId);
-  if (!person) throw new Error(he.alerts.noUser);
-  if (input.kinds.some((kind) => !kindsFor(person.roles).includes(kind))) throw new Error(he.alerts.adminKind);
+  const known = [...people, ...others].find((row) => row.id === input.id && row.contact === input.contact);
+  if (!known && (input.id || !input.contact)) throw new Error(he.alerts.noUser);
+  const name = input.contact ? (input.name?.trim() ?? "") : known!.name;
+  if (!name) throw new Error(he.alerts.noName);
+  const profile = known?.profile ?? NOBODY;
+  if (input.kinds.some((kind) => !kindsFor(known?.roles ?? []).includes(kind))) throw new Error(he.alerts.adminKind);
+  if (input.kinds.length === 0) throw new Error(he.alerts.noKind);
+  if (input.channels.length === 0) throw new Error(he.alerts.noChannel);
   // The same address as the user's own is not stored, so it keeps following the user's details.
   const own = Object.fromEntries(
     NOTIFY_CHANNELS.map((channel) => {
       const value = input.own[channel].trim();
-      return [channel, value === person.profile[channel] ? "" : value];
+      return [channel, value === profile[channel] ? "" : value];
     }),
-  ) as Record<NotifyChannel, string>;
+  ) as Addresses;
   for (const channel of input.channels) {
-    const address = addressOf({ own, profile: person.profile }, channel);
+    const address = addressOf({ own, profile }, channel);
     if (!address) throw new Error(he.alerts.noAddress.replace("{channel}", he.alerts.channels[channel]));
     if (invalidRecipients(channel, [address]).length > 0) {
       throw new Error(he.mvp.testNoticeBadRecipient.replace("{value}", address));
@@ -93,24 +124,37 @@ export async function saveNoticePerson(input: NoticeChoice, actorId: string) {
     whatsapp: own.whatsapp || null,
     updatedAt: new Date(),
   };
-  await getDb()
-    .insert(noticePeople)
-    .values({ userId: input.userId, ...values })
-    .onConflictDoUpdate({ target: noticePeople.userId, set: values });
+  const db = getDb();
+  let id = input.id;
+  if (!input.contact) {
+    await db
+      .insert(noticePeople)
+      .values({ userId: id!, ...values })
+      .onConflictDoUpdate({ target: noticePeople.userId, set: values });
+  } else if (id) {
+    await db.update(noticeContacts).set({ name, ...values }).where(eq(noticeContacts.id, id));
+  } else {
+    [{ id }] = await db.insert(noticeContacts).values({ name, ...values }).returning({ id: noticeContacts.id });
+  }
   await recordAudit({
     userId: actorId,
     action: "notice_person_saved",
-    entityType: "user",
-    entityId: input.userId,
-    detail: person.name,
+    entityType: input.contact ? "notice_contact" : "user",
+    entityId: id,
+    detail: name,
   });
 }
 
-export async function removeNoticePerson(userId: string, actorId: string) {
-  const removed = await getDb()
-    .delete(noticePeople)
-    .where(eq(noticePeople.userId, userId))
-    .returning({ id: noticePeople.userId });
+export async function removeNoticePerson(input: { id: string; contact: boolean }, actorId: string) {
+  const db = getDb();
+  const removed = input.contact
+    ? await db.delete(noticeContacts).where(eq(noticeContacts.id, input.id)).returning({ id: noticeContacts.id })
+    : await db.delete(noticePeople).where(eq(noticePeople.userId, input.id)).returning({ id: noticePeople.userId });
   if (removed.length === 0) return;
-  await recordAudit({ userId: actorId, action: "notice_person_removed", entityType: "user", entityId: userId });
+  await recordAudit({
+    userId: actorId,
+    action: "notice_person_removed",
+    entityType: input.contact ? "notice_contact" : "user",
+    entityId: input.id,
+  });
 }

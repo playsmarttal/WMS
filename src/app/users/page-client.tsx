@@ -9,6 +9,7 @@ import { ScreenGate } from "@/components/screen-gate";
 import { useSession } from "@/components/session-context";
 import { Badge, Button, Field, Ltr, Page, PageHeader, TextInput } from "@/components/ui";
 import { useFeedback } from "@/components/ui-feedback";
+import { TelegramConnect } from "@/components/telegram-connect";
 import { UserSignIn } from "@/components/user-sign-in";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { ASSIGNABLE_ROLES, roleLabel } from "@/domain/access";
@@ -24,6 +25,7 @@ type Person = {
   username: string | null;
   email: string;
   phone: string | null;
+  telegram: string | null;
   active: boolean;
   roles: string[];
 };
@@ -158,6 +160,7 @@ function UserForm({ person, onDone }: { person: Person | null; onDone: () => voi
     email: person?.email ?? "",
     username: person?.username ?? "",
     phone: person?.phone ?? "",
+    telegram: person?.telegram ?? "",
   });
   // "ops" is the older name of "operations", so both show as one checkbox.
   const [roles, setRoles] = useState<string[]>(() => [
@@ -236,6 +239,12 @@ function UserForm({ person, onDone }: { person: Person | null; onDone: () => voi
         </div>
         {input("username", he.mvp.username, { dir: "ltr" })}
         {input("phone", he.mvp.phone, { type: "tel", dir: "ltr" })}
+        <div className="grid gap-2 sm:col-span-2">
+          {input("telegram", text.telegram, { dir: "ltr" })}
+          {!values.telegram && (
+            <TelegramConnect onFound={(telegram) => setValues((current) => ({ ...current, telegram }))} />
+          )}
+        </div>
       </div>
       <fieldset>
         <legend className="text-sm font-medium">{text.roles}</legend>

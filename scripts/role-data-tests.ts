@@ -85,7 +85,8 @@ test("free text keeps emails and phones only for people who talk to customers", 
 test("an alert goes to the people who chose it, at their own or their profile address", () => {
   const none = { email: "", telegram: "", whatsapp: "" };
   const person = (changes: Partial<NoticePerson>): NoticePerson => ({
-    userId: "u",
+    id: "u",
+    contact: false,
     name: "דנה",
     active: true,
     roles: ["admin"],

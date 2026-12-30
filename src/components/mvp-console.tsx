@@ -256,20 +256,17 @@ export function MvpConsole({
                   <p className="page-sub">
                     {row.mode === "live" ? he.mvp.channelLive : he.mvp.channelSimulated}
                   </p>
-                  {row.failureRecipients != null && (
-                    <p className="mt-2 text-sm font-bold">{he.mvp.recipientsGift}</p>
-                  )}
-                  <p className="mt-2 text-sm">
-                    <span className="ltr break-words">{row.recipients || "—"}</span>
-                  </p>
-                  {row.failureRecipients != null && (
-                    <>
-                      <p className="mt-2 text-sm font-bold">{he.mvp.recipientsFailure}</p>
-                      <p className="mt-2 text-sm">
-                        <span className="ltr break-words">{row.failureRecipients || "—"}</span>
-                      </p>
-                    </>
-                  )}
+                  <ul className="mt-2 space-y-2 text-sm">
+                    {row.recipients.length === 0 && <li>—</li>}
+                    {row.recipients.map((person) => (
+                      <li key={`${person.name}:${person.address}`}>
+                        <span className="font-bold">{person.name}</span>{" "}
+                        <span className="ltr break-words">{person.address || "—"}</span>
+                        <br />
+                        <span className="page-sub">{person.kinds.map((kind) => he.alerts.kinds[kind]).join(", ")}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               ))}
             </div>
@@ -696,6 +693,7 @@ function renderCell(column: string, value: unknown, row: Row) {
     if (value === "gift_out_of_stock") return he.mvp.kindGiftOos;
     if (value === "integration_failed") return he.mvp.kindIntegrationFailed;
     if (value === "password_request") return he.mvp.kindPasswordRequest;
+    if (value === "order_problem") return he.mvp.kindOrderProblem;
     if (value === "test_notice") return he.mvp.kindTestNotice;
     if (value === "channel_update") return he.mvp.kindChannelUpdate;
     if (typeof value === "string" && value.startsWith("notify:")) {
