@@ -154,5 +154,5 @@ To change who sees what, edit `src/domain/bi-views.ts`.
 - **History:** needs at least 8 weeks of orders. Before that, the screen offers made-up sales, clearly labelled. They are generated in memory and never saved.
 - **Reasons are guesses** from our own data: season, influencer code, days without stock, price, one large order, new product, or a whole category moving. The system cannot see market trends, competitors or outside advertising, and says so when it finds no reason.
 - **Influencers** are matched by coupon code. Cancelled and returned orders do not count. Commission is a percentage of sales after discounts.
-- **Forecast:** cancelled orders are ignored; gifts count, because they use stock. Rises before Hanukkah, Purim, Passover, Rosh Hashana and the start of the school year are learned from history and follow the Hebrew calendar.
+- **Forecast:** cancelled orders are ignored; gifts count, because they use stock. Rises before Hanukkah, Purim, Passover, Rosh Hashana and the start of the school year are learned once there are 26 weeks of history, and follow the Hebrew calendar.
 - **Limits:** weeks when a product was out of stock look like low demand, delivery time is one value for all suppliers, and only shop catalogue products have a category.

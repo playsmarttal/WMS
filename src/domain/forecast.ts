@@ -10,6 +10,8 @@ export const HORIZON_WEEKS = 40;
 /** Below this there is too little history to forecast from. */
 export const MIN_HISTORY_WEEKS = 8;
 export const BACKTEST_WEEKS = 8;
+/** Holiday effects are learned only from at least half a year of sales. */
+const MIN_SEASON_WEEKS = 26;
 /** Orders due within this many days are shown as "soon", with a quantity. */
 export const SOON_DAYS = 14;
 /** About 90% of weeks fall under the expected demand plus this many deviations. */
@@ -121,6 +123,8 @@ const mean = (values: number[]) => (values.length ? sum(values) / values.length 
 
 /** How much each season lifts sales, learned from all products together. */
 function learnLifts(totals: number[], shares: SeasonShare[]) {
+  // In a short history, ordinary growth looks the same as a holiday rise.
+  if (totals.length < MIN_SEASON_WEEKS) return {};
   const ordinary = shares.map((share) => Object.keys(share).length === 0);
   const top = new Map<SeasonId, number>();
   const bottom = new Map<SeasonId, number>();
@@ -137,7 +141,8 @@ function learnLifts(totals: number[], shares: SeasonShare[]) {
   for (const [id, weight] of bottom) {
     // Less than about two weeks of evidence is not enough to act on.
     if (weight < 1.5) continue;
-    lifts[id] = Math.min(3, Math.max(-0.5, (top.get(id) ?? 0) / weight));
+    // A quieter run-up says more about the trend than about the holiday.
+    lifts[id] = Math.min(3, Math.max(0, (top.get(id) ?? 0) / weight));
   }
   return lifts;
 }
