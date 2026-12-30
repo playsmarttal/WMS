@@ -338,6 +338,28 @@ async function main() {
     }
   });
 
+  await scenario("the same order sent several times at once is saved once", async () => {
+    const externalId = `SCN-RACE-${Date.now()}`;
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        createSimulatedOrder({
+          externalId,
+          type: "standard",
+          priceTier: "consumer",
+          recipientName: "כפול",
+          recipientPhone: "0500000088",
+          shipStreet: "a",
+          shipCity: "b",
+          lines: [{ productId: catalog[1].id, quantity: 1 }],
+          userId: picker.id,
+        }),
+      ),
+    );
+    const created = results.filter((result) => !("duplicate" in result));
+    if (created.length !== 1) throw new Error(`${created.length} requests created an order`);
+    if (new Set(results.map((result) => result.order.id)).size !== 1) throw new Error("answers name different orders");
+  });
+
   await scenario("product scan before location is rejected", async () => {
     const { order } = await createSimulatedOrder({
       type: "standard",

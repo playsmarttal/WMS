@@ -24,13 +24,3 @@ export function allowLocalSignIn(): boolean {
 export function googleSignInConfigured(): boolean {
   return Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 }
-
-/** Optional shared secret for mutating APIs (Render: set WMS_API_TOKEN). */
-export function requireApiToken(req: Request): void {
-  const expected = process.env.WMS_API_TOKEN;
-  if (!expected) return; // unset = PoC open mode
-  const got = req.headers.get("x-wms-api-token");
-  if (got !== expected) {
-    throw new Error("Invalid or missing API token");
-  }
-}
