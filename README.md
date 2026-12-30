@@ -131,6 +131,10 @@ Guessed reports stay in place until the Storeman report list arrives.
 - **Net sales** are after line and order discounts, without cancelled or returned orders. Commission is a percentage of net sales. The rules are in `src/domain/report.ts`.
 - **User activity** is for admins. It reads the action log and the scan log: last sign-in, sign-ins, refused sign-ins, actions and scans per user. A sign-in lasts up to 30 days on a device, so few sign-ins do not mean little work.
 
+## QA role
+
+`qa` ("בדיקות") opens every working screen and changes nothing: the server refuses every change. Users, settings and policies stay closed, and customer phones and street addresses are not sent. On staging, give testers "ניהול" instead, so they can test actions. A second role adds that role's actions.
+
 ## Documentation
 
 - Product requirements: [PlaySmart WMS System Specification & Requirements](https://docs.google.com/document/d/1cIqZF4VhquM4l6j2inspcZIFCEwqXhlfDP4q4QaLbbY)
@@ -156,7 +160,3 @@ To change who sees what, edit `src/domain/bi-views.ts`.
 - **Influencers** are matched by coupon code. Cancelled and returned orders do not count. Commission is a percentage of sales after discounts.
 - **Forecast:** cancelled orders are ignored; gifts count, because they use stock. Rises before Hanukkah, Purim, Passover, Rosh Hashana and the start of the school year are learned once there are 26 weeks of history, and follow the Hebrew calendar.
 - **Limits:** weeks when a product was out of stock look like low demand, delivery time is one value for all suppliers, and only shop catalogue products have a category.
-
-## QA role
-
-`qa` ("בדיקות") opens every working screen and changes nothing: the server refuses every change. Users, settings and policies stay closed, and customer phones and street addresses are not sent. On staging, give testers "ניהול" instead, so they can test actions. A second role adds that role's actions.
