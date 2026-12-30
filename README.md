@@ -139,6 +139,10 @@ Every column title sorts the table, and pressing it again turns the order round.
 
 Two typed dates replace the quick periods until they are cleared. Pressing a column of a chart opens it in smaller steps: a week into days, and a day into hours. Best sellers open the product's sales over any period. `GET /api/series` serves these charts, open to the roles of the screen that shows each one.
 
+## Delivery times
+
+"תפעול ורכש" in the insights shows each product's average days from order to first delivery, and every purchase order on its way. A number typed for a product wins over the average, and a date typed for an order wins over the worked-out one. The forecast uses both. It suggests adding units to an order that is already on its way, and warns when the shelf runs out before it arrives.
+
 ## Alerts
 
 In settings, an admin adds a recipient: a user, or someone who is not a user, such as a Telegram group. For each one they choose alerts (missing gift, order problem, failed integration, password request) and channels. Only channels that are switched on are offered. A user's addresses come from their details. A different one can be typed for alerts only; without one, alerts follow the user's details when they change. Choices are stored in `notice_people` and `notice_contacts`. Migration `008` moves the old recipient lists there once.

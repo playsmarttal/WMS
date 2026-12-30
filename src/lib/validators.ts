@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { ASSIGNABLE_ROLES } from "@/domain/access";
 import { NOTICE_KINDS, NOTIFY_CHANNELS } from "@/domain/notify";
+import { MAX_LEAD_DAYS } from "@/domain/supply";
+import { daySchema } from "@/lib/period";
 import { PAGE_SIZES } from "@/lib/pagination";
 import { VIEWED_ROLES, type ViewedRole } from "@/domain/view-as";
 
@@ -40,6 +42,12 @@ export const pageSizesSchema = z.object({
   rowsPerPage: pageSize,
   pageRows: z.record(z.string().max(60), pageSize).refine((pages) => Object.keys(pages).length <= 60),
 });
+
+/** Null goes back to what the system works out by itself. */
+export const supplySchema = z.union([
+  z.object({ productId: uuid, days: z.number().int().min(1).max(MAX_LEAD_DAYS).nullable() }),
+  z.object({ purchaseOrderId: uuid, expectedOn: daySchema.nullable() }),
+]);
 
 export const setUserActiveSchema = z.object({ id: uuid, active: z.boolean() });
 

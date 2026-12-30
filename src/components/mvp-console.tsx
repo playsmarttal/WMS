@@ -261,7 +261,7 @@ export function MvpConsole({
                     {row.recipients.map((person) => (
                       <li key={`${person.name}:${person.address}`}>
                         <span className="font-bold">{person.name}</span>{" "}
-                        <span className="ltr break-words">{person.address || "—"}</span>
+                        {person.address !== person.name && <span className="ltr break-words">{person.address || "—"}</span>}
                         <br />
                         <span className="page-sub">{person.kinds.map((kind) => he.alerts.kinds[kind]).join(", ")}</span>
                       </li>

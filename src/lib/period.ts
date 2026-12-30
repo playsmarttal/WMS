@@ -7,7 +7,7 @@ export const MAX_PERIOD_DAYS = 366;
 /** Both days are included. */
 export type Period = { from: string; to: string };
 
-const day = z
+export const daySchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .refine((value) => {
@@ -16,7 +16,7 @@ const day = z
   });
 
 export const periodSchema = z
-  .object({ from: day, to: day })
+  .object({ from: daySchema, to: daySchema })
   .refine(({ from, to }) => from <= to && periodDays({ from, to }) <= MAX_PERIOD_DAYS);
 
 export function periodDays({ from, to }: Period) {

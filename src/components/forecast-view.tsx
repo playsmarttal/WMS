@@ -7,6 +7,7 @@ import { HistoryNotice, LoadFailure } from "@/components/bi-notices";
 import { Badge, Banner, Chip, Field, Ltr, Select } from "@/components/ui";
 import { Kpi } from "@/components/kpi";
 import { useSort } from "@/components/sort-table";
+import { SupplyPanel } from "@/components/supply-panel";
 import { WaitingNotice } from "@/components/waiting-notice";
 import type { ForecastResult, ForecastRow, OrderState } from "@/domain/forecast";
 import type { ForecastAnswer, ForecastSource } from "@/domain/forecast-data";
@@ -70,7 +71,7 @@ export function ForecastView({
       {current?.forecast && !error && (
         <>
           <div className="flex flex-wrap gap-3">
-            <Field label={text.lead}>
+            <Field label={text.leadDefault}>
               <Select value={leadDays} onChange={(event) => setLeadDays(Number(event.target.value))}>
                 {LEAD_DAYS.map((days) => (
                   <option key={days} value={days}>{text.days(days)}</option>
@@ -86,15 +87,18 @@ export function ForecastView({
             </Field>
           </div>
           <div className={`flex flex-col gap-4 ${loading ? "opacity-60" : ""}`} aria-busy={loading}>
-            <Results forecast={current.forecast} />
+            <Results forecast={current.forecast} purchases={current.purchases} />
           </div>
         </>
       )}
+      <SupplyPanel onChanged={() => setAttempt((count) => count + 1)} />
     </>
   );
 }
 
-function Results({ forecast }: { forecast: ForecastResult }) {
+type Purchases = ForecastAnswer["purchases"];
+
+function Results({ forecast, purchases }: { forecast: ForecastResult; purchases: Purchases }) {
   const { rows, accuracy, seasons, today } = forecast;
   const [onlyOrder, setOnlyOrder] = useState(true);
   const [search, setSearch] = useState("");
@@ -199,7 +203,10 @@ function Results({ forecast }: { forecast: ForecastResult }) {
                       <div className="page-sub"><Ltr>{row.sku}</Ltr></div>
                     </td>
                     <td><Badge tone={STATE_TONE[row.state]}>{text.states[row.state]}</Badge></td>
-                    <td className="font-bold">{row.suggestedQty || "—"}</td>
+                    <td>
+                      <span className="font-bold">{row.suggestedQty || "—"}</span>
+                      {purchases[row.productId]?.increase && <div className="page-sub">{text.addToOpen}</div>}
+                    </td>
                     <td>{orderByText(row, today)}</td>
                     <td>{stockoutText(row)}</td>
                     <td>
@@ -232,11 +239,39 @@ function Results({ forecast }: { forecast: ForecastResult }) {
               historyWeeks={forecast.historyWeeks}
               forecastWeeks={forecast.forecastWeeks}
             />
+            <div className="flex items-center justify-between text-sm">
+              <span>{text.lead}</span>
+              <span className="font-bold">{selected.leadDays ? text.days(selected.leadDays) : text.leadNotSet}</span>
+            </div>
+            {purchases[selected.productId] && <Purchase advice={purchases[selected.productId]} />}
             {selected.suggestedQty > 0 && <Why row={selected} />}
           </aside>
         )}
       </div>
     </>
+  );
+}
+
+/** What to do with the purchase orders that are already on their way. */
+function Purchase({ advice: { open, increase, gap } }: { advice: Purchases[string] }) {
+  return (
+    <div className="space-y-2">
+      <h3 className="font-bold">{text.openOrders}</h3>
+      <ul className="space-y-1 text-sm">
+        {open.map((order) => (
+          <li key={order.id} className="flex justify-between gap-3">
+            <span>{order.supplier} · <Ltr>{shortDay(order.expectedOn)}</Ltr></span>
+            <span className="font-bold">{order.quantity}</span>
+          </li>
+        ))}
+      </ul>
+      {gap && <Banner tone="danger">{text.gap(shortDay(gap.from), shortDay(gap.until))}</Banner>}
+      {increase && (
+        <Banner tone="warning">
+          {text.increase(open.find((order) => order.id === increase.id)?.supplier ?? "", increase.quantity)}
+        </Banner>
+      )}
+    </div>
   );
 }
 

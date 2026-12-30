@@ -2,6 +2,7 @@
  * MVP scenarios against the local DATABASE_URL.
  * Run: npm run test:mvp
  */
+import { loadSupply, saveExpectedDate, saveLeadTime } from "../src/domain/supply-data";
 import { listNoticePeople, removeNoticePerson, saveNoticePerson } from "../src/domain/notice-people";
 import { listAudit } from "../src/domain/audit";
 import { config } from "dotenv";
@@ -10,7 +11,8 @@ process.env.WMS_ALLOW_HEADER_AUTH = "1";
 
 import { eq } from "drizzle-orm";
 import { getDb } from "../src/db";
-import { channels, locations, orderLines, orders, products, users } from "../src/db/schema";
+import {
+  purchaseOrders, channels, locations, orderLines, orders, products, users } from "../src/db/schema";
 import { stockForecast } from "../src/domain/forecast-data";
 import { salesInsights } from "../src/domain/insights-data";
 import {
@@ -603,6 +605,23 @@ async function main() {
     if (row.incoming !== 7) throw new Error(`expected 7 on the way, got ${row.incoming}`);
     if (row.available !== -1) throw new Error(`expected -1 free after the waiting order, got ${row.available}`);
     if (row.state !== "now" || row.suggestedQty < 42 - 6) throw new Error(`state ${row.state} qty ${row.suggestedQty}`);
+
+    // Received the day it was entered, so it must not count as a one-day delivery.
+    const measured = (await loadSupply()).leadTimes.find((entry) => entry.productId === item.id);
+    if (measured?.averageDays !== null) throw new Error(`average ${measured?.averageDays}`);
+    await db.update(purchaseOrders).set({ createdAt: new Date(Date.now() - 20 * 86_400_000) }).where(eq(purchaseOrders.id, po.id));
+    const after = await loadSupply();
+    if (after.leadTimes.find((entry) => entry.productId === item.id)?.averageDays !== 20) throw new Error("20 days were not measured");
+    await saveLeadTime(item.id, 60, admin.id);
+    await saveExpectedDate(po.id, "2099-01-01", admin.id);
+    const changed = await stockForecast({ source: "real", leadDays: 14, coverDays: 28 });
+    const slower = changed.forecast?.rows.find((entry) => entry.productId === item.id);
+    if (!slower || slower.leadDays !== 60 || slower.suggestedQty <= row.suggestedQty) throw new Error(`60 days gave ${slower?.suggestedQty}`);
+    const advice = changed.purchases[item.id];
+    if (advice?.increase?.id !== po.id || advice.open[0].expectedOn !== "2099-01-01" || !advice.gap) {
+      throw new Error(`advice ${JSON.stringify(advice)}`);
+    }
+    await saveLeadTime(item.id, null, admin.id);
   });
 
   await scenario("marketing view reads influencers, new customers and returns from real orders", async () => {

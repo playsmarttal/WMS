@@ -154,7 +154,7 @@ const EVENT_ORDER: Record<string, ReturnType<typeof sql>> = {
 export async function activityDetail(
   userId: string,
   period: Period,
-  paging: { page: number; pageSize: number; sort: Sort },
+  paging: { page: number; pageSize: number; sort?: Sort },
 ): Promise<ActivityDetail | null> {
   const user = (await activitySummary(period)).users.find((person) => person.id === userId);
   if (!user) return null;
@@ -172,6 +172,7 @@ export async function activityDetail(
   const total = byAction.reduce((sum, row) => sum + row.count, 0);
   const size = parsePageSize(String(paging.pageSize));
   const view = pageWindow(total, paging.page, size);
+  const sort = paging.sort ?? { column: "date", direction: "desc" };
   const events = await rowsOf<{
     id: string;
     action: string;
@@ -181,7 +182,7 @@ export async function activityDetail(
   }>(sql`
     select e.id, e.action, e.entity_type, e.detail, e.created_at from (${personEvents}) e
     where ${mine}
-    order by ${EVENT_ORDER[paging.sort.column]} ${paging.sort.direction === "asc" ? sql`asc` : sql`desc`} nulls last, e.created_at desc, e.id desc
+    order by ${EVENT_ORDER[sort.column]} ${sort.direction === "asc" ? sql`asc` : sql`desc`} nulls last, e.created_at desc, e.id desc
     limit ${size} offset ${view.start}
   `);
   return {
