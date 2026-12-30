@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { viewAsValue, viewedUser } from "../src/domain/view-as";
 import { openSession, sealSession, SESSION_SECONDS } from "../src/domain/session-cookie";
 
 const now = Date.UTC(2026, 11, 29, 8);
@@ -23,4 +24,15 @@ test("a changed, foreign or old-format cookie is refused", () => {
   for (const bad of [undefined, "", "v2..", `v1.${payload}.${signature}`]) {
     assert.equal(openSession("secret", bad, now), null);
   }
+});
+
+test("an admin can look through one role, and nobody gains rights from it", () => {
+  const admin = { id: "1", roles: ["admin", "sales"] };
+  const cookie = viewAsValue("session-a", "picker");
+  assert.deepEqual(viewedUser(admin, "session-a", cookie), { id: "1", roles: ["picker"], viewingAs: "picker" });
+  // Another sign-in, an edited role, and someone who is not an admin.
+  assert.equal(viewedUser(admin, "session-b", cookie), admin);
+  assert.equal(viewedUser(admin, "session-a", cookie.replace("picker", "admin")), admin);
+  const picker = { id: "2", roles: ["picker"] };
+  assert.equal(viewedUser(picker, "session-a", viewAsValue("session-a", "marketing")), picker);
 });

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ASSIGNABLE_ROLES } from "@/domain/access";
+import { VIEWED_ROLES, type ViewedRole } from "@/domain/view-as";
 
 export const uuid = z.string().uuid();
 
@@ -11,6 +12,8 @@ export const saveUserSchema = z.object({
   phone: z.string().trim().max(32).optional(),
   roles: z.array(z.enum(["ops", ...ASSIGNABLE_ROLES])).min(1, "יש לבחור לפחות תפקיד אחד"),
 });
+
+export const viewAsSchema = z.object({ role: z.enum(VIEWED_ROLES as [ViewedRole, ...ViewedRole[]]).nullable() });
 
 export const setUserActiveSchema = z.object({ id: uuid, active: z.boolean() });
 

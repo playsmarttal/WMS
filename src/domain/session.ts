@@ -4,6 +4,7 @@ import { getDb } from "@/db";
 import { roles, userRoles, users } from "@/db/schema";
 import { deniedText } from "@/domain/access";
 import { readSession } from "@/domain/session-cookie";
+import { VIEW_AS_COOKIE, viewedUser } from "@/domain/view-as";
 import { allowHeaderAuth } from "@/lib/security";
 
 export type SessionUser = {
@@ -11,6 +12,8 @@ export type SessionUser = {
   name: string;
   email: string;
   roles: string[];
+  /** Set while an admin looks at the system through one other role. */
+  viewingAs?: string;
 };
 
 const COOKIE = "wms_user_email";
@@ -75,12 +78,16 @@ export async function loadSessionView(req: Request): Promise<{
   return { user, users: directory };
 }
 
-export async function sessionCookie(): Promise<string | undefined> {
+async function cookieValue(name: string): Promise<string | undefined> {
   try {
-    return (await cookies()).get(COOKIE)?.value;
+    return (await cookies()).get(name)?.value;
   } catch {
     return undefined;
   }
+}
+
+export async function sessionCookie(): Promise<string | undefined> {
+  return cookieValue(COOKIE);
 }
 
 /** The person behind a cookie, or null when it expired, was signed out, or the user is disabled. */
@@ -102,7 +109,9 @@ async function currentUser(req: Request): Promise<SessionUser | null> {
     if (!allowHeaderAuth()) throw new Error("Header auth disabled");
     return resolveUser(header);
   }
-  return userFromCookie(await sessionCookie());
+  const session = await sessionCookie();
+  const user = await userFromCookie(session);
+  return user && viewedUser(user, session, await cookieValue(VIEW_AS_COOKIE));
 }
 
 export class NotSignedInError extends Error {

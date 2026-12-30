@@ -19,6 +19,8 @@ export type SessionUser = {
   name: string;
   email: string;
   roles: string[];
+  /** Set while an admin looks at the system through one other role. */
+  viewingAs?: string;
 };
 
 type SessionApi = {
