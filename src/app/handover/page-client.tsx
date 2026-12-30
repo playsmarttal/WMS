@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FloorButton } from "@/components/floor-button";
+import { deliveryMethodLabel } from "@/components/order-detail";
 import { usePagedRows } from "@/components/pagination";
 import { ScreenGate } from "@/components/screen-gate";
 import { Badge, Ltr, Page, PageHeader, ScanPanel } from "@/components/ui";
@@ -15,8 +16,6 @@ type Parcel = {
   id: string;
   tracking: string | null;
   externalId: string;
-  recipientName: string;
-  shipCity: string;
   labelUrl: string | null;
   deliveryMethod?: string;
   deliveryInstruction?: string | null;
@@ -141,7 +140,7 @@ function HandoverDesk() {
                 <tr>
                   <th>{he.handover.order}</th>
                   <th>{he.handover.trackingNo}</th>
-                  <th>{he.handover.destination}</th>
+                  <th>{he.pack.deliveryMethod}</th>
                   <th>{he.handover.scanState}</th>
                 </tr>
               </thead>
@@ -159,7 +158,7 @@ function HandoverDesk() {
                     <td>
                       <Ltr>{parcel.tracking ?? "—"}</Ltr>
                     </td>
-                    <td>{parcel.shipCity}</td>
+                    <td>{deliveryMethodLabel(parcel.deliveryMethod)}</td>
                     <td>
                       <button
                         type="button"

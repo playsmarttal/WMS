@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { CollapsibleCard } from "@/components/collapsible-card";
 import { FloorButton } from "@/components/floor-button";
 import { Icon } from "@/components/icons";
 import { FailureSummary } from "@/components/open-failures";
 import { OrderDetailOverlay } from "@/components/order-detail";
 import { usePagedRows } from "@/components/pagination";
 import { ScreenGate } from "@/components/screen-gate";
-import { Badge, Banner, Ltr, Page, PageHeader, StatusBadge } from "@/components/ui";
+import { Badge, Banner, Ltr, Page, PageHeader } from "@/components/ui";
+import { StatusLink } from "@/components/status-link";
 import { useFeedback } from "@/components/ui-feedback";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
@@ -273,19 +275,17 @@ function OpsDashboard() {
 
       <div className="two-col">
         <div className="flex flex-col gap-4">
-        <section className="card card-pad">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 className="text-xl font-bold">{he.ops.throughput}</h2>
-              <p className="page-sub">
-                {throughputUnit === "days" ? he.ops.throughputHintDays : he.ops.throughputHint}
-              </p>
-            </div>
+        <CollapsibleCard
+          id="throughput"
+          title={he.ops.throughput}
+          hint={throughputUnit === "days" ? he.ops.throughputHintDays : he.ops.throughputHint}
+          action={
             <Badge tone="info">
               {completedToday} {he.ops.completed}
             </Badge>
-          </div>
-          <div className="mt-3 flex flex-wrap gap-2">
+          }
+        >
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               className={`chip ${throughputUnit === "hours" ? "chip-active" : ""}`}
@@ -336,22 +336,24 @@ function OpsDashboard() {
               );
             })}
           </div>
-        </section>
+        </CollapsibleCard>
 
-      <section>
-        <div className="flex items-end justify-between gap-3">
-          <div>
-            <h2 className="text-xl font-bold">{he.ops.recent}</h2>
-            {lastStamp && (
-              <p className="page-sub">
-                {he.ops.lastUpdate} <Ltr>{lastStamp.time}</Ltr>
-              </p>
-            )}
-          </div>
+      <CollapsibleCard
+        id="recent-orders"
+        title={he.ops.recent}
+        hint={
+          lastStamp && (
+            <>
+              {he.ops.lastUpdate} <Ltr>{lastStamp.time}</Ltr>
+            </>
+          )
+        }
+        action={
           <Link href="/desk" className="btn btn-secondary">
             {he.ops.allOrders}
           </Link>
-        </div>
+        }
+      >
         {recent && recent.length > 0 && (
           <div className="table-wrap mt-3">
             <table className="data-table">
@@ -378,7 +380,7 @@ function OpsDashboard() {
                       </td>
                       <td>{order.shipCity ?? "—"}</td>
                       <td>
-                        <StatusBadge value={order.status} />
+                        <StatusLink status={order.status} />
                       </td>
                       <td>
                         {order.type === "same_day" ? (
@@ -398,12 +400,15 @@ function OpsDashboard() {
             {pager}
           </div>
         )}
-      </section>
+      </CollapsibleCard>
         </div>
 
-        <section className="card card-pad">
-          <h2 className="text-xl font-bold">{he.ops.needsAction}</h2>
-          <p className="page-sub">{he.ops.needsActionHint}</p>
+        <CollapsibleCard
+          id="needs-action"
+          title={he.ops.needsAction}
+          count={holds?.length}
+          hint={he.ops.needsActionHint}
+        >
           {holds === null ? (
             <WaitingNotice />
           ) : holds.length === 0 ? (
@@ -466,7 +471,7 @@ function OpsDashboard() {
               </p>
             ))}
           <FailureSummary rows={deadLetters} />
-        </section>
+        </CollapsibleCard>
       </div>
       <OrderDetailOverlay orderId={openOrderId} onClose={() => setOpenOrderId(null)} />
     </Page>

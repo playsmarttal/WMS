@@ -1,23 +1,24 @@
-import { isReadOnly } from "@/domain/access";
 /** What each role may read from orders and products. Applied on the server, so the browser never receives the rest. */
 
-const ORDER_CONTACT_ROLES = ["admin", "sales", "ops", "operations", "marketing", "packer"];
+const ORDER_CONTACT_ROLES = ["admin", "sales", "ops", "operations", "marketing"];
 /** Who talks to customers. Also the only roles that list orders in forms. */
 const CUSTOMER_ROLES = ["admin", "sales", "ops", "operations"];
 
 const holds = (roles: string[], allowed: string[]) => roles.some((role) => allowed.includes(role));
 
 const CONTACT_FIELDS = [
+  "recipientName",
   "recipientPhone",
   "shipStreet",
   "shipHouseNumber",
+  "shipCity",
   "couponCodeSnapshot",
   "channelName",
 ] as const;
 
 /**
- * Picking needs the goods, not where the order came from or how to reach the
- * customer. Packing needs the address and phone for the label, not the email.
+ * Picking and packing need the goods, not who the customer is. The label and
+ * the packing slip are printed by the server with what the courier needs.
  */
 export function orderDetailFor<T extends Record<(typeof CONTACT_FIELDS)[number] | "recipientEmail", unknown>>(
   roles: string[],
@@ -50,31 +51,32 @@ export function lookupsFor<L>(
 }
 
 const PACK_CONTACT_FIELDS = [
+  "recipientName",
   "recipientPhone",
   "shipStreet",
   "shipHouseNumber",
   "shipFloor",
   "shipApartment",
+  "shipCity",
 ] as const;
 
-/** A tester sees the packing screen without the customer's phone and street. */
-export function packTaskFor<T extends Record<(typeof PACK_CONTACT_FIELDS)[number], unknown>>(
-  roles: string[],
-  task: T,
-): Partial<T> {
+/** Nobody sees the customer on the packing screen, whatever their role. */
+export function packTaskFor<T extends Record<(typeof PACK_CONTACT_FIELDS)[number], unknown>>(task: T): Partial<T> {
   const visible: Partial<T> = { ...task };
-  if (!holds(roles, ORDER_CONTACT_ROLES)) {
-    for (const field of PACK_CONTACT_FIELDS) delete visible[field];
-  }
-  return maskContactsFor(roles, visible);
+  for (const field of PACK_CONTACT_FIELDS) delete visible[field];
+  return maskContacts(visible);
 }
 
 const EMAIL = /[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+/g;
 const PHONE = /\+?\d[\d\s-]{7,}\d/g;
 
-/** Free text can hold an email or phone, so a tester gets it with both masked. */
+/** Free text can hold an email or phone. Only people who talk to customers get it whole. */
 export function maskContactsFor<T extends object>(roles: string[], row: T): T {
-  if (!isReadOnly(roles)) return row;
+  return holds(roles, CUSTOMER_ROLES) ? row : maskContacts(row);
+}
+
+/** The same row with emails and phones hidden, for the floor screens. */
+export function maskContacts<T extends object>(row: T): T {
   return Object.fromEntries(
     Object.entries(row).map(([key, value]) => [
       key,

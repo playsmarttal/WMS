@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FilterBar, useTableFilters, type ColumnFilter } from "@/components/filter-bar";
+import { CollapsibleCard } from "@/components/collapsible-card";
 import { EditRecipientsLink } from "@/components/edit-recipients-link";
 import { NotificationSettings } from "@/components/notification-settings";
 import { Overlay } from "@/components/overlay";
@@ -11,7 +12,7 @@ import { ScreenGate } from "@/components/screen-gate";
 import {
   Badge,
   Button,
-  Card,
+ 
   Field,
   Ltr,
   Page,
@@ -238,11 +239,11 @@ export function MvpConsole({
         {view === "notices" && (
           <>
           <OpenFailures rows={(data?.deadLetters as FailureRow[] | undefined) ?? []} onChanged={() => load()} />
-          <Card>
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-lg font-bold">{he.mvp.notifyChannels}</h2>
-              <EditRecipientsLink className="btn btn-secondary">{he.mvp.editRecipients}</EditRecipientsLink>
-            </div>
+          <CollapsibleCard
+            id="notice-channels"
+            title={he.mvp.notifyChannels}
+            action={<EditRecipientsLink className="btn btn-secondary">{he.mvp.editRecipients}</EditRecipientsLink>}
+          >
             {data && !noticeChannels.some((row) => row.enabled) && (
               <p className="page-sub">{he.mvp.notificationsNone}</p>
             )}
@@ -270,7 +271,7 @@ export function MvpConsole({
                 </div>
               ))}
             </div>
-          </Card>
+          </CollapsibleCard>
           </>
         )}
 
@@ -333,32 +334,31 @@ export function MvpConsole({
         )}
 
         {view === "orders" && (
-          <Card>
-            <h2 className="text-lg font-bold">{he.mvp.pendingRequests}</h2>
+          <CollapsibleCard id="requests" title={he.mvp.pendingRequests}>
             <RowsTable view="requests" rows={(data?.requests as Row[] | undefined) ?? []} />
-          </Card>
+          </CollapsibleCard>
         )}
         {view === "promotions" && (
           <div className="grid gap-4 lg:grid-cols-3">
-            <Card>
-              <h2 className="mb-3 text-lg font-bold">{he.mvp.coupons}</h2>
+            <CollapsibleCard id="coupons" title={he.mvp.coupons}>
               <RowsTable view="coupons" rows={(data?.coupons as Row[] | undefined) ?? []} />
-            </Card>
-            <Card>
-              <h2 className="mb-3 text-lg font-bold">{he.mvp.influencers}</h2>
+            </CollapsibleCard>
+            <CollapsibleCard id="influencers" title={he.mvp.influencers}>
               <RowsTable view="influencers" rows={(data?.influencers as Row[] | undefined) ?? []} />
-            </Card>
-            <Card>
-              <h2 className="mb-3 text-lg font-bold">{he.mvp.previewTitle}</h2>
+            </CollapsibleCard>
+            <CollapsibleCard id="preview" title={he.mvp.previewTitle}>
               <RowsTable view="promotions" rows={(data?.preview as Row[] | undefined) ?? []} />
-            </Card>
+            </CollapsibleCard>
           </div>
         )}
         {view === "notices" && (
-          <Card>
-            <h2 className="mb-3 text-lg font-bold">{he.mvp.deadLetter}</h2>
+          <CollapsibleCard
+            id="dead-letters"
+            title={he.mvp.deadLetter}
+            count={((data?.deadLetters as Row[] | undefined) ?? []).length}
+          >
             <RowsTable view="generic" rows={(data?.deadLetters as Row[] | undefined) ?? []} />
-          </Card>
+          </CollapsibleCard>
         )}
 
         {overlay && (

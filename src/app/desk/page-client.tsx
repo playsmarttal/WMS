@@ -5,7 +5,8 @@ import { Icon } from "@/components/icons";
 import { OrderDetailOverlay } from "@/components/order-detail";
 import { usePagedRows } from "@/components/pagination";
 import { ScreenGate } from "@/components/screen-gate";
-import { Badge, Chip, Ltr, Page, PageHeader, StatusBadge } from "@/components/ui";
+import { Badge, Chip, Ltr, Page, PageHeader } from "@/components/ui";
+import { StatusLink } from "@/components/status-link";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
 import { shopPublicUrl } from "@/lib/shop-url";
@@ -175,7 +176,7 @@ function OrdersDesk() {
                     </td>
                     <td>{row.shipCity ?? row.recipientName}</td>
                     <td>
-                      <StatusBadge value={row.status} />
+                      <StatusLink status={row.status} />
                     </td>
                     <td>{channelLabel(row.channelName)}</td>
                     <td>

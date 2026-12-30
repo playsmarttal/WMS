@@ -24,7 +24,9 @@ export async function GET(
   try {
     const { id } = await ctx.params;
     const order = await getOrderDetail(id);
-    return NextResponse.json({ order: orderDetailFor(auth.user.roles, order) });
+    // Opened from picking or packing: no customer details, whatever the person's role.
+    const floor = new URL(req.url).searchParams.get("view") === "floor";
+    return NextResponse.json({ order: orderDetailFor(floor ? [] : auth.user.roles, order) });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
     return NextResponse.json({ error: message }, { status: 404 });

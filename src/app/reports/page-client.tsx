@@ -1,15 +1,14 @@
 "use client";
 
-import Link from "next/link";
 import { useState, type ReactNode } from "react";
+import { CollapsibleCard } from "@/components/collapsible-card";
 import { ColumnChart } from "@/components/column-chart";
 import { LoadError } from "@/components/load-error";
 import { PeriodPicker } from "@/components/period-picker";
 import { ScreenGate } from "@/components/screen-gate";
-import { useSession } from "@/components/session-context";
+import { StatusLink } from "@/components/status-link";
 import { Badge, Button, Card, Ltr, Page, PageHeader } from "@/components/ui";
 import { WaitingNotice } from "@/components/waiting-notice";
-import { canAccess } from "@/domain/access";
 import type { InfluencerSales, LowStock, ProductSales, Report, ReportProduct, StageCount } from "@/domain/report";
 import { he } from "@/i18n/he";
 import { lastDays } from "@/lib/period";
@@ -31,7 +30,6 @@ export default function ReportsPage() {
 }
 
 function Reports() {
-  const { user } = useSession();
   const [today] = useState(() => warehouseDay());
   const [period, setPeriod] = useState(() => lastDays(today, 28));
   const { data: report, error, loading, reload } = useLoaded<Report>(
@@ -43,13 +41,6 @@ function Reports() {
       <PageHeader
         title={text.title}
         subtitle={text.subtitle}
-        action={
-          canAccess(user?.roles ?? [], "users") ? (
-            <Link href="/users/activity" className="btn btn-secondary">
-              {he.activity.title}
-            </Link>
-          ) : undefined
-        }
       />
       {error && <LoadError message={error} onRetry={reload} />}
       {loading && !report && <WaitingNotice />}
@@ -97,13 +88,9 @@ function Reports() {
 
 function Panel({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
-    <Card className="space-y-4">
-      <div>
-        <h3 className="text-lg font-bold">{title}</h3>
-        {hint && <p className="page-sub">{hint}</p>}
-      </div>
+    <CollapsibleCard id={`report:${title}`} title={title} hint={hint}>
       {children}
-    </Card>
+    </CollapsibleCard>
   );
 }
 
@@ -124,7 +111,7 @@ function Stages({ rows }: { rows: StageCount[] }) {
             {open.map((row) => (
               <li key={row.status} className="rank-row">
                 <span>
-                  <span className="font-bold">{he.status[row.status]}</span>
+                  <StatusLink status={row.status} />
                   {row.late > 0 && (
                     <span className="page-sub"> · {text.lateCount(row.late)} · {text.oldest(row.oldestHours)}</span>
                   )}

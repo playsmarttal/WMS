@@ -35,8 +35,6 @@ export async function listPackQueue() {
       id: orders.id,
       externalId: orders.externalId,
       type: orders.type,
-      recipientName: orders.recipientName,
-      shipCity: orders.shipCity,
       notes: orders.notes,
       basketBarcode: baskets.barcode,
     })
@@ -55,8 +53,6 @@ export async function listPackQueue() {
       id: orders.id,
       externalId: orders.externalId,
       type: orders.type,
-      recipientName: orders.recipientName,
-      shipCity: orders.shipCity,
       notes: orders.notes,
       basketBarcode: baskets.barcode,
       packTaskId: packTasks.id,

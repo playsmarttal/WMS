@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Overlay } from "@/components/overlay";
 import { Badge, Ltr, StatusBadge } from "@/components/ui";
+import { StatusLink } from "@/components/status-link";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
 import { humanError } from "@/lib/human-error";
@@ -13,14 +14,14 @@ type OrderDetail = {
   externalId: string;
   status: string;
   type: string;
-  recipientName: string;
-  /** Pickers do not receive the address or the sales channel. */
+  /** Picking and packing do not receive the customer or the sales channel. */
+  recipientName?: string;
   recipientPhone?: string;
   /** Only operations, sales and admins receive this. */
   recipientEmail?: string | null;
   shipStreet?: string;
   shipHouseNumber?: string | null;
-  shipCity: string;
+  shipCity?: string;
   notes: string | null;
   deliveryMethod: string;
   deliveryInstruction: string | null;
@@ -36,22 +37,33 @@ type OrderDetail = {
   history: Array<{ status: string; createdAt: string }>;
 };
 
+export function deliveryMethodLabel(method: string | undefined) {
+  if (method === "store_run") return he.pack.storeRun;
+  if (method === "self_pickup") return he.pack.selfPickup;
+  return he.pack.courier;
+}
+
 export function OrderDetailOverlay({
   orderId,
+  floor = false,
   onClose,
 }: {
   orderId: string | null;
+  /** Opened from picking or packing: the server leaves out the customer. */
+  floor?: boolean;
   onClose: () => void;
 }) {
   if (!orderId) return null;
-  return <OrderDetailBody key={orderId} orderId={orderId} onClose={onClose} />;
+  return <OrderDetailBody key={orderId} orderId={orderId} floor={floor} onClose={onClose} />;
 }
 
 function OrderDetailBody({
   orderId,
+  floor,
   onClose,
 }: {
   orderId: string;
+  floor: boolean;
   onClose: () => void;
 }) {
   const [detail, setDetail] = useState<OrderDetail | null>(null);
@@ -59,7 +71,7 @@ function OrderDetailBody({
 
   useEffect(() => {
     let stop = false;
-    fetch(`/api/orders/${orderId}`)
+    fetch(`/api/orders/${orderId}${floor ? "?view=floor" : ""}`)
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error ?? he.common.error);
@@ -71,7 +83,7 @@ function OrderDetailBody({
     return () => {
       stop = true;
     };
-  }, [orderId]);
+  }, [orderId, floor]);
 
   const stamp = detail ? formatWarehouseStamp(detail.createdAt) : null;
 
@@ -82,17 +94,19 @@ function OrderDetailBody({
       {detail && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge value={detail.status} />
+            <StatusLink status={detail.status} />
             <Badge tone={detail.type === "same_day" ? "warning" : "neutral"}>
               {detail.type === "same_day" ? he.ops.today : he.ops.regular}
             </Badge>
             {detail.channelName && <span className="page-sub">{detail.channelName}</span>}
           </div>
           <dl className="grid gap-2 text-sm sm:grid-cols-2">
-            <div>
-              <dt className="text-[var(--text-muted)]">{he.pack.customer}</dt>
-              <dd className="font-bold">{detail.recipientName}</dd>
-            </div>
+            {detail.recipientName && (
+              <div>
+                <dt className="text-[var(--text-muted)]">{he.pack.customer}</dt>
+                <dd className="font-bold">{detail.recipientName}</dd>
+              </div>
+            )}
             {detail.recipientPhone && (
               <div>
                 <dt className="text-[var(--text-muted)]">{he.mvp.phone}</dt>
@@ -113,13 +127,15 @@ function OrderDetailBody({
                 </dd>
               </div>
             )}
-            <div>
-              <dt className="text-[var(--text-muted)]">{he.mvp.destCity}</dt>
-              <dd className="font-bold">
-                {detail.shipStreet && `${detail.shipStreet} ${detail.shipHouseNumber ?? ""} · `}
-                {detail.shipCity}
-              </dd>
-            </div>
+            {detail.shipCity && (
+              <div>
+                <dt className="text-[var(--text-muted)]">{he.mvp.destCity}</dt>
+                <dd className="font-bold">
+                  {detail.shipStreet && `${detail.shipStreet} ${detail.shipHouseNumber ?? ""} · `}
+                  {detail.shipCity}
+                </dd>
+              </div>
+            )}
             <div>
               <dt className="text-[var(--text-muted)]">{he.mvp.receivedAt}</dt>
               <dd>
@@ -130,13 +146,7 @@ function OrderDetailBody({
             </div>
             <div>
               <dt className="text-[var(--text-muted)]">{he.pack.deliveryMethod}</dt>
-              <dd>
-                {detail.deliveryMethod === "store_run"
-                  ? he.pack.storeRun
-                  : detail.deliveryMethod === "self_pickup"
-                    ? he.pack.selfPickup
-                    : he.pack.courier}
-              </dd>
+              <dd>{deliveryMethodLabel(detail.deliveryMethod)}</dd>
             </div>
           </dl>
           {detail.notes && <p className="banner banner-warning">{detail.notes}</p>}

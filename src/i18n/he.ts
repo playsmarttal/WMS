@@ -186,7 +186,7 @@ export const he = {
     noCourierLabel: "הזמנת חנות או איסוף עצמי: בלי תווית שליח.",
     printSlip: "הדפסת תעודה ומניפסט",
     exceptionTitle: "חריגת אריזה",
-    exceptionBody: "תארו את הבעיה. ההזמנה תועבר להחזקה.",
+    exceptionBody: "תארו את הבעיה. הודעה תישלח לגורמים רלוונטיים וההזמנה תטופל.",
     exceptionReason: "סיבה",
     exceptionConfirm: "סמנו חריגה",
     exceptionDone: "חריגה נרשמה",

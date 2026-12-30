@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Button, Card, Ltr } from "@/components/ui";
+import { CollapsibleCard } from "@/components/collapsible-card";
+import { Button, Ltr } from "@/components/ui";
 import { useFeedback } from "@/components/ui-feedback";
 import { he } from "@/i18n/he";
 import { canRetry, failureCause, failureSource, groupFailures, type FailureRow } from "@/lib/failure-text";
@@ -71,11 +72,13 @@ export function OpenFailures({ rows, onChanged }: { rows: FailureRow[]; onChange
   }
 
   return (
-    <Card>
-      <h2 className="text-lg font-bold">
-        {he.mvp.openFailures} · {open.length}
-      </h2>
-      <p className="page-sub">{he.mvp.openFailuresHint}</p>
+    <CollapsibleCard
+      id="open-failures"
+      title={he.mvp.openFailures}
+      count={open.length}
+      hint={he.mvp.openFailuresHint}
+      defaultOpen={open.length <= SHOWN}
+    >
       <ul className="mt-3 space-y-3">
         {open.map((row) => {
           const stamp = row.createdAt ? formatWarehouseStamp(row.createdAt) : null;
@@ -117,6 +120,6 @@ export function OpenFailures({ rows, onChanged }: { rows: FailureRow[]; onChange
           );
         })}
       </ul>
-    </Card>
+    </CollapsibleCard>
   );
 }

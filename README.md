@@ -143,7 +143,7 @@ An admin can choose "צפייה בתור תפקיד" in the user menu and use th
 
 ## QA role
 
-`qa` ("בדיקות") opens every working screen and changes nothing: the server refuses every change. Users, settings and policies stay closed, and customer phones and street addresses are not sent. On staging, give testers "ניהול" instead, so they can test actions. A second role adds that role's actions.
+`qa` ("בדיקות") opens every working screen and changes nothing: the server refuses every change. Users, settings and policies stay closed, and customer names, phones and addresses are not sent while picking and packing. On staging, give testers "ניהול" instead, so they can test actions. A second role adds that role's actions.
 
 ## Documentation
 

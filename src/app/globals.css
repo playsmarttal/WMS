@@ -1508,3 +1508,27 @@ body {
   background: var(--warning-soft);
   color: var(--text);
 }
+
+.status-link { display: inline-flex; min-height: 32px; align-items: center; }
+.status-link:hover .badge, .status-link:focus-visible .badge { text-decoration: underline; }
+
+.section-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  text-align: start;
+  font: inherit;
+}
+.section-arrow {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-inline-end: 2px solid currentColor;
+  border-block-end: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.15s;
+}
+[aria-expanded="true"] > .section-arrow { transform: translateY(3px) rotate(225deg); }
+@media (prefers-reduced-motion: reduce) { .section-arrow { transition: none; } }
