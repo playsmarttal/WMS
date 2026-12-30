@@ -100,6 +100,7 @@ export const orderCreateSchema = z.object({
   discountAmount: z.string().trim().max(32).nullable().optional(),
   recipientName: z.string().trim().min(1).max(120),
   recipientPhone: z.string().trim().min(7).max(32),
+  recipientEmail: z.string().trim().email().max(120).nullable().optional(),
   shipStreet: z.string().trim().min(1).max(120),
   shipHouseNumber: z.string().trim().max(32).optional(),
   shipFloor: z.string().trim().max(32).optional(),

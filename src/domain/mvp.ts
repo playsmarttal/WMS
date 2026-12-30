@@ -846,6 +846,7 @@ export async function getOrderDetail(orderId: string) {
       type: orders.type,
       recipientName: orders.recipientName,
       recipientPhone: orders.recipientPhone,
+      recipientEmail: orders.recipientEmail,
       shipStreet: orders.shipStreet,
       shipHouseNumber: orders.shipHouseNumber,
       shipCity: orders.shipCity,
