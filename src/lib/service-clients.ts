@@ -29,6 +29,17 @@ export async function notifyChannelStatus() {
   }
 }
 
+/**
+ * Sends one email without saving its text. For sign-in links: anything sent the
+ * normal way is kept and shown on the notices screen.
+ */
+export async function sendPrivateEmail(payload: { sender: string; to: string; subject: string; body: string }) {
+  return serviceJson<{ status: "sent" | "simulated" }>(`${notifyBaseUrl()}/send-private`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function replayNotify(payload: unknown) {
   return serviceJson<{ status: string; error?: string | null }>(`${notifyBaseUrl()}/replay`, {
     method: "POST",

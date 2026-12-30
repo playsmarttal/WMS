@@ -81,6 +81,9 @@ export async function ensureMvpDefaults() {
     ["notify_telegram", "1"],
     ["notify_whatsapp", "0"],
     ["pick_quantity_mode", "scan"],
+    // Off until the owner turns them on. Google always works.
+    ["login_password", "0"],
+    ["login_passkey", "0"],
     ["gift_notice_recipients", "tal@playsmart.local, ofir@playsmart.local, shelly@playsmart.local"],
     ["ops_notice_recipients", "ofir@playsmart.local"],
     ["telegram_chat_ids", ""],

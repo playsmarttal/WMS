@@ -8,18 +8,21 @@ import {
   sessionFromRequest,
 } from "@/domain/session";
 import { endCurrentSession, startSession } from "@/domain/session-lifecycle";
+import { signInMethods } from "@/domain/sign-in";
 import { allowLocalSignIn, googleSignInConfigured } from "@/lib/security";
 import { parseBody, sessionSwitchSchema } from "@/lib/validators";
 
 export async function GET(req: Request) {
   await connection();
   try {
-    const { user } = await loadSessionView(req);
+    const [{ user }, methods] = await Promise.all([loadSessionView(req), signInMethods()]);
     return NextResponse.json({
       user,
       users: user ? [user] : [],
       localSignIn: allowLocalSignIn(),
       googleConfigured: googleSignInConfigured(),
+      passwordSignIn: methods.password,
+      passkeySignIn: methods.passkey,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";

@@ -95,6 +95,26 @@ export const SETTING_CATALOG: CatalogEntry[] = [
       { value: "manual", label: "הזנת כמות ידנית" },
     ],
   },
+  {
+    key: "login_password",
+    name: "כניסה עם סיסמה",
+    description: "כניסה עם שם משתמש או אימייל וסיסמה, בנוסף ל-Google. מנהל יוצר לכל משתמש קישור לקביעת סיסמה.",
+    kind: "choice",
+    options: [
+      { value: "1", label: "פעיל" },
+      { value: "0", label: "כבוי" },
+    ],
+  },
+  {
+    key: "login_passkey",
+    name: "כניסה עם טביעת אצבע או פנים",
+    description: "כניסה עם הזיהוי של המכשיר, בנוסף ל-Google. כל משתמש מוסיף את המכשיר שלו במסך כניסה ואבטחה.",
+    kind: "choice",
+    options: [
+      { value: "1", label: "פעיל" },
+      { value: "0", label: "כבוי" },
+    ],
+  },
 ];
 
 export const POLICY_CATALOG: CatalogEntry[] = [

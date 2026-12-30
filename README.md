@@ -156,3 +156,14 @@ To change who sees what, edit `src/domain/bi-views.ts`.
 - **Influencers** are matched by coupon code. Cancelled and returned orders do not count. Commission is a percentage of sales after discounts.
 - **Forecast:** cancelled orders are ignored; gifts count, because they use stock. Rises before Hanukkah, Purim, Passover, Rosh Hashana and the start of the school year are learned once there are 26 weeks of history, and follow the Hebrew calendar.
 - **Limits:** weeks when a product was out of stock look like low demand, delivery time is one value for all suppliers, and only shop catalogue products have a category.
+
+## Sign-in
+
+Google always works. Two more ways can be turned on in settings, and both are off by default:
+
+- **Password** (`login_password`), with a username or email. An admin creates a one-time link for each user, from the users screen. "Forgot password" emails a link, through `/send-private` on the notify service, which saves nothing.
+- **Fingerprint or face** (`login_passkey`), using passkeys. Each person adds their own device under "כניסה ואבטחה". Only a public key is stored, never a fingerprint.
+
+Rules: at least 12 characters; 8 wrong tries lock password sign-in for 15 minutes; links are stored as digests and work once (30 minutes by email, 72 hours from an admin); a new password signs out every other device; adding a first password or a device needs a sign-in from the last 15 minutes.
+
+`APP_ORIGIN` sets the address used in links and for fingerprints. Without it, Render's own address is used. Saved fingerprints belong to one address, so after a move to a new domain people add their devices again.

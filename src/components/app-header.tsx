@@ -187,6 +187,10 @@ export function AppHeader({ children }: { children: ReactNode }) {
                   {readThemePreference() === theme ? " ·" : ""}
                 </button>
               ))}
+              <Link href="/account" role="menuitem" onClick={() => setMenuOpen(false)}>
+                <Icon name="key" size={18} />
+                {he.userMenu.account}
+              </Link>
               {canAccess(roles, "settings") && (
                 <Link href="/settings" role="menuitem" onClick={() => setMenuOpen(false)}>
                   <Icon name="settings" size={18} />
