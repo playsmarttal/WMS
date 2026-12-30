@@ -10,7 +10,7 @@ export async function GET(
   ctx: { params: Promise<{ id: string }> },
 ) {
   await connection();
-  const auth = await withUser(req, [...SCREEN_ROLES.pack]);
+  const auth = await withUser(req, [...SCREEN_ROLES.pack], { qa: false });
   if (auth instanceof NextResponse) return auth;
   try {
     const { id } = await ctx.params;

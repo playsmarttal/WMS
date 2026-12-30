@@ -1,5 +1,5 @@
 import { connection, NextResponse } from "next/server";
-import { lookupsFor } from "@/domain/role-data";
+import { lookupsFor, maskContactsFor } from "@/domain/role-data";
 import { withUser } from "@/lib/api-auth";
 import { parseBody, saveUserSchema, setUserActiveSchema, testNoticeSchema } from "@/lib/validators";
 import {
@@ -78,7 +78,11 @@ export async function GET(req: Request) {
     }
     if (view === "locations") return NextResponse.json({ rows: await listLocations() });
     if (view === "orders") {
-      return NextResponse.json({ rows: await listOrders(), requests: await listChangeRequests() });
+      const [rows, requests] = await Promise.all([listOrders(), listChangeRequests()]);
+      return NextResponse.json({
+        rows: rows.map((row) => maskContactsFor(auth.user.roles, row)),
+        requests: requests.map((row) => maskContactsFor(auth.user.roles, row)),
+      });
     }
     if (view === "receiving") {
       const rows = await listPurchaseOrders();

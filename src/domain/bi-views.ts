@@ -6,9 +6,9 @@ export const BI_VIEWS: BiView[] = ["management", "marketing", "sales", "operatio
 
 const VIEW_ROLES: Record<BiView, readonly string[]> = {
   management: ["admin"],
-  marketing: ["admin", "marketing"],
-  sales: ["admin", "sales"],
-  operations: ["admin", "ops", "operations", "purchasing"],
+  marketing: ["admin", "marketing", "qa"],
+  sales: ["admin", "sales", "qa"],
+  operations: ["admin", "ops", "operations", "purchasing", "qa"],
 };
 
 export const BI_ROLES = ["marketing", "sales", "ops", "operations", "purchasing"] as const;
