@@ -140,7 +140,7 @@ export async function requestPasswordLink(login: string) {
   if (recent >= EMAIL_LINKS_PER_HOUR) return null;
   const token = await createLink(person.id, "email", EMAIL_LINK_MINUTES);
   await recordAudit({ action: "password_link_requested", entityType: "user", entityId: person.id, detail: person.email });
-  return { email: person.email, token, minutes: EMAIL_LINK_MINUTES };
+  return { name: person.name, email: person.email, token, minutes: EMAIL_LINK_MINUTES };
 }
 
 async function activePerson(userId: string) {

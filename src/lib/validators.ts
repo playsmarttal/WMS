@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ASSIGNABLE_ROLES } from "@/domain/access";
+import { NOTICE_KINDS, NOTIFY_CHANNELS } from "@/domain/notify";
 import { VIEWED_ROLES, type ViewedRole } from "@/domain/view-as";
 
 export const uuid = z.string().uuid();
@@ -14,6 +15,17 @@ export const saveUserSchema = z.object({
 });
 
 export const viewAsSchema = z.object({ role: z.enum(VIEWED_ROLES as [ViewedRole, ...ViewedRole[]]).nullable() });
+
+const noticeAddress = z.string().trim().max(120).default("");
+
+export const noticePersonSchema = z.object({
+  userId: uuid,
+  kinds: z.array(z.enum(NOTICE_KINDS)),
+  channels: z.array(z.enum(NOTIFY_CHANNELS)),
+  own: z.object({ email: noticeAddress, telegram: noticeAddress, whatsapp: noticeAddress }),
+});
+
+export const removeNoticePersonSchema = z.object({ userId: uuid });
 
 export const setUserActiveSchema = z.object({ id: uuid, active: z.boolean() });
 

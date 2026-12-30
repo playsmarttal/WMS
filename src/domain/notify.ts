@@ -46,3 +46,43 @@ const RECIPIENT_SHAPE: Record<NotifyChannel, RegExp> = {
 export function invalidRecipients(channel: NotifyChannel, recipients: string[]): string[] {
   return recipients.filter((item) => !RECIPIENT_SHAPE[channel].test(item));
 }
+
+/** The alerts a person can choose. */
+export const NOTICE_KINDS = ["gift_out_of_stock", "integration_failed", "password_request"] as const;
+export type NoticeKind = (typeof NOTICE_KINDS)[number];
+
+/** Only an admin can answer a password request, so only admins can receive one. */
+export function kindsFor(roles: string[]): NoticeKind[] {
+  return NOTICE_KINDS.filter((kind) => kind !== "password_request" || roles.includes("admin"));
+}
+
+export type NoticePerson = {
+  userId: string;
+  name: string;
+  active: boolean;
+  roles: string[];
+  kinds: NoticeKind[];
+  channels: NotifyChannel[];
+  /** What the user's own details say. Telegram has none. */
+  profile: Record<NotifyChannel, string>;
+  /** Used instead of the user's own details, when not empty. */
+  own: Record<NotifyChannel, string>;
+};
+
+export function addressOf(person: Pick<NoticePerson, "own" | "profile">, channel: NotifyChannel): string {
+  return person.own[channel] || person.profile[channel];
+}
+
+/** Where one alert goes on one channel. A disabled user, or one who lost the role for it, gets nothing. */
+export function peopleAddresses(people: NoticePerson[], kind: string, channel: NotifyChannel): string[] {
+  return people
+    .filter(
+      (person) =>
+        person.active &&
+        person.channels.includes(channel) &&
+        person.kinds.includes(kind as NoticeKind) &&
+        kindsFor(person.roles).includes(kind as NoticeKind),
+    )
+    .map((person) => addressOf(person, channel))
+    .filter(Boolean);
+}

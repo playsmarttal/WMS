@@ -2,6 +2,7 @@
  * MVP scenarios against the local DATABASE_URL.
  * Run: npm run test:mvp
  */
+import { removeNoticePerson, saveNoticePerson } from "../src/domain/notice-people";
 import { listAudit } from "../src/domain/audit";
 import { config } from "dotenv";
 config({ path: ".env.local" });
@@ -370,6 +371,19 @@ async function main() {
       for (const event of result.events) seen.add(event.id);
     }
     if (first.total < 11 || seen.size !== first.total) throw new Error(`saw ${seen.size} of ${first.total}`);
+  });
+
+  await scenario("a chosen user gets the alert, and a password request goes only to an admin who chose it", async () => {
+    const own = { email: "", telegram: "", whatsapp: "" };
+    await saveNoticePerson({ userId: admin.id, kinds: ["password_request"], channels: ["email"], own }, admin.id);
+    const asked = await sendNotice({ kind: "password_request", recipients: ["list@playsmart.test"], subject: "s", body: "b" });
+    if (asked?.recipients !== admin.email) throw new Error(`password request went to ${asked?.recipients}`);
+    const gift = await sendNotice({ kind: "gift_out_of_stock", recipients: ["list@playsmart.test"], subject: "s", body: "b" });
+    const to = gift?.recipients.split(", ") ?? [];
+    if (!to.includes("list@playsmart.test") || to.includes(admin.email)) throw new Error(`gift alert went to ${gift?.recipients}`);
+    await removeNoticePerson(admin.id, admin.id);
+    const nobody = await sendNotice({ kind: "password_request", recipients: [], subject: "s", body: "b" });
+    if (nobody?.status !== "skipped") throw new Error("a password request was sent after the user was removed");
   });
 
   await scenario("a recipient that does not fit its channel is not saved", async () => {

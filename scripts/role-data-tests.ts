@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { canAccess, isReadOnly, SCREEN_ROLES, type Screen } from "../src/domain/access";
 import { biViewsFor } from "../src/domain/bi-views";
+import { peopleAddresses, type NoticePerson } from "../src/domain/notify";
 import { maskContactsFor, packTaskFor } from "../src/domain/role-data";
 import { lookupsFor, orderDetailFor } from "../src/domain/role-data";
 
@@ -83,4 +84,30 @@ test("a tester gets free text without emails or phones, and other roles get it w
   const row = { id: "0501234567", notes: "dana@example.com 050-123-4567 להשאיר ליד הדלת, 2 יחידות" };
   assert.deepEqual(maskContactsFor(["qa"], row), { id: "0501234567", notes: "••• ••• להשאיר ליד הדלת, 2 יחידות" });
   assert.deepEqual(maskContactsFor(["qa", "sales"], row), row);
+});
+
+test("an alert goes to the people who chose it, at their own or their profile address", () => {
+  const none = { email: "", telegram: "", whatsapp: "" };
+  const person = (changes: Partial<NoticePerson>): NoticePerson => ({
+    userId: "u",
+    name: "דנה",
+    active: true,
+    roles: ["admin"],
+    kinds: ["password_request", "gift_out_of_stock"],
+    channels: ["email"],
+    profile: { email: "dana@example.com", telegram: "", whatsapp: "0501234567" },
+    own: none,
+    ...changes,
+  });
+  assert.deepEqual(peopleAddresses([person({})], "password_request", "email"), ["dana@example.com"]);
+  assert.deepEqual(peopleAddresses([person({ own: { ...none, email: "x@y.co" } })], "password_request", "email"), ["x@y.co"]);
+  for (const [row, kind, channel] of [
+    [person({ active: false }), "gift_out_of_stock", "email"],
+    [person({ roles: ["sales"] }), "password_request", "email"],
+    [person({}), "integration_failed", "email"],
+    [person({}), "gift_out_of_stock", "whatsapp"],
+    [person({ channels: ["telegram"] }), "gift_out_of_stock", "telegram"],
+  ] as const) {
+    assert.deepEqual(peopleAddresses([row], kind, channel), []);
+  }
 });
