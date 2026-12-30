@@ -135,6 +135,10 @@ Guessed reports stay in place until the Storeman report list arrives.
 
 Every column title sorts the table, and pressing it again turns the order round. The arrow shows only on the active column. Rows per page are kept per screen and per person (`user_details`, migration `008`). The default is set under "ההגדרות שלי".
 
+## Charts and dates
+
+Two typed dates replace the quick periods until they are cleared. Pressing a column of a chart opens it in smaller steps: a week into days, and a day into hours. Best sellers open the product's sales over any period. `GET /api/series` serves these charts, open to the roles of the screen that shows each one.
+
 ## Alerts
 
 In settings, an admin adds a recipient: a user, or someone who is not a user, such as a Telegram group. For each one they choose alerts (missing gift, order problem, failed integration, password request) and channels. Only channels that are switched on are offered. A user's addresses come from their details. A different one can be typed for alerts only; without one, alerts follow the user's details when they change. Choices are stored in `notice_people` and `notice_contacts`. Migration `008` moves the old recipient lists there once.

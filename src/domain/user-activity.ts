@@ -1,6 +1,8 @@
 import { sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
+import { inPeriod as during, seriesKey, type SeriesRow } from "@/domain/series-data";
 import { listUsers } from "@/domain/mvp";
+import { buildSeries, type Series } from "@/lib/series";
 import type { Sort } from "@/lib/sort";
 import { pageWindow, parsePageSize } from "@/lib/pagination";
 import { bucketDays, type DayBucket, type Period } from "@/lib/period";
@@ -126,6 +128,18 @@ export async function activitySummary(period: Period): Promise<ActivitySummary> 
     users,
     unknownLogins: unknown.map((row) => ({ ...row, last: iso(row.last)! })),
   };
+}
+
+/** One person's logged actions, for opening a day of the chart into its hours. */
+export async function activitySeries(userId: string, period: Period): Promise<Series> {
+  const at = sql`e.created_at`;
+  const rows = await rowsOf<SeriesRow>(sql`
+    select ${seriesKey(at, period)} as key, count(*)::int as count
+    from (${personEvents}) e
+    where e.user_id = ${userId} and ${during(at, period)}
+    group by 1
+  `);
+  return buildSeries(period, ["count"], rows);
 }
 
 export const EVENT_SORTS = ["date", "action", "entity", "detail"] as const;

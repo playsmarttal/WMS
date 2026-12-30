@@ -6,13 +6,14 @@ import { ColumnChart } from "@/components/column-chart";
 import { LoadError } from "@/components/load-error";
 import { PeriodPicker } from "@/components/period-picker";
 import { ScreenGate } from "@/components/screen-gate";
+import { SALES_METRICS, SeriesOverlay } from "@/components/series-overlay";
 import { StatusLink } from "@/components/status-link";
 import { Badge, Button, Card, Ltr, Page, PageHeader } from "@/components/ui";
 import { useSort } from "@/components/sort-table";
 import { WaitingNotice } from "@/components/waiting-notice";
 import type { InfluencerSales, LowStock, ProductSales, Report, ReportProduct, StageCount } from "@/domain/report";
 import { he } from "@/i18n/he";
-import { lastDays } from "@/lib/period";
+import { lastDays, type Period } from "@/lib/period";
 import { useLoaded } from "@/lib/use-loaded";
 import { warehouseDay } from "@/lib/warehouse-time";
 
@@ -33,6 +34,8 @@ export default function ReportsPage() {
 function Reports() {
   const [today] = useState(() => warehouseDay());
   const [period, setPeriod] = useState(() => lastDays(today, 28));
+  const [open, setOpen] = useState<Period | null>(null);
+  const [product, setProduct] = useState<ProductSales | null>(null);
   const { data: report, error, loading, reload } = useLoaded<Report>(
     `/api/reports?from=${period.from}&to=${period.to}`,
   );
@@ -72,17 +75,38 @@ function Reports() {
                   valueLabel={text.revenue}
                   buckets={report.sales}
                   format={money}
+                  onPick={(bucket) => setOpen({ from: bucket.from, to: bucket.to })}
                 />
               </Card>
             )}
             <div className="grid items-start gap-4 lg:grid-cols-2">
-              <Best rows={report.bestSellers} />
+              <Best rows={report.bestSellers} onOpen={setProduct} />
               <Idle rows={report.idleStock} />
             </div>
             <Influencers rows={report.influencers} />
           </div>
         )}
       </section>
+      {open && (
+        <SeriesOverlay
+          title={text.periodTitle}
+          query="kind=sales"
+          metrics={SALES_METRICS}
+          period={open}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {product && (
+        <SeriesOverlay
+          title={`${product.description} · \u2066${product.sku}\u2069`}
+          query={`kind=sales&id=${product.productId}`}
+          metrics={SALES_METRICS}
+          first="units"
+          period={period}
+          today={today}
+          onClose={() => setProduct(null)}
+        />
+      )}
     </Page>
   );
 }
@@ -232,7 +256,7 @@ function Change({ value }: { value: number }) {
   );
 }
 
-function Best({ rows }: { rows: ProductSales[] }) {
+function Best({ rows, onOpen }: { rows: ProductSales[]; onOpen: (row: ProductSales) => void }) {
   const top = Math.max(1, ...rows.map((row) => row.units));
   return (
     <Panel title={text.bestSellers} hint={text.bestSellersHint}>
@@ -242,10 +266,10 @@ function Best({ rows }: { rows: ProductSales[] }) {
         <ul className="rank-list">
           {rows.map((row) => (
             <li key={row.productId} className="rank-row">
-              <span>
-                <span className="font-bold">{row.description}</span>
+              <button type="button" className="text-start" onClick={() => onOpen(row)}>
+                <span className="font-bold underline">{row.description}</span>
                 <span className="page-sub"> · <Ltr>{money(row.revenue)}</Ltr></span>
-              </span>
+              </button>
               <strong>{text.unitsShort(row.units)}</strong>
               <span className="rank-track" aria-hidden>
                 <span className="rank-fill" style={{ width: `${(row.units / top) * 100}%` }} />

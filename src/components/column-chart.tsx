@@ -12,7 +12,8 @@ function niceTop(value: number) {
 }
 
 const span = (bucket: DayBucket) =>
-  bucket.from === bucket.to ? shortDay(bucket.from) : `${shortDay(bucket.from)} – ${shortDay(bucket.to)}`;
+  bucket.label ?? (bucket.from === bucket.to ? shortDay(bucket.from) : `${shortDay(bucket.from)} – ${shortDay(bucket.to)}`);
+const tick = (bucket: DayBucket) => bucket.label ?? shortDay(bucket.from);
 
 /** One column per day or week. Time runs left to right, as in the stock forecast. */
 export function ColumnChart({
@@ -20,17 +21,21 @@ export function ColumnChart({
   valueLabel,
   buckets,
   format = (value) => value.toLocaleString("en-US"),
+  onPick,
 }: {
   title: string;
   valueLabel: string;
   buckets: DayBucket[];
   format?: (value: number) => string;
+  /** Opens a column, for example a day into its hours. */
+  onPick?: (bucket: DayBucket) => void;
 }) {
   const [active, setActive] = useState<number | null>(null);
   const top = niceTop(Math.max(0, ...buckets.map((bucket) => bucket.value)));
   const chosen = active === null ? undefined : buckets[active];
 
   function onKey(event: KeyboardEvent) {
+    if (event.key === "Enter" && chosen && onPick) return onPick(chosen);
     const move = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
     if (!move) return;
     event.preventDefault();
@@ -42,6 +47,7 @@ export function ColumnChart({
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-lg font-bold">{title}</h3>
         <p className="min-h-5 text-sm" aria-live="polite">
+          {!chosen && onPick && <span className="page-sub">{he.period.pick}</span>}
           {chosen && (
             <>
               <Ltr>{span(chosen)}</Ltr>: <strong><Ltr>{format(chosen.value)}</Ltr></strong>
@@ -66,8 +72,9 @@ export function ColumnChart({
           ))}
           {buckets.map((bucket, index) => (
             <div
-              key={bucket.from}
-              className={`columns-slot ${index === active ? "is-active" : ""}`}
+              key={span(bucket)}
+              className={`columns-slot ${index === active ? "is-active" : ""} ${onPick ? "is-link" : ""}`}
+              onClick={onPick && (() => onPick(bucket))}
               onPointerEnter={() => setActive(index)}
               onPointerDown={() => setActive(index)}
             >
@@ -79,9 +86,9 @@ export function ColumnChart({
           ))}
         </div>
         <div className="columns-days" aria-hidden>
-          <span>{shortDay(buckets[0].from)}</span>
-          {buckets.length > 2 && <span>{shortDay(buckets[Math.floor((buckets.length - 1) / 2)].from)}</span>}
-          {buckets.length > 1 && <span>{shortDay(buckets[buckets.length - 1].from)}</span>}
+          <span>{tick(buckets[0])}</span>
+          {buckets.length > 2 && <span>{tick(buckets[Math.floor((buckets.length - 1) / 2)])}</span>}
+          {buckets.length > 1 && <span>{tick(buckets[buckets.length - 1])}</span>}
         </div>
       </div>
       <details className="text-sm">
@@ -95,7 +102,7 @@ export function ColumnChart({
           </thead>
           <tbody>
             {buckets.map((bucket) => (
-              <tr key={bucket.from}>
+              <tr key={span(bucket)}>
                 <td><Ltr>{span(bucket)}</Ltr></td>
                 <td><Ltr>{format(bucket.value)}</Ltr></td>
               </tr>

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { CollapsibleCard } from "@/components/collapsible-card";
 import { FloorButton } from "@/components/floor-button";
 import { Icon } from "@/components/icons";
@@ -10,14 +10,17 @@ import { OrderDetailOverlay } from "@/components/order-detail";
 import { useSortedPages } from "@/components/sort-table";
 import { ScreenGate } from "@/components/screen-gate";
 import { Badge, Banner, Ltr, Page, PageHeader } from "@/components/ui";
+import { countMetric, SeriesOverlay } from "@/components/series-overlay";
 import { StatusLink } from "@/components/status-link";
 import { useFeedback } from "@/components/ui-feedback";
 import { WaitingNotice } from "@/components/waiting-notice";
+import { addDays } from "@/domain/forecast";
 import { statusOrder } from "@/domain/status-tone";
 import { he } from "@/i18n/he";
 import type { FailureRow } from "@/lib/failure-text";
 import { humanError } from "@/lib/human-error";
-import { formatWarehouseStamp } from "@/lib/warehouse-time";
+import type { Period } from "@/lib/period";
+import { formatWarehouseStamp, warehouseDay } from "@/lib/warehouse-time";
 import {
   throughputStepsFor,
   type ThroughputBucket,
@@ -79,6 +82,16 @@ export default function OpsPage() {
   );
 }
 
+/** One column of the chart. A day opens into its hours; an hour is the smallest step. */
+function Bar({ className, onOpen, children }: { className: string; onOpen?: () => void; children: ReactNode }) {
+  if (!onOpen) return <div className={className}>{children}</div>;
+  return (
+    <button type="button" className={className} onClick={onOpen}>
+      {children}
+    </button>
+  );
+}
+
 function OpsDashboard() {
   const { prompt, toast } = useFeedback();
   const [counts, setCounts] = useState<Record<string, number> | null>(null);
@@ -92,6 +105,7 @@ function OpsDashboard() {
   const [openOrderId, setOpenOrderId] = useState<string | null>(null);
   const [throughputUnit, setThroughputUnit] = useState<ThroughputUnit>("hours");
   const [throughputStep, setThroughputStep] = useState<ThroughputStep>(1);
+  const [openPeriod, setOpenPeriod] = useState<Period | null>(null);
   const [buckets, setBuckets] = useState<ThroughputBucket[]>([]);
 
   useEffect(() => {
@@ -334,7 +348,20 @@ function OpsDashboard() {
                 /^\d{2}\/\d{2}$/.test(row.label) ||
                 index === buckets.length - 1;
               return (
-                <div key={row.start} className={`chart-col ${showLabel ? "" : "is-muted"}`}>
+                <Bar
+                  key={row.start}
+                  className={`chart-col ${showLabel ? "" : "is-muted"}`}
+                  onOpen={
+                    throughputUnit === "days"
+                      ? () => {
+                          const from = warehouseDay(new Date(row.start));
+                          const last = addDays(from, throughputStep - 1);
+                          const today = warehouseDay();
+                          setOpenPeriod({ from, to: last > today ? today : last });
+                        }
+                      : undefined
+                  }
+                >
                   <span className="text-[11px] font-bold text-[var(--text-muted)]">{row.count}</span>
                   <div
                     className={`chart-bar ${row.count === maxBucket && row.count > 0 ? "hot" : ""}`}
@@ -343,7 +370,7 @@ function OpsDashboard() {
                   <Ltr>
                     <span className="chart-label">{row.label}</span>
                   </Ltr>
-                </div>
+                </Bar>
               );
             })}
           </div>
@@ -484,6 +511,15 @@ function OpsDashboard() {
           <FailureSummary rows={deadLetters} />
         </CollapsibleCard>
       </div>
+      {openPeriod && (
+        <SeriesOverlay
+          title={he.ops.throughput}
+          query="kind=completed"
+          metrics={countMetric(he.ops.completed)}
+          period={openPeriod}
+          onClose={() => setOpenPeriod(null)}
+        />
+      )}
       <OrderDetailOverlay orderId={openOrderId} onClose={() => setOpenOrderId(null)} />
     </Page>
   );

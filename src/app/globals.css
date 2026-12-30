@@ -1546,3 +1546,6 @@ body {
 .sort-button.is-active { font-weight: 700; color: var(--text); }
 .sort-button > span { font-size: 10px; }
 .sort-button:hover { text-decoration: underline; }
+
+.columns-slot.is-link { cursor: pointer; }
+button.chart-col { font: inherit; cursor: pointer; }

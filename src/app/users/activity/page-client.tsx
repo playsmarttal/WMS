@@ -6,6 +6,7 @@ import { Suspense, useState, type ReactNode } from "react";
 import { ColumnChart } from "@/components/column-chart";
 import { LoadError } from "@/components/load-error";
 import { Pagination, usePage, usePageSize } from "@/components/pagination";
+import { countMetric, SeriesOverlay } from "@/components/series-overlay";
 import { SortHeader, useSort, useSortedPages } from "@/components/sort-table";
 import { PeriodPicker } from "@/components/period-picker";
 import { ScreenGate } from "@/components/screen-gate";
@@ -181,6 +182,7 @@ function AllUsers({ period, picker }: { period: Period; picker: ReactNode }) {
 
 function OneUser({ userId, period, picker }: { userId: string; period: Period; picker: ReactNode }) {
   const pageSize = usePageSize();
+  const [open, setOpen] = useState<Period | null>(null);
   const [sort, setSort] = useState<Sort>({ column: "date", direction: "desc" });
   const order = `${sort.column}:${sort.direction}`;
   const [page, setPage] = usePage(`${period.from}|${period.to}|${order}`);
@@ -235,6 +237,7 @@ function OneUser({ userId, period, picker }: { userId: string; period: Period; p
                     title={data.days[0].from === data.days[0].to ? text.perDay : text.perWeek}
                     valueLabel={text.count}
                     buckets={data.days}
+                    onPick={(bucket) => setOpen({ from: bucket.from, to: bucket.to })}
                   />
                 </Card>
                 <Card className="space-y-4">
@@ -283,6 +286,15 @@ function OneUser({ userId, period, picker }: { userId: string; period: Period; p
             </>
           )}
         </div>
+      )}
+      {open && (
+        <SeriesOverlay
+          title={user?.name ?? text.title}
+          query={`kind=activity&id=${userId}`}
+          metrics={countMetric(text.count)}
+          period={open}
+          onClose={() => setOpen(null)}
+        />
       )}
     </>
   );
