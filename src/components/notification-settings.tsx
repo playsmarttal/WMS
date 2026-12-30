@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
+import { NoticePeople } from "@/components/notice-people";
 import { Banner, Button, TextInput } from "@/components/ui";
 import { channelName } from "@/components/test-notice-form";
 import {
@@ -121,7 +122,11 @@ export function NotificationSettings({ rows }: { rows: SettingRow[] }) {
           </div>
         )}
       </div>
+      <NoticePeople channelsOn={on} />
       {on.length > 0 && (
+        <details className="grid gap-3">
+          <summary className="min-h-11 cursor-pointer py-2 font-bold">{he.alerts.extra}</summary>
+          <p className="page-sub mb-3">{he.alerts.extraHint}</p>
         <div className="grid items-start gap-3 lg:grid-cols-2">
           {on.flatMap((channel) =>
             rows
@@ -129,6 +134,7 @@ export function NotificationSettings({ rows }: { rows: SettingRow[] }) {
               .map((row) => <RecipientFields key={row.key} channel={channel} row={row} />),
           )}
         </div>
+        </details>
       )}
     </section>
   );

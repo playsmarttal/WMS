@@ -605,6 +605,17 @@ export const outboundMessages = pgTable("outbound_messages", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** An empty address follows the user's own details. */
+export const noticePeople = pgTable("notice_people", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  kinds: text("kinds").array().notNull().default([]),
+  channels: text("channels").array().notNull().default([]),
+  email: text("email"),
+  telegram: text("telegram"),
+  whatsapp: text("whatsapp"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const deadLetters = pgTable("dead_letters", {
   id: uuid("id").defaultRandom().primaryKey(),
   kind: text("kind").notNull(),

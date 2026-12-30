@@ -33,10 +33,12 @@ import {
 import { allocateOrder } from "@/domain/allocate";
 import { recordAudit } from "@/domain/audit";
 import { revokeSessions } from "@/domain/session-lifecycle";
+import { listNoticePeople } from "@/domain/notice-people";
 import {
   enabledNotifyChannels,
   invalidRecipients,
   parseRecipientList,
+  peopleAddresses,
   RECIPIENT_SETTINGS,
   type NotifyChannel,
 } from "@/domain/notify";
@@ -174,6 +176,24 @@ async function phonesForEmails(emails: string[]) {
     .map((row) => row.phone as string);
 }
 
+/** An alert must never stop the order that caused it, for example before the table exists. */
+async function noticePeople() {
+  try {
+    return (await listNoticePeople()).people;
+  } catch (error) {
+    console.error("alert choices were not read", error);
+    return [];
+  }
+}
+
+/** People chosen for this alert, together with the general lists. */
+async function recipientsFor(kind: string, channel: NotifyChannel, emailRecipients: string[]) {
+  const people = peopleAddresses(await noticePeople(), kind, channel);
+  // About one user, so it goes only to the admins who asked for it.
+  const general = kind === "password_request" ? [] : await recipientsForChannel(channel, emailRecipients);
+  return [...new Set([...people, ...general])];
+}
+
 async function recipientsForChannel(channel: NotifyChannel, emailRecipients: string[]) {
   if (channel === "email") return emailRecipients;
   if (channel === "telegram") return parseRecipientList(await setting("telegram_chat_ids", ""));
@@ -199,18 +219,22 @@ export async function listNotifyChannels() {
   const enabled = new Set(enabledNotifyChannels(settingsMap));
   const remote = await notifyChannelStatus();
   const modes = new Map(remote.channels.map((row) => [row.channel, row.mode]));
+  const people = await noticePeople();
+  const withPeople = (list: string, channel: NotifyChannel, kinds: string[]) =>
+    [...new Set([...parseRecipientList(list), ...kinds.flatMap((kind) => peopleAddresses(people, kind, channel))])].join(", ");
+  const both = ["gift_out_of_stock", "integration_failed"];
   return (["email", "telegram", "whatsapp"] as const).map((channel) => ({
     channel,
     enabled: enabled.has(channel),
     mode: modes.get(channel) ?? "simulated",
     recipients:
       channel === "email"
-        ? settingsMap.gift_notice_recipients
+        ? withPeople(settingsMap.gift_notice_recipients, channel, ["gift_out_of_stock"])
         : channel === "telegram"
-          ? settingsMap.telegram_chat_ids
-          : settingsMap.whatsapp_recipients,
+          ? withPeople(settingsMap.telegram_chat_ids, channel, both)
+          : withPeople(settingsMap.whatsapp_recipients, channel, both),
     // Email has a second list, for failed integrations.
-    failureRecipients: channel === "email" ? opsRecipients : null,
+    failureRecipients: channel === "email" ? withPeople(opsRecipients, channel, ["integration_failed"]) : null,
   }));
 }
 
@@ -255,8 +279,10 @@ export async function sendNotice(input: {
   const rows = [];
   for (const channel of channels) {
     const recipients =
-      input.recipientsByChannel?.[channel] ?? (await recipientsForChannel(channel, input.recipients));
+      input.recipientsByChannel?.[channel] ?? (await recipientsFor(input.kind, channel, input.recipients));
     if (recipients.length === 0) {
+      // One line is enough to show that nobody gets password requests.
+      if (input.kind === "password_request" && channel !== "email") continue;
       rows.push(
         await recordOutbound({
           kind: input.kind,

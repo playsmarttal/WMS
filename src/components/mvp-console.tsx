@@ -680,6 +680,7 @@ function renderCell(column: string, value: unknown, row: Row) {
     if (value === "order") return he.mvp.historyOrder;
     if (value === "gift_out_of_stock") return he.mvp.kindGiftOos;
     if (value === "integration_failed") return he.mvp.kindIntegrationFailed;
+    if (value === "password_request") return he.mvp.kindPasswordRequest;
     if (value === "test_notice") return he.mvp.kindTestNotice;
     if (value === "channel_update") return he.mvp.kindChannelUpdate;
     if (typeof value === "string" && value.startsWith("notify:")) {
