@@ -95,6 +95,8 @@ export const users = pgTable("users", {
   phone: text("phone"),
   googleSubject: text("google_subject"),
   active: boolean("active").notNull().default(true),
+  /** Raised to end every session this person has open. */
+  sessionVersion: integer("session_version").notNull().default(1),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
