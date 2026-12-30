@@ -84,6 +84,41 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
   }, [toast]);
 
+  // Screens stay in memory, so moving between them does not always ask the
+  // server. Check on every move, and on coming back to the tab, that the person
+  // is still signed in and still has the same roles.
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return;
+    const stop = new AbortController();
+    async function check() {
+      try {
+        const res = await fetch("/api/session", { signal: stop.signal });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (stop.signal.aborted) return;
+        if (data.user?.id !== userId) {
+          setUser(null);
+          setUsers([]);
+          toast(he.access.sessionEnded, "error");
+          return;
+        }
+        setUser((current) => (JSON.stringify(current) === JSON.stringify(data.user) ? current : data.user));
+      } catch {
+        /* offline: the scans wait on the device, so the person stays on the screen */
+      }
+    }
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void check();
+    };
+    void check();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      stop.abort();
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [pathname, userId, toast]);
+
   const signOut = useCallback(async () => {
     try {
       await fetch("/api/session", { method: "DELETE" });
