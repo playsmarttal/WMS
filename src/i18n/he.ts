@@ -394,6 +394,8 @@ export const he = {
       password_set: "נקבעה סיסמה",
       passkey_added: "נוסף מכשיר עם טביעת אצבע",
       passkey_removed: "הוסר מכשיר עם טביעת אצבע",
+      view_as_started: "התחילה צפייה בתור תפקיד",
+      view_as_ended: "הסתיימה צפייה בתור תפקיד",
       sign_in_cleared: "אופסו סיסמה ומכשירים",
       product_created: "מוצר נוסף",
       product_updated: "מוצר עודכן",
@@ -657,6 +659,14 @@ export const he = {
     removeBody: "אי אפשר יהיה להיכנס איתו עד שיתווסף שוב.",
     removed: "המכשיר הוסר",
     allOff: "כרגע אפשר להיכנס רק עם Google. מנהל יכול להפעיל דרכים נוספות בהגדרות.",
+  },
+  viewAs: {
+    label: "צפייה בתור תפקיד",
+    choose: "התפקידים שלי",
+    now: "אתם רואים את המערכת בתור {role}.",
+    note: "הפעולות אמיתיות ונרשמות על שמכם.",
+    back: "חזרה לתפקיד שלי",
+    adminOnly: "רק מנהל יכול לצפות בתור תפקיד אחר",
   },
   access: {
     readOnly: "צפייה בלבד",

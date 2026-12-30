@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { Icon } from "@/components/icons";
 import { useSession } from "@/components/session-context";
 import { Badge } from "@/components/ui";
+import { ViewAsBar, ViewAsPicker } from "@/components/view-as";
 import { canAccess, isReadOnly, roleLabel } from "@/domain/access";
 import { he } from "@/i18n/he";
 import { crumbFor, HOME_NAV, NAV_ITEMS, scannerLabelFor } from "@/lib/nav";
@@ -187,6 +188,7 @@ export function AppHeader({ children }: { children: ReactNode }) {
                   {readThemePreference() === theme ? " ·" : ""}
                 </button>
               ))}
+              <ViewAsPicker />
               <Link href="/account" role="menuitem" onClick={() => setMenuOpen(false)}>
                 <Icon name="key" size={18} />
                 {he.userMenu.account}
@@ -266,6 +268,7 @@ export function AppHeader({ children }: { children: ReactNode }) {
             <span className="system-chip">{he.shell.systemActive}</span>
           </div>
         </div>
+        <ViewAsBar />
         {children}
       </div>
     </div>

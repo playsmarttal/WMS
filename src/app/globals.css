@@ -1497,3 +1497,14 @@ body {
   stroke-width: 6;
   opacity: 0.35;
 }
+
+.view-as-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 8px 16px;
+  background: var(--warning-soft);
+  color: var(--text);
+}
