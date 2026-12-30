@@ -786,6 +786,17 @@ test("a holiday rise is learned and moves with the holiday", () => {
   assert.ok(result.rows[0].expected[2] > result.rows[0].expected[0] * 1.7);
 });
 
+test("growing sales in a short history are not mistaken for a holiday", () => {
+  const today = "2026-12-30";
+  const day = (ago: number) => addDays(today, -ago);
+  const steady = Array.from({ length: 70 }, (_, i) => ({ productId: "a", day: day(i + 1), quantity: 1 }));
+  // The rest of the shop only took off after Hanukkah.
+  const others = Array.from({ length: 70 }, (_, i) => ({ productId: "b", day: day(i + 1), quantity: i < 14 ? 60 : 5 }));
+  const items = [forecastItem, { ...forecastItem, productId: "b", sku: "PS-B" }];
+  const { rows } = buildForecast(items, [...steady, ...others], { ...forecastOptions, today });
+  assert.equal(rows.find((row) => row.productId === "a")?.next28, 28);
+});
+
 test("the check on past weeks never sees the weeks it is checked against", () => {
   const quiet = steadySales(30).filter((sale) => sale.day < addDays(forecastOptions.today, -56));
   const loud = steadySales(8, 10);
