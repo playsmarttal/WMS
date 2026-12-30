@@ -587,6 +587,7 @@ export const he = {
     current: "מחובר עכשיו",
   },
   access: {
+    readOnly: "צפייה בלבד",
     deniedTitle: "אין הרשאה למסך הזה",
     deniedBody: "המסך נשאר סגור כי התפקיד הנוכחי לא כולל אותו.",
     screen: "מסך",

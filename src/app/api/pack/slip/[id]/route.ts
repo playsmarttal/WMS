@@ -8,7 +8,7 @@ import { escapeHtml } from "@/lib/security";
 
 export async function GET(req: Request, context: { params: Promise<{ id: string }> }) {
   await connection();
-  const auth = await withUser(req, [...SCREEN_ROLES.pack]);
+  const auth = await withUser(req, [...SCREEN_ROLES.pack], { qa: false });
   if (auth instanceof NextResponse) return auth;
   const { id } = await context.params;
   const db = getDb();

@@ -35,6 +35,7 @@ export const ROLE_LABELS: Record<string, string> = {
   receiving: "קבלה",
   purchasing: "רכש",
   developer: "פיתוח",
+  qa: "בדיקות",
 };
 
 /** Roles an admin can give. The older "ops" role means the same as "operations". */
@@ -47,6 +48,7 @@ export const ASSIGNABLE_ROLES = [
   "marketing",
   "purchasing",
   "developer",
+  "qa",
   "admin",
 ] as const;
 
@@ -54,9 +56,25 @@ export function roleLabel(role: string) {
   return ROLE_LABELS[role] ?? role;
 }
 
+/**
+ * QA sees every working screen and changes nothing. Screens that only an admin
+ * opens (users, settings, policies) stay closed.
+ */
+export function qaMayRead(roles: string[], allowed: readonly string[]) {
+  return roles.includes("qa") && allowed.some((role) => role !== "admin");
+}
+
+/** True for someone who can only look. A second role gives them that role's actions. */
+export function isReadOnly(roles: string[]) {
+  return roles.length > 0 && roles.every((role) => role === "qa");
+}
+
+export const READ_ONLY_TEXT = "תפקיד הבדיקות הוא לצפייה בלבד. שום דבר לא השתנה.";
+
 export function canAccess(roles: string[], screen: Screen) {
   if (roles.includes("admin")) return true;
   const allowed: readonly string[] = SCREEN_ROLES[screen];
+  if (qaMayRead(roles, allowed)) return true;
   const held = new Set(roles);
   if (held.has("operations")) held.add("ops");
   if (held.has("ops")) held.add("operations");

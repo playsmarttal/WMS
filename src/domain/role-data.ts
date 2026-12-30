@@ -47,3 +47,23 @@ export function lookupsFor<L>(
       : [],
   };
 }
+
+const PACK_CONTACT_FIELDS = [
+  "recipientPhone",
+  "shipStreet",
+  "shipHouseNumber",
+  "shipFloor",
+  "shipApartment",
+] as const;
+
+/** A tester sees the packing screen without the customer's phone and street. */
+export function packTaskFor<T extends Record<(typeof PACK_CONTACT_FIELDS)[number], unknown>>(
+  roles: string[],
+  task: T,
+): Partial<T> {
+  const visible: Partial<T> = { ...task };
+  if (!holds(roles, ORDER_CONTACT_ROLES)) {
+    for (const field of PACK_CONTACT_FIELDS) delete visible[field];
+  }
+  return visible;
+}

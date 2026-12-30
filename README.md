@@ -156,3 +156,7 @@ To change who sees what, edit `src/domain/bi-views.ts`.
 - **Influencers** are matched by coupon code. Cancelled and returned orders do not count. Commission is a percentage of sales after discounts.
 - **Forecast:** cancelled orders are ignored; gifts count, because they use stock. Rises before Hanukkah, Purim, Passover, Rosh Hashana and the start of the school year are learned once there are 26 weeks of history, and follow the Hebrew calendar.
 - **Limits:** weeks when a product was out of stock look like low demand, delivery time is one value for all suppliers, and only shop catalogue products have a category.
+
+## QA role
+
+`qa` ("בדיקות") opens every working screen and changes nothing: the server refuses every change. Users, settings and policies stay closed, and customer phones and street addresses are not sent. On staging, give testers "ניהול" instead, so they can test actions. A second role adds that role's actions.
