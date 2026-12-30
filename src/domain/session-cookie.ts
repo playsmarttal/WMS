@@ -63,6 +63,17 @@ export function openSession(secret: string, cookie: string | undefined, now = Da
   }
 }
 
+/** When a valid cookie was issued, in milliseconds. */
+export function sessionStart(secret: string, cookie: string | undefined, now = Date.now()): number | null {
+  if (!cookie || !openSession(secret, cookie, now)) return null;
+  const { iat } = JSON.parse(Buffer.from(cookie.trim().split(".")[1], "base64url").toString("utf8"));
+  return Number.isInteger(iat) ? iat * 1000 : null;
+}
+
+export async function readSessionStart(cookie: string | undefined): Promise<number | null> {
+  return sessionStart(await sessionSecret(), cookie);
+}
+
 export async function signSession(claims: SessionClaims): Promise<string> {
   return sealSession(await sessionSecret(), claims);
 }

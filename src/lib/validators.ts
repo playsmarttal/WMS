@@ -154,3 +154,23 @@ export function parseBody<T>(schema: z.ZodType<T>, data: unknown): T {
   }
   return result.data;
 }
+
+const password = z.string().min(1).max(200);
+/** A reply from the browser's passkey dialog. The passkey library checks its contents. */
+const passkeyReply = z.looseObject({
+  id: z.string().min(1).max(2000),
+  rawId: z.string().min(1).max(2000),
+  type: z.literal("public-key"),
+  response: z.looseObject({ clientDataJSON: z.string().min(1).max(20_000) }),
+  clientExtensionResults: z.looseObject({}),
+});
+
+export const passwordSignInSchema = z.object({ login: z.string().trim().min(1).max(200), password });
+export const passwordForgotSchema = z.object({ login: z.string().trim().min(1).max(200) });
+export const passwordResetSchema = z.object({ token: z.string().min(20).max(100), password });
+export const passwordChangeSchema = z.object({ current: password.optional(), next: password });
+export const passkeySignInSchema = z.object({ response: passkeyReply });
+export const passkeyAddSchema = z.object({ response: passkeyReply, name: z.string().trim().min(1).max(60) });
+export const passkeyRemoveSchema = z.object({ id: z.string().min(1).max(2000) });
+export const userSignInSchema = z.object({ userId: uuid, action: z.enum(["link", "clear"]) });
+export const userSignInQuerySchema = z.object({ user: uuid });

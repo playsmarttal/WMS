@@ -27,6 +27,10 @@ type SessionApi = {
   ready: boolean;
   localSignIn: boolean;
   googleConfigured: boolean;
+  passwordSignIn: boolean;
+  passkeySignIn: boolean;
+  /** Takes over after a sign-in that the login screen did itself. */
+  accept: (user: SessionUser) => void;
   switchTo: (email: string) => Promise<boolean>;
   signOut: () => Promise<void>;
 };
@@ -48,6 +52,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [localSignIn, setLocalSignIn] = useState(false);
   const [googleConfigured, setGoogleConfigured] = useState(false);
+  const [methods, setMethods] = useState({ password: false, passkey: false });
   // router.refresh() navigates to the current URL. Calling it before the
   // login page's router.push("/") lets that refresh commit in place of the
   // move home. Refresh only after the path has actually changed.
@@ -64,6 +69,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setUsers(data.users ?? []);
         setLocalSignIn(Boolean(data.localSignIn));
         setGoogleConfigured(Boolean(data.googleConfigured));
+        setMethods({ password: Boolean(data.passwordSignIn), passkey: Boolean(data.passkeySignIn) });
       })
       .catch((err: Error) => {
         if (!stop) toast(humanError(err.message), "error");
@@ -84,6 +90,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
     setUser(null);
     setUsers([]);
+  }, []);
+
+  const accept = useCallback((next: SessionUser) => {
+    setUser(next);
+    refreshAfterLeave.current = true;
   }, []);
 
   const switchTo = useCallback(
@@ -119,7 +130,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [pathname, router]);
 
   return (
-    <SessionContext.Provider value={{ user, users, ready, localSignIn, googleConfigured, switchTo, signOut }}>
+    <SessionContext.Provider
+      value={{
+        user,
+        users,
+        ready,
+        localSignIn,
+        googleConfigured,
+        passwordSignIn: methods.password,
+        passkeySignIn: methods.passkey,
+        accept,
+        switchTo,
+        signOut,
+      }}
+    >
       {children}
     </SessionContext.Provider>
   );

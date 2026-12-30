@@ -12,6 +12,15 @@ import { getDb } from "../src/db";
 import { channels, locations, orderLines, orders, products, users } from "../src/db/schema";
 import { stockForecast } from "../src/domain/forecast-data";
 import { salesInsights } from "../src/domain/insights-data";
+import {
+  changePassword,
+  clearSignIn,
+  createAdminLink,
+  redeemPasswordLink,
+  requestPasswordLink,
+  signInState,
+  signInWithPassword,
+} from "../src/domain/sign-in";
 import { createSimulatedOrder } from "../src/domain/orders";
 import { completePick, scanPickLine, startPick } from "../src/domain/pick";
 import { completePack, scanPackLine, startPack } from "../src/domain/pack";
@@ -618,6 +627,57 @@ async function main() {
     if (JSON.stringify(answer).includes(phone)) throw new Error("a customer phone left the server");
     const sales = await salesInsights({ source: "real", view: "sales", days: 28 });
     if (sales.insights?.influencers.length !== 0) throw new Error("the sales view shows commissions");
+  });
+
+  await scenario("password sign-in: links work once, wrong tries lock, and turning it off stops it", async () => {
+    const stamp = Date.now();
+    const [admin] = await db.select().from(users).where(eq(users.email, "tal@playsmart.local")).limit(1);
+    const email = `pw-${stamp}@playsmart.local`;
+    const username = `pw${stamp}`;
+    const [person] = await db.insert(users).values({ name: "בדיקת סיסמה", email, username }).returning();
+    const refused = async (work: Promise<unknown>, what: string) => {
+      const ok = await work.then(() => true, () => false);
+      if (ok) throw new Error(`accepted: ${what}`);
+    };
+    const good = "ענן כחול מעל המחסן";
+    await saveSetting("login_password", "0", admin.id);
+    await refused(createAdminLink(person.id, admin.id), "a link while passwords are off");
+    await saveSetting("login_password", "1", admin.id);
+    try {
+      const { token } = await createAdminLink(person.id, admin.id);
+      await refused(redeemPasswordLink(token, "short"), "a weak password");
+      const [before] = await db.select().from(users).where(eq(users.id, person.id));
+      const both = await Promise.allSettled([redeemPasswordLink(token, good), redeemPasswordLink(token, good)]);
+      if (both.filter((result) => result.status === "fulfilled").length !== 1) throw new Error("a link worked twice");
+      const [after] = await db.select().from(users).where(eq(users.id, person.id));
+      if (after.sessionVersion <= before.sessionVersion) throw new Error("old sessions stayed open");
+
+      if ((await signInWithPassword(email.toUpperCase(), good)).id !== person.id) throw new Error("email sign-in");
+      if ((await signInWithPassword(` ${username} `, good)).id !== person.id) throw new Error("username sign-in");
+      await refused(signInWithPassword("nobody-here", good), "an unknown name");
+
+      const links = [];
+      for (let i = 0; i < 4; i += 1) links.push(await requestPasswordLink(email));
+      if (!links[2] || links[3]) throw new Error("reset emails are not limited to 3 an hour");
+      if ((await requestPasswordLink("nobody-here")) !== null) throw new Error("a link for an unknown name");
+
+      await refused(changePassword(person.id, { current: "wrong", next: `${good} שוב`, recent: true }), "a wrong current password");
+      await changePassword(person.id, { current: good, next: `${good} שוב`, recent: false });
+      await refused(redeemPasswordLink(links[2].token, good), "a link from before the password changed");
+
+      await Promise.allSettled(Array.from({ length: 8 }, () => signInWithPassword(email, "wrong wrong wrong")));
+      await refused(signInWithPassword(email, `${good} שוב`), "the right password while locked");
+
+      await db.update(users).set({ active: false }).where(eq(users.id, person.id));
+      await refused(createAdminLink(person.id, admin.id), "a link for a disabled user");
+      await db.update(users).set({ active: true }).where(eq(users.id, person.id));
+      await clearSignIn(person.id, admin.id);
+      if ((await signInState(person.id)).passwordSince) throw new Error("the password was not cleared");
+      await refused(changePassword(person.id, { next: good, recent: false }), "a first password without a recent sign-in");
+    } finally {
+      await saveSetting("login_password", "0", admin.id);
+    }
+    await refused(signInWithPassword(email, good), "a password while passwords are off");
   });
 
   await scenario("seeded users exist", async () => {

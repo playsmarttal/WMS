@@ -10,7 +10,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { user, ready } = useSession();
   const path = usePathname();
   const router = useRouter();
-  const onLogin = path === "/login";
+  const onLogin = path === "/login" || path.startsWith("/login/");
   const onShopRedirect = path === "/shop" || path.startsWith("/shop/");
 
   useEffect(() => {

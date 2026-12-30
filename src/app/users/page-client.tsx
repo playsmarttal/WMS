@@ -9,6 +9,7 @@ import { ScreenGate } from "@/components/screen-gate";
 import { useSession } from "@/components/session-context";
 import { Badge, Button, Field, Ltr, Page, PageHeader, TextInput } from "@/components/ui";
 import { useFeedback } from "@/components/ui-feedback";
+import { UserSignIn } from "@/components/user-sign-in";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { ASSIGNABLE_ROLES, roleLabel } from "@/domain/access";
 import { he } from "@/i18n/he";
@@ -263,6 +264,7 @@ function UserForm({ person, onDone }: { person: Person | null; onDone: () => voi
         )}
       </div>
       {isSelf && <p className="page-sub">{text.self}</p>}
+      {person && <UserSignIn userId={person.id} active={person.active} isSelf={isSelf} />}
     </form>
   );
 }

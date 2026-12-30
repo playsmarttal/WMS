@@ -37,6 +37,7 @@ export const NAV_ITEMS: NavItem[] = [
 export const HOME_NAV = NAV_ITEMS[0];
 
 export function crumbFor(path: string) {
+  if (path.startsWith("/account")) return he.userMenu.account;
   if (path.startsWith("/pick/")) return he.pick.taskTitle;
   if (path.startsWith("/pack/")) return he.pack.title;
   if (path.startsWith("/locations")) return he.mvp.putawayTitle;
