@@ -705,6 +705,7 @@ export const he = {
     adminOnly: "רק מנהל יכול לצפות בתור תפקיד אחר",
   },
   access: {
+    sessionEnded: "החיבור הסתיים. יש להיכנס שוב.",
     readOnly: "צפייה בלבד",
     deniedTitle: "אין הרשאה למסך הזה",
     deniedBody: "המסך נשאר סגור כי התפקיד הנוכחי לא כולל אותו.",
