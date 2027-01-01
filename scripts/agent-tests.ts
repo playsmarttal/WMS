@@ -2,18 +2,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type Anthropic from "@anthropic-ai/sdk";
 import { answer, type Model } from "../src/modules/agent/answer";
-import { agentConfig, isFromTelegram, webhookSecret } from "../src/modules/agent/config";
-import { splitText } from "../src/modules/agent/telegram";
+import { claudeKey, codeBotToken, isFromTelegram, webhookSecret } from "../src/modules/agent/config";
 import { matches, runTool, toolsFor } from "../src/modules/agent/tools";
 
 const env = (values: Record<string, string>) => values as unknown as NodeJS.ProcessEnv;
 const message = (stop_reason: string, content: unknown[]) => ({ stop_reason, content }) as unknown as Anthropic.Message;
 const say = (text: string) => message("end_turn", [{ type: "text", text }]);
 
-test("the agent is off until both secrets are set, and trusts only Telegram", () => {
-  assert.equal(agentConfig(env({ CLAUDE_BOT_TOKEN: "1:a" })), null);
-  assert.equal(agentConfig(env({ ANTHROPIC_API_KEY: "k" })), null);
-  assert.ok(agentConfig(env({ CLAUDE_BOT_TOKEN: "1:a", ANTHROPIC_API_KEY: "k" })));
+test("each part is off without its own secret, and trusts only Telegram", () => {
+  assert.equal(claudeKey(env({ CLAUDE_BOT_TOKEN: "1:a" })), null);
+  assert.equal(codeBotToken(env({ ANTHROPIC_API_KEY: "k", CLAUDE_BOT_TOKEN: " " })), null);
   assert.equal(isFromTelegram(webhookSecret("1:a"), "1:a"), true);
   for (const wrong of [null, "", "x", webhookSecret("2:b")]) assert.equal(isFromTelegram(wrong, "1:a"), false);
 });
@@ -57,11 +55,8 @@ test("a role without tools still gets an answer, and a refusal is not passed on"
   assert.equal((await answer(async () => message("refusal", []), [], "2027-01-01", [])).text, null);
 });
 
-test("search words match in any order, and long answers are cut between lines", () => {
+test("search words match in any order", () => {
   assert.equal(matches("אדומה בובה", ["בובה גדולה אדומה", null]), true);
   assert.equal(matches("כחולה", ["בובה אדומה"]), false);
   assert.equal(matches(undefined, ["x"]), true);
-  assert.deepEqual(splitText("aaaa\nbbbb", 6), ["aaaa", "bbbb"]);
-  assert.deepEqual(splitText("abcdefgh", 3), ["abc", "def", "gh"]);
-  assert.deepEqual(splitText("  "), []);
 });

@@ -9,14 +9,13 @@ import { he } from "@/i18n/he";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { telegramBotName } from "@/lib/service-clients";
 import { answer, type Turn } from "./answer";
-import { agentConfig } from "./config";
-import { botName, sendText, setWebhook, showTyping } from "./telegram";
+import { claudeKey, codeBotToken } from "./config";
+import { botName, sendText, setWebhook } from "./telegram";
 
-export { agentConfig, isFromTelegram } from "./config";
+export { codeBotToken, isFromTelegram } from "./config";
 
 export type Update = {
-  update_id: number;
-  message?: { text?: string; chat: { id: number; type: string } };
+  message?: { chat: { id: number; type: string } };
 };
 
 const text = he.agent;
@@ -54,7 +53,7 @@ function recentTurns(chatId: number, now: number): Turn[] {
   return chats.get(chatId)?.turns ?? [];
 }
 
-async function respond(chatId: number, question: string | undefined, config: { botToken: string; apiKey: string }) {
+async function respond(chatId: number, question: string | null, apiKey: string) {
   const person = await personOf(chatId);
   if (!person) return text.unknown;
   if (!question) return text.textOnly;
@@ -68,10 +67,8 @@ async function respond(chatId: number, question: string | undefined, config: { b
   if (!perPerson(person.id).ok) return text.tooMany;
 
   working.add(chatId);
-  const typing = setInterval(() => void showTyping(config.botToken, chatId), 4500);
   try {
-    void showTyping(config.botToken, chatId);
-    const client = new Anthropic({ apiKey: config.apiKey, timeout: 60_000, maxRetries: 2 });
+    const client = new Anthropic({ apiKey, timeout: 60_000, maxRetries: 2 });
     const turns: Turn[] = [...recentTurns(chatId, Date.now()), { role: "user", content: question }];
     const reply = await answer((params) => client.messages.create(params), person.roles, warehouseToday(), turns);
     // What was asked stays between the person and the bot. The log shows only what was read.
@@ -88,33 +85,38 @@ async function respond(chatId: number, question: string | undefined, config: { b
     });
     return reply.text;
   } finally {
-    clearInterval(typing);
     working.delete(chatId);
   }
 }
 
-export async function handleUpdate(update: Update) {
-  const config = agentConfig();
-  const message = update.message;
-  // In a group, everyone would read answers that only one person may see.
-  if (!config || !message || message.chat.type !== "private" || isRepeat(update.update_id)) return;
-  const chatId = message.chat.id;
+/** The answer to one message to the warehouse bot, or null when nothing should be sent. */
+export async function answerMessage(message: { updateId: number; chatId: number; text: string | null }) {
+  const apiKey = claudeKey();
+  if (!apiKey || isRepeat(message.updateId)) return null;
   try {
-    await sendText(config.botToken, chatId, await respond(chatId, message.text?.trim(), config));
+    return await respond(message.chatId, message.text, apiKey);
   } catch (error) {
     const status = error instanceof Anthropic.APIError ? error.status : undefined;
     console.error("agent did not answer", status ?? "", error instanceof Error ? error.message : error);
-    await sendText(config.botToken, chatId, text.failed).catch(() => undefined);
+    return text.failed;
   }
 }
 
-/** Asks Telegram to send the bot's messages here. Runs once, when the server starts. */
-export async function connectAgent(origin: string) {
-  const config = agentConfig();
-  if (!config) return;
-  const [own, warehouse] = await Promise.all([botName(config.botToken), telegramBotName()]);
+/** The Claude bot does not change code yet. It says so, and where to ask about the warehouse. */
+export async function handleCodeBotUpdate(update: Update) {
+  const token = codeBotToken();
+  const chat = update.message?.chat;
+  if (!token || chat?.type !== "private") return;
+  await sendText(token, chat.id, text.codeBot).catch((error) => console.error("claude bot did not answer", error));
+}
+
+/** Asks Telegram to send the Claude bot's messages here. Runs once, when the server starts. */
+export async function connectCodeBot(origin: string) {
+  const token = codeBotToken();
+  if (!token) return;
+  const [own, warehouse] = await Promise.all([botName(token), telegramBotName()]);
   // One bot has one reader. Taking over the warehouse bot would stop it connecting people.
   if (own === warehouse) throw new Error("CLAUDE_BOT_TOKEN is the warehouse bot's token");
-  await setWebhook(config.botToken, origin);
-  console.log(`agent connected to @${own}`);
+  await setWebhook(token, origin);
+  console.log(`claude bot connected to @${own}`);
 }
