@@ -38,15 +38,6 @@ export async function telegramBotName(): Promise<string | null> {
   }
 }
 
-export async function findTelegramChat(code: string) {
-  return (
-    await serviceJson<{ chat: { id: string; name: string } | null }>(`${notifyBaseUrl()}/telegram/find`, {
-      method: "POST",
-      body: JSON.stringify({ code }),
-    })
-  ).chat;
-}
-
 /**
  * Sends one email without saving its text. For sign-in links: anything sent the
  * normal way is kept and shown on the notices screen.

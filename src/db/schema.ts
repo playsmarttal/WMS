@@ -656,6 +656,17 @@ export const purchaseOrderDates = pgTable("purchase_order_dates", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** One-time links to the Telegram bot. The notify service fills in who opened one. */
+export const telegramLinks = pgTable("telegram_links", {
+  codeHash: text("code_hash").primaryKey(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  chatId: text("chat_id"),
+  chatName: text("chat_name"),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const deadLetters = pgTable("dead_letters", {
   id: uuid("id").defaultRandom().primaryKey(),
   kind: text("kind").notNull(),

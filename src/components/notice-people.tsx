@@ -232,6 +232,7 @@ function PersonForm({ person, channelsOn, onDone }: FormProps & { person: Notice
               {on && channel === "telegram" && !address.telegram && (
                 <TelegramConnect
                   group={person.contact}
+                  userId={person.contact ? undefined : person.id}
                   onFound={(id) => setAddress((current) => ({ ...current, telegram: id }))}
                 />
               )}

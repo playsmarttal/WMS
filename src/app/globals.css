@@ -1550,3 +1550,7 @@ body {
 
 .columns-slot.is-link { cursor: pointer; }
 button.chart-col { font: inherit; cursor: pointer; }
+
+.denied-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 12px 20px; align-items: center; }
+.denied-facts dt { color: var(--text-muted); }
+.denied-facts dd { display: flex; flex-wrap: wrap; gap: 6px; font-weight: 700; }

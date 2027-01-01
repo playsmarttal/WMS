@@ -49,6 +49,8 @@ export const supplySchema = z.union([
   z.object({ purchaseOrderId: uuid, expectedOn: daySchema.nullable() }),
 ]);
 
+export const onboardingSchema = z.object({ userId: uuid, action: z.enum(["send", "copy"]) });
+
 export const setUserActiveSchema = z.object({ id: uuid, active: z.boolean() });
 
 export const pickStartSchema = z.object({
