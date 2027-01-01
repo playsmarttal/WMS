@@ -29,6 +29,11 @@ services:
         sync: false
       - key: NOTIFY_URL
         sync: false
+      # Both turn the Claude bot on. Use a different bot from the warehouse alerts.
+      - key: CLAUDE_BOT_TOKEN
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
       - key: CHANNELS_URL
         sync: false
       - key: SHIPPING_URL
