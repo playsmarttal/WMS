@@ -3,7 +3,8 @@
 import { useEffect, type ReactNode } from "react";
 import { FloorLink } from "@/components/floor-button";
 import { WaitingNotice } from "@/components/waiting-notice";
-import { canAccess, roleLabel, SCREEN_ROLES, type Screen } from "@/domain/access";
+import { Badge } from "@/components/ui";
+import { canAccess, roleLabels, SCREEN_ROLES, type Screen } from "@/domain/access";
 import { he } from "@/i18n/he";
 import { useSession } from "./session-context";
 import { useFeedback } from "./ui-feedback";
@@ -61,8 +62,8 @@ const deniedToastKey = { current: "" };
 
 function Forbidden({ screen, roles }: { screen: Screen; roles: string[] }) {
   const { toast } = useFeedback();
-  const need = SCREEN_ROLES[screen].map(roleLabel).join(", ");
-  const yours = roles.map(roleLabel).join(", ") || he.access.none;
+  const need = roleLabels(["admin", ...SCREEN_ROLES[screen]]);
+  const yours = roleLabels(roles);
 
   useEffect(() => {
     const key = `${screen}:${roles.join(",")}`;
@@ -75,20 +76,14 @@ function Forbidden({ screen, roles }: { screen: Screen; roles: string[] }) {
     <main className="page max-w-xl">
       <h1 className="page-title text-[var(--danger)]">{he.access.deniedTitle}</h1>
       <p className="page-sub">{he.access.deniedBody}</p>
-      <div className="banner banner-danger">
-        <p>
-          <span className="font-semibold">{he.access.screen}: </span>
-          {SCREEN_LABEL[screen]}
-        </p>
-        <p className="mt-2">
-          <span className="font-semibold">{he.access.need}: </span>
-          {need}
-        </p>
-        <p className="mt-2">
-          <span className="font-semibold">{he.access.yours}: </span>
-          {yours}
-        </p>
-      </div>
+      <dl className="card card-pad denied-facts">
+        <dt>{he.access.screen}</dt>
+        <dd>{SCREEN_LABEL[screen]}</dd>
+        <dt>{he.access.need}</dt>
+        <dd>{need.map((name) => <Badge key={name}>{name}</Badge>)}</dd>
+        <dt>{yours.length > 1 ? he.access.yoursMany : he.access.yours}</dt>
+        <dd>{yours.length > 0 ? yours.map((name) => <Badge key={name} tone="info">{name}</Badge>) : he.access.none}</dd>
+      </dl>
       <FloorLink href="/" icon="home" className="w-full">
         {he.home}
       </FloorLink>

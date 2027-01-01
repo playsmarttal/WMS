@@ -88,6 +88,8 @@ export async function ensureMvpDefaults() {
     // Off until the owner turns them on. Google always works.
     ["login_password", "0"],
     ["login_passkey", "0"],
+    ["session_hours", "12"],
+    ["onboarding_email", "0"],
   ] as const;
   for (const [key, value] of settingDefaults) {
     const [row] = await db.select().from(settings).where(eq(settings.key, key)).limit(1);

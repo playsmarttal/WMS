@@ -1,35 +1,27 @@
-import { randomBytes } from "node:crypto";
 import { connection, NextResponse } from "next/server";
+import { createTelegramLink, linkedChat } from "@/domain/telegram-links";
 import { he } from "@/i18n/he";
 import { withUser } from "@/lib/api-auth";
-import { findTelegramChat, telegramBotName } from "@/lib/service-clients";
-import { parseBody, telegramCodeSchema } from "@/lib/validators";
+import { parseBody, telegramCodeSchema, uuid } from "@/lib/validators";
 
-/** A link that opens the warehouse bot. Whoever presses Start there can then be found by its code. */
+/** A link to the warehouse bot. With a user, their ID is saved as soon as they press Start. */
 export async function GET(req: Request) {
   await connection();
   const auth = await withUser(req, ["admin"], { qa: false });
   if (auth instanceof NextResponse) return auth;
-  const bot = await telegramBotName();
-  if (!bot) return NextResponse.json({ error: he.users.telegramNoBot }, { status: 400 });
-  const code = randomBytes(12).toString("base64url");
-  return NextResponse.json({
-    bot,
-    code,
-    link: `https://t.me/${bot}?start=${code}`,
-    groupLink: `https://t.me/${bot}?startgroup=${code}`,
+  const user = uuid.optional().safeParse(new URL(req.url).searchParams.get("user") ?? undefined);
+  if (!user.success) return NextResponse.json({ error: he.onboarding.noUser }, { status: 400 });
+  const link = await createTelegramLink({ userId: user.data, hours: 24 }).catch((error) => {
+    console.error("telegram link was not made", error);
+    return null;
   });
+  return link ? NextResponse.json(link) : NextResponse.json({ error: he.users.telegramNoBot }, { status: 400 });
 }
 
 export async function POST(req: Request) {
   await connection();
   const auth = await withUser(req, ["admin"]);
   if (auth instanceof NextResponse) return auth;
-  try {
-    const { code } = parseBody(telegramCodeSchema, await req.json());
-    return NextResponse.json({ chat: await findTelegramChat(code) });
-  } catch (error) {
-    console.error("telegram chat was not looked up", error);
-    return NextResponse.json({ error: he.users.telegramNoBot }, { status: 400 });
-  }
+  const { code } = parseBody(telegramCodeSchema, await req.json());
+  return NextResponse.json({ chat: await linkedChat(code) });
 }

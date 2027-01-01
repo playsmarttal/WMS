@@ -11,7 +11,16 @@ type Invite = { bot: string; code: string; link: string; groupLink: string };
  * Telegram gives no way to find a person by phone number. So the person opens a
  * link to the warehouse bot and presses Start, and the bot tells us their ID.
  */
-export function TelegramConnect({ group = false, onFound }: { group?: boolean; onFound: (id: string) => void }) {
+export function TelegramConnect({
+  group = false,
+  userId,
+  onFound,
+}: {
+  group?: boolean;
+  /** With it, the ID is also saved on the user without another step. */
+  userId?: string;
+  onFound: (id: string) => void;
+}) {
   const [invite, setInvite] = useState<Invite | null>(null);
   const [note, setNote] = useState<{ tone: "danger" | "success" | "info"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -30,7 +39,7 @@ export function TelegramConnect({ group = false, onFound }: { group?: boolean; o
 
   const start = () =>
     run(async () => {
-      const res = await fetch("/api/users/telegram");
+      const res = await fetch(`/api/users/telegram${userId ? `?user=${userId}` : ""}`);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? he.common.error);
       setInvite(data);

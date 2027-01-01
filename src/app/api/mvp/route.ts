@@ -1,6 +1,8 @@
 import { connection, NextResponse } from "next/server";
 import { lookupsFor, maskContactsFor } from "@/domain/role-data";
+import { onboardingIsAutomatic, sendOnboarding } from "@/domain/onboarding";
 import { withUser } from "@/lib/api-auth";
+import { trustedOrigin } from "@/lib/trusted-origin";
 import { parseBody, saveUserSchema, setUserActiveSchema, testNoticeSchema } from "@/lib/validators";
 import {
   adjustStock,
@@ -165,7 +167,18 @@ export async function POST(req: Request) {
   const actorId = auth.user.id;
   try {
     if (action === "saveUser") {
-      return NextResponse.json({ row: await saveUser({ ...parseBody(saveUserSchema, body), actorId }) });
+      const input = parseBody(saveUserSchema, body);
+      const row = await saveUser({ ...input, actorId });
+      if (input.id || !row || !(await onboardingIsAutomatic())) return NextResponse.json({ row });
+      // The user is already saved, so a letter that fails is reported and nothing is undone.
+      const onboarding = await sendOnboarding(row.id, trustedOrigin(req), actorId).then(
+        () => "sent",
+        (error) => {
+          console.error("join instructions failed", error instanceof Error ? error.message : error);
+          return "failed";
+        },
+      );
+      return NextResponse.json({ row, onboarding });
     }
     if (action === "setUserActive") {
       const { id, active } = parseBody(setUserActiveSchema, body);

@@ -56,6 +56,11 @@ export function roleLabel(role: string) {
   return ROLE_LABELS[role] ?? role;
 }
 
+/** Two roles can share one name, so each name appears once. */
+export function roleLabels(roles: readonly string[]) {
+  return [...new Set(roles.filter(Boolean).map(roleLabel))];
+}
+
 /**
  * QA sees every working screen and changes nothing. Screens that only an admin
  * opens (users, settings, policies) stay closed.
@@ -82,7 +87,7 @@ export function canAccess(roles: string[], screen: Screen) {
 }
 
 export function deniedText(allowed: string[], held: string[]) {
-  const need = allowed.map(roleLabel).join(", ");
-  const has = held.filter(Boolean).map(roleLabel).join(", ") || "ללא תפקיד";
+  const need = roleLabels(allowed).join(", ");
+  const has = roleLabels(held).join(", ") || "ללא תפקיד";
   return `אין הרשאה. נדרש: ${need}. התפקיד שלך: ${has}.`;
 }

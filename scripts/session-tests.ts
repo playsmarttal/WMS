@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { onboardingText } from "../src/lib/onboarding-text";
 import { viewAsValue, viewedUser } from "../src/domain/view-as";
-import { openSession, sealSession, SESSION_SECONDS } from "../src/domain/session-cookie";
+import { openSession, sealSession, SESSION_SECONDS, sessionSeconds } from "../src/domain/session-cookie";
 
 const now = Date.UTC(2026, 11, 29, 8);
 const claims = { email: "Rotem@PlaySmart.local", version: 3 };
@@ -35,4 +36,24 @@ test("an admin can look through one role, and nobody gains rights from it", () =
   assert.equal(viewedUser(admin, "session-a", cookie.replace("picker", "admin")), admin);
   const picker = { id: "2", roles: ["picker"] };
   assert.equal(viewedUser(picker, "session-a", viewAsValue("session-a", "marketing")), picker);
+});
+
+test("the chosen time limits new sign-ins, and a shorter one also ends older ones", () => {
+  assert.equal(sessionSeconds("1"), 3600);
+  for (const bad of [undefined, "", "0", "-1", "999", "1h"]) assert.equal(sessionSeconds(bad), SESSION_SECONDS);
+  const long = sealSession("secret", claims, now, sessionSeconds("24"));
+  const later = now + 2 * 3600 * 1000;
+  assert.ok(openSession("secret", long, later, sessionSeconds("24")));
+  assert.equal(openSession("secret", long, later, sessionSeconds("1")), null);
+  // A longer time chosen later does not stretch a sign-in that was made for less.
+  const short = sealSession("secret", claims, now, sessionSeconds("1"));
+  assert.equal(openSession("secret", short, later, sessionSeconds("24")), null);
+});
+
+test("the join instructions hold only the steps that apply", () => {
+  const base = { name: "דנה", email: "d@x.co", address: "https://wms/login", password: null, telegram: null };
+  const simple = onboardingText(base);
+  assert.ok(simple.includes("https://wms/login") && !simple.includes("Start") && !simple.includes("1."));
+  const full = onboardingText({ ...base, password: { link: "P", hours: 72 }, telegram: { link: "T", days: 7 } });
+  assert.ok(full.includes("3. ") && full.includes("72") && full.includes("Start"));
 });

@@ -641,7 +641,7 @@ test("notification settings are named in the catalog", () => {
 
 test("every notification setting is grouped, and other settings keep their own card", () => {
   const own = SETTING_CATALOG.map((entry) => entry.key).filter((key) => !isNotificationSetting(key));
-  assert.deepEqual(own, ["theme", "email_sender", "pick_quantity_mode", "login_password", "login_passkey"]);
+  assert.deepEqual(own, ["theme", "email_sender", "pick_quantity_mode", "login_password", "login_passkey", "session_hours", "onboarding_email"]);
 });
 
 test("tables split into pages and never show an empty page", () => {

@@ -10,9 +10,10 @@ import { useSession } from "@/components/session-context";
 import { Badge, Button, Field, Ltr, Page, PageHeader, TextInput } from "@/components/ui";
 import { useFeedback } from "@/components/ui-feedback";
 import { TelegramConnect } from "@/components/telegram-connect";
+import { UserOnboarding } from "@/components/user-onboarding";
 import { UserSignIn } from "@/components/user-sign-in";
 import { WaitingNotice } from "@/components/waiting-notice";
-import { ASSIGNABLE_ROLES, roleLabel } from "@/domain/access";
+import { ASSIGNABLE_ROLES, roleLabel, roleLabels } from "@/domain/access";
 import { he } from "@/i18n/he";
 import { humanError } from "@/lib/human-error";
 import { useLoaded } from "@/lib/use-loaded";
@@ -30,9 +31,9 @@ type Person = {
   roles: string[];
 };
 
-const roleNames = (roles: string[]) => [...new Set(roles.map(roleLabel))].join(", ") || "—";
+const roleNames = (roles: string[]) => roleLabels(roles).join(", ") || "—";
 
-async function send(body: Record<string, unknown>) {
+async function send(body: Record<string, unknown>): Promise<{ onboarding?: "sent" | "failed" }> {
   const res = await fetch("/api/mvp", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -40,6 +41,7 @@ async function send(body: Record<string, unknown>) {
   });
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new Error(data?.error ?? he.common.error);
+  return data ?? {};
 }
 
 export default function UsersPage() {
@@ -174,8 +176,9 @@ function UserForm({ person, onDone }: { person: Person | null; onDone: () => voi
     setBusy(true);
     setError(null);
     try {
-      await send(body);
-      toast(done, "success");
+      const { onboarding } = await send(body);
+      if (onboarding === "failed") toast(he.onboarding.addedNotSent, "error");
+      else toast(done, "success");
       onDone();
     } catch (cause) {
       setError(humanError(cause instanceof Error ? cause.message : he.common.error));
@@ -242,7 +245,7 @@ function UserForm({ person, onDone }: { person: Person | null; onDone: () => voi
         <div className="grid gap-2 sm:col-span-2">
           {input("telegram", text.telegram, { dir: "ltr" })}
           {!values.telegram && (
-            <TelegramConnect onFound={(telegram) => setValues((current) => ({ ...current, telegram }))} />
+            <TelegramConnect userId={person?.id} onFound={(telegram) => setValues((current) => ({ ...current, telegram }))} />
           )}
         </div>
       </div>
@@ -283,6 +286,7 @@ function UserForm({ person, onDone }: { person: Person | null; onDone: () => voi
         )}
       </div>
       {isSelf && <p className="page-sub">{text.self}</p>}
+      {person?.active && <UserOnboarding userId={person.id} />}
       {person && <UserSignIn userId={person.id} active={person.active} isSelf={isSelf} />}
     </form>
   );

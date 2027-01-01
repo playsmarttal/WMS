@@ -91,6 +91,30 @@ export const SETTING_CATALOG: CatalogEntry[] = [
       { value: "0", label: "כבוי" },
     ],
   },
+  {
+    key: "session_hours",
+    name: "זמן מרבי עד יציאה",
+    description: "אחרי הזמן הזה צריך להיכנס מחדש. זמן קצר יותר חל מיד גם על מי שכבר מחובר.",
+    kind: "choice",
+    options: [
+      { value: "1", label: "שעה" },
+      { value: "2", label: "שעתיים" },
+      { value: "4", label: "4 שעות" },
+      { value: "8", label: "8 שעות" },
+      { value: "12", label: "12 שעות" },
+      { value: "24", label: "24 שעות" },
+    ],
+  },
+  {
+    key: "onboarding_email",
+    name: "הוראות הצטרפות למשתמש חדש",
+    description: "שליחת דואר עם הוראות כניסה וחיבור לטלגרם, מיד כשנוצר משתמש. כשזה כבוי, אפשר לשלוח מתוך כל משתמש.",
+    kind: "choice",
+    options: [
+      { value: "1", label: "נשלח אוטומטית" },
+      { value: "0", label: "כבוי" },
+    ],
+  },
 ];
 
 export const POLICY_CATALOG: CatalogEntry[] = [
