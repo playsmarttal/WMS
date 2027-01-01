@@ -131,11 +131,25 @@ Guessed reports stay in place until the Storeman report list arrives.
 - **Net sales** are after line and order discounts, without cancelled or returned orders. Commission is a percentage of net sales. The rules are in `src/domain/report.ts`.
 - **User activity** is for admins. It reads the action log and the scan log: last sign-in, sign-ins, refused sign-ins, actions and scans per user. A sign-in lasts up to 30 days on a device, so few sign-ins do not mean little work.
 
+## Tables
+
+Every column title sorts the table, and pressing it again turns the order round. The arrow shows only on the active column. Rows per page are kept per screen and per person (`user_details`, migration `008`). The default is set under "ההגדרות שלי".
+
+## Charts and dates
+
+Two typed dates replace the quick periods until they are cleared. Pressing a column of a chart opens it in smaller steps: a week into days, and a day into hours. Best sellers open the product's sales over any period. `GET /api/series` serves these charts, open to the roles of the screen that shows each one.
+
+## Delivery times
+
+"תפעול ורכש" in the insights shows each product's average days from order to first delivery, and every purchase order on its way. A number typed for a product wins over the average, and a date typed for an order wins over the worked-out one. The forecast uses both. It suggests adding units to an order that is already on its way, and warns when the shelf runs out before it arrives.
+
 ## Alerts
 
-In settings, an admin adds a user, chooses which alerts they get (missing gift, failed integration, password request) and on which channels. Each channel shows the address from the user's details. A different one can be typed for alerts only; without one, alerts follow the user's details when they change. Telegram needs an ID, because the user's details have none.
+In settings, an admin adds a recipient: a user, or someone who is not a user, such as a Telegram group. For each one they choose alerts (missing gift, order problem, failed integration, password request) and channels. Only channels that are switched on are offered. A user's addresses come from their details. A different one can be typed for alerts only; without one, alerts follow the user's details when they change. Choices are stored in `notice_people` and `notice_contacts`. Migration `008` moves the old recipient lists there once.
 
-A password request names the person who asked and never holds the link. Only admins can receive it. Recipients who are not users, such as a Telegram group, stay in the lists under "נמענים נוספים". Choices are stored in `notice_people` (migration `007`).
+A password request names the person who asked and never holds the link. Only admins can receive it.
+
+Telegram cannot find a person by phone number. "חיבור דרך הבוט" makes a link to the bot of this environment. The person opens it and presses Start, and "בדיקה" fills in their ID.
 
 ## Looking through another role
 
@@ -143,7 +157,7 @@ An admin can choose "צפייה בתור תפקיד" in the user menu and use th
 
 ## QA role
 
-`qa` ("בדיקות") opens every working screen and changes nothing: the server refuses every change. Users, settings and policies stay closed, and customer phones and street addresses are not sent. On staging, give testers "ניהול" instead, so they can test actions. A second role adds that role's actions.
+`qa` ("בדיקות") opens every working screen and changes nothing: the server refuses every change. Users, settings and policies stay closed, and customer names, phones and addresses are not sent while picking and packing. On staging, give testers "ניהול" instead, so they can test actions. A second role adds that role's actions.
 
 ## Documentation
 

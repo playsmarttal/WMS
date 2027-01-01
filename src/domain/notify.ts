@@ -23,17 +23,9 @@ export function enabledNotifyChannels(settings: Record<string, string>): NotifyC
   );
 }
 
-/** Settings that hold a recipient list, and the channel each list belongs to. */
-export const RECIPIENT_SETTINGS: Record<string, NotifyChannel> = {
-  gift_notice_recipients: "email",
-  ops_notice_recipients: "email",
-  telegram_chat_ids: "telegram",
-  whatsapp_recipients: "whatsapp",
-};
-
 /** Settings shown together in the notifications card, not as cards of their own. */
 export function isNotificationSetting(key: string): boolean {
-  return key in RECIPIENT_SETTINGS || NOTIFY_CHANNELS.some((channel) => key === `notify_${channel}`);
+  return NOTIFY_CHANNELS.some((channel) => key === `notify_${channel}`);
 }
 
 const RECIPIENT_SHAPE: Record<NotifyChannel, RegExp> = {
@@ -48,7 +40,7 @@ export function invalidRecipients(channel: NotifyChannel, recipients: string[]):
 }
 
 /** The alerts a person can choose. */
-export const NOTICE_KINDS = ["gift_out_of_stock", "integration_failed", "password_request"] as const;
+export const NOTICE_KINDS = ["gift_out_of_stock", "order_problem", "integration_failed", "password_request"] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 
 /** Only an admin can answer a password request, so only admins can receive one. */
@@ -57,13 +49,15 @@ export function kindsFor(roles: string[]): NoticeKind[] {
 }
 
 export type NoticePerson = {
-  userId: string;
+  id: string;
+  /** Not a user, for example a Telegram group. */
+  contact: boolean;
   name: string;
   active: boolean;
   roles: string[];
   kinds: NoticeKind[];
   channels: NotifyChannel[];
-  /** What the user's own details say. Telegram has none. */
+  /** What the user's own details say. Empty for someone who is not a user. */
   profile: Record<NotifyChannel, string>;
   /** Used instead of the user's own details, when not empty. */
   own: Record<NotifyChannel, string>;

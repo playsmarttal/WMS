@@ -31,6 +31,8 @@ export type ForecastProduct = {
   available: number;
   /** Ordered from suppliers and not received yet. */
   incoming: number;
+  /** Days from order to delivery for this product. Without it the chosen number applies. */
+  leadDays?: number;
 };
 
 export type DailySale = { productId: string; day: string; quantity: number };
@@ -287,8 +289,9 @@ function planOrder(
   product: ForecastProduct,
   expected: number[],
   spread: number,
-  { today, leadDays, coverDays }: ForecastOptions,
+  { today, leadDays: usualLead, coverDays }: ForecastOptions,
 ) {
+  const leadDays = product.leadDays ?? usualLead;
   const until = cumulative(expected);
   const lastDay = expected.length * 7 - leadDays - coverDays;
   const position = product.available + product.incoming;

@@ -1,18 +1,19 @@
 "use client";
 
-import Link from "next/link";
 import { useState, type ReactNode } from "react";
+import { CollapsibleCard } from "@/components/collapsible-card";
 import { ColumnChart } from "@/components/column-chart";
 import { LoadError } from "@/components/load-error";
 import { PeriodPicker } from "@/components/period-picker";
 import { ScreenGate } from "@/components/screen-gate";
-import { useSession } from "@/components/session-context";
+import { SALES_METRICS, SeriesOverlay } from "@/components/series-overlay";
+import { StatusLink } from "@/components/status-link";
 import { Badge, Button, Card, Ltr, Page, PageHeader } from "@/components/ui";
+import { useSort } from "@/components/sort-table";
 import { WaitingNotice } from "@/components/waiting-notice";
-import { canAccess } from "@/domain/access";
 import type { InfluencerSales, LowStock, ProductSales, Report, ReportProduct, StageCount } from "@/domain/report";
 import { he } from "@/i18n/he";
-import { lastDays } from "@/lib/period";
+import { lastDays, type Period } from "@/lib/period";
 import { useLoaded } from "@/lib/use-loaded";
 import { warehouseDay } from "@/lib/warehouse-time";
 
@@ -31,9 +32,10 @@ export default function ReportsPage() {
 }
 
 function Reports() {
-  const { user } = useSession();
   const [today] = useState(() => warehouseDay());
   const [period, setPeriod] = useState(() => lastDays(today, 28));
+  const [open, setOpen] = useState<Period | null>(null);
+  const [product, setProduct] = useState<ProductSales | null>(null);
   const { data: report, error, loading, reload } = useLoaded<Report>(
     `/api/reports?from=${period.from}&to=${period.to}`,
   );
@@ -43,13 +45,6 @@ function Reports() {
       <PageHeader
         title={text.title}
         subtitle={text.subtitle}
-        action={
-          canAccess(user?.roles ?? [], "users") ? (
-            <Link href="/users/activity" className="btn btn-secondary">
-              {he.activity.title}
-            </Link>
-          ) : undefined
-        }
       />
       {error && <LoadError message={error} onRetry={reload} />}
       {loading && !report && <WaitingNotice />}
@@ -80,30 +75,47 @@ function Reports() {
                   valueLabel={text.revenue}
                   buckets={report.sales}
                   format={money}
+                  onPick={(bucket) => setOpen({ from: bucket.from, to: bucket.to })}
                 />
               </Card>
             )}
             <div className="grid items-start gap-4 lg:grid-cols-2">
-              <Best rows={report.bestSellers} />
+              <Best rows={report.bestSellers} onOpen={setProduct} />
               <Idle rows={report.idleStock} />
             </div>
             <Influencers rows={report.influencers} />
           </div>
         )}
       </section>
+      {open && (
+        <SeriesOverlay
+          title={text.periodTitle}
+          query="kind=sales"
+          metrics={SALES_METRICS}
+          period={open}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {product && (
+        <SeriesOverlay
+          title={`${product.description} · \u2066${product.sku}\u2069`}
+          query={`kind=sales&id=${product.productId}`}
+          metrics={SALES_METRICS}
+          first="units"
+          period={period}
+          today={today}
+          onClose={() => setProduct(null)}
+        />
+      )}
     </Page>
   );
 }
 
 function Panel({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
-    <Card className="space-y-4">
-      <div>
-        <h3 className="text-lg font-bold">{title}</h3>
-        {hint && <p className="page-sub">{hint}</p>}
-      </div>
+    <CollapsibleCard id={`report:${title}`} title={title} hint={hint}>
       {children}
-    </Card>
+    </CollapsibleCard>
   );
 }
 
@@ -124,7 +136,7 @@ function Stages({ rows }: { rows: StageCount[] }) {
             {open.map((row) => (
               <li key={row.status} className="rank-row">
                 <span>
-                  <span className="font-bold">{he.status[row.status]}</span>
+                  <StatusLink status={row.status} />
                   {row.late > 0 && (
                     <span className="page-sub"> · {text.lateCount(row.late)} · {text.oldest(row.oldestHours)}</span>
                   )}
@@ -171,7 +183,13 @@ function ProductName({ row }: { row: { sku: string; description: string } }) {
 }
 
 function Low({ rows }: { rows: LowStock[] }) {
-  const { shown, more } = useFirstRows(rows);
+  const sorted = useSort(rows, {
+    product: (row) => row.description,
+    available: (row) => row.available,
+    weekly: (row) => row.weeklyUnits,
+    daysLeft: (row) => row.daysLeft,
+  }, "daysLeft:asc");
+  const { shown, more } = useFirstRows(sorted.rows);
   return (
     <Panel title={text.lowStock} hint={text.lowStockHint}>
       {rows.length === 0 ? (
@@ -180,10 +198,10 @@ function Low({ rows }: { rows: LowStock[] }) {
         <table className="mini-table">
           <thead>
             <tr>
-              <th>{text.product}</th>
-              <th>{text.available}</th>
-              <th>{text.weekly}</th>
-              <th>{text.daysLeft}</th>
+              {sorted.th("product", text.product)}
+              {sorted.th("available", text.available)}
+              {sorted.th("weekly", text.weekly)}
+              {sorted.th("daysLeft", text.daysLeft)}
             </tr>
           </thead>
           <tbody>
@@ -238,7 +256,7 @@ function Change({ value }: { value: number }) {
   );
 }
 
-function Best({ rows }: { rows: ProductSales[] }) {
+function Best({ rows, onOpen }: { rows: ProductSales[]; onOpen: (row: ProductSales) => void }) {
   const top = Math.max(1, ...rows.map((row) => row.units));
   return (
     <Panel title={text.bestSellers} hint={text.bestSellersHint}>
@@ -248,10 +266,10 @@ function Best({ rows }: { rows: ProductSales[] }) {
         <ul className="rank-list">
           {rows.map((row) => (
             <li key={row.productId} className="rank-row">
-              <span>
-                <span className="font-bold">{row.description}</span>
+              <button type="button" className="text-start" onClick={() => onOpen(row)}>
+                <span className="font-bold underline">{row.description}</span>
                 <span className="page-sub"> · <Ltr>{money(row.revenue)}</Ltr></span>
-              </span>
+              </button>
               <strong>{text.unitsShort(row.units)}</strong>
               <span className="rank-track" aria-hidden>
                 <span className="rank-fill" style={{ width: `${(row.units / top) * 100}%` }} />
@@ -265,7 +283,12 @@ function Best({ rows }: { rows: ProductSales[] }) {
 }
 
 function Idle({ rows }: { rows: ReportProduct[] }) {
-  const { shown, more } = useFirstRows(rows);
+  const sorted = useSort(rows, {
+    product: (row) => row.description,
+    onHand: (row) => row.onHand,
+    age: (row) => row.stockAgeDays,
+  }, "onHand:desc");
+  const { shown, more } = useFirstRows(sorted.rows);
   return (
     <Panel title={text.idle} hint={text.idleHint}>
       {rows.length === 0 ? (
@@ -274,9 +297,9 @@ function Idle({ rows }: { rows: ReportProduct[] }) {
         <table className="mini-table">
           <thead>
             <tr>
-              <th>{text.product}</th>
-              <th>{text.onHand}</th>
-              <th>{text.age}</th>
+              {sorted.th("product", text.product)}
+              {sorted.th("onHand", text.onHand)}
+              {sorted.th("age", text.age)}
             </tr>
           </thead>
           <tbody>
@@ -296,6 +319,13 @@ function Idle({ rows }: { rows: ReportProduct[] }) {
 }
 
 function Influencers({ rows }: { rows: InfluencerSales[] }) {
+  const sorted = useSort(rows, {
+    influencer: (row) => row.name,
+    orders: (row) => row.orders,
+    revenue: (row) => row.revenue,
+    discount: (row) => row.discount,
+    commission: (row) => (row.known ? row.commission : null),
+  }, "revenue:desc");
   return (
     <Panel title={text.influencers} hint={text.influencersHint}>
       {rows.length === 0 ? (
@@ -305,15 +335,15 @@ function Influencers({ rows }: { rows: InfluencerSales[] }) {
           <table className="mini-table">
             <thead>
               <tr>
-                <th>{text.influencer}</th>
-                <th>{text.orders}</th>
-                <th>{text.revenue}</th>
-                <th>{text.discount}</th>
-                <th>{text.commission}</th>
+                {sorted.th("influencer", text.influencer)}
+                {sorted.th("orders", text.orders)}
+                {sorted.th("revenue", text.revenue)}
+                {sorted.th("discount", text.discount)}
+                {sorted.th("commission", text.commission)}
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
+              {sorted.rows.map((row) => (
                 <tr key={`${row.known}:${row.name}`}>
                   <td>
                     <div className="font-bold">{row.name}</div>

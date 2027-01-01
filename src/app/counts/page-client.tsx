@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { FloorButton } from "@/components/floor-button";
-import { usePagedRows } from "@/components/pagination";
+import { useSortedPages } from "@/components/sort-table";
 import { ScreenGate } from "@/components/screen-gate";
 import { Badge, Banner, Ltr, Page, PageHeader, StatusBadge } from "@/components/ui";
 import { WaitingNotice } from "@/components/waiting-notice";
@@ -37,7 +37,17 @@ function CountsDesk() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const { pageRows, pager } = usePagedRows(rows ?? []);
+  const binOf = (row: CountRow) => {
+    const bin = locations.find((entry) => entry.id === row.locationId);
+    return bin ? `${bin.row}-${bin.column}-${bin.bin}` : null;
+  };
+  const { pageRows, pager, th } = useSortedPages(rows ?? [], {
+    item: (row) => products.find((entry) => entry.id === row.productId)?.description ?? row.productId,
+    location: binOf,
+    expected: (row) => row.expectedQty,
+    counted: (row) => row.countedQty,
+    variance: (row) => (row.countedQty ?? 0) - row.expectedQty,
+  });
 
   async function load() {
     const [countsRes, lookupRes] = await Promise.all([
@@ -146,17 +156,16 @@ function CountsDesk() {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>{he.stock.item}</th>
-                    <th>{he.stock.location}</th>
-                    <th>{he.mvp.expectedQty}</th>
-                    <th>{he.mvp.countedQty}</th>
-                    <th>{he.mvp.variance}</th>
+                    {th("item", he.stock.item)}
+                    {th("location", he.stock.location)}
+                    {th("expected", he.mvp.expectedQty)}
+                    {th("counted", he.mvp.countedQty)}
+                    {th("variance", he.mvp.variance)}
                   </tr>
                 </thead>
                 <tbody>
                   {pageRows.map((row) => {
                     const item = products.find((entry) => entry.id === row.productId);
-                    const bin = locations.find((entry) => entry.id === row.locationId);
                     const delta = (row.countedQty ?? 0) - row.expectedQty;
                     return (
                       <tr key={row.id} onClick={() => setSelectedId(row.id)}>
@@ -165,7 +174,7 @@ function CountsDesk() {
                           <div className="page-sub"><Ltr>{item?.sku ?? "—"}</Ltr></div>
                         </td>
                         <td>
-                          <Ltr>{bin ? `${bin.row}-${bin.column}-${bin.bin}` : "—"}</Ltr>
+                          <Ltr>{binOf(row) ?? "—"}</Ltr>
                         </td>
                         <td>{row.expectedQty}</td>
                         <td>{row.countedQty ?? "—"}</td>

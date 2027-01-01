@@ -412,6 +412,7 @@ body {
 }
 
 .chip {
+  gap: 4px;
   display: inline-flex;
   align-items: center;
   min-height: 48px;
@@ -1508,3 +1509,44 @@ body {
   background: var(--warning-soft);
   color: var(--text);
 }
+
+.status-link { display: inline-flex; min-height: 32px; align-items: center; }
+.status-link:hover .badge, .status-link:focus-visible .badge { text-decoration: underline; }
+
+.section-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  text-align: start;
+  font: inherit;
+}
+.section-arrow {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 0.15s;
+}
+[aria-expanded="true"] > .section-arrow { transform: translateY(3px) rotate(225deg); }
+@media (prefers-reduced-motion: reduce) { .section-arrow { transition: none; } }
+
+.sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  max-width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+}
+.sort-button.is-active { font-weight: 700; color: var(--text); }
+.sort-button > span { font-size: 10px; }
+.sort-button:hover { text-decoration: underline; }
+
+.columns-slot.is-link { cursor: pointer; }
+button.chart-col { font: inherit; cursor: pointer; }

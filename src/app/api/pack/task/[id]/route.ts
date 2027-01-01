@@ -15,7 +15,7 @@ export async function GET(
   try {
     const { id } = await ctx.params;
     const task = await getPackTask(id);
-    return NextResponse.json({ task: packTaskFor(auth.user.roles, task) });
+    return NextResponse.json({ task: packTaskFor(task) });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
     return NextResponse.json({ error: message }, { status: 404 });

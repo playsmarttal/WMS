@@ -4,6 +4,7 @@ import { useState } from "react";
 import { EditRecipientsLink } from "@/components/edit-recipients-link";
 import { Banner, Button, Field, TextInput } from "@/components/ui";
 import { useFeedback } from "@/components/ui-feedback";
+import type { NoticeKind } from "@/domain/notify";
 import { he } from "@/i18n/he";
 import { humanError } from "@/lib/human-error";
 
@@ -11,8 +12,7 @@ export type NoticeChannel = {
   channel: string;
   enabled: boolean;
   mode: string;
-  recipients: string;
-  failureRecipients?: string | null;
+  recipients: Array<{ name: string; address: string; kinds: NoticeKind[] }>;
 };
 
 export function channelName(channel: string) {
@@ -29,7 +29,7 @@ export function TestNoticeForm({ channels, onSent }: { channels: NoticeChannel[]
     Object.fromEntries(on.map((row) => [row.channel, true])),
   );
   const [recipients, setRecipients] = useState<Record<string, string>>(() =>
-    Object.fromEntries(on.map((row) => [row.channel, row.recipients])),
+    Object.fromEntries(on.map((row) => [row.channel, row.recipients.map((person) => person.address).filter(Boolean).join(", ")])),
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

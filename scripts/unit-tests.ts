@@ -636,8 +636,7 @@ test("shop links go to the shop root, also with the old /shop address", () => {
 
 test("notification settings are named in the catalog", () => {
   assert.equal(settingEntry("notify_email").name, "התראות בדואר");
-  assert.equal(settingEntry("gift_notice_recipients").kind, "text");
-  assert.equal(settingEntry("telegram_chat_ids").name.includes("טלגרם"), true);
+  assert.equal(settingEntry("notify_telegram").name.includes("טלגרם"), true);
 });
 
 test("every notification setting is grouped, and other settings keep their own card", () => {

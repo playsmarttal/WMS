@@ -2,133 +2,132 @@
 
 import { useState } from "react";
 import { LoadError } from "@/components/load-error";
-import { Badge, Banner, Button, Field, Select, TextInput } from "@/components/ui";
+import { Overlay } from "@/components/overlay";
+import { TelegramConnect } from "@/components/telegram-connect";
+import { Badge, Banner, Button, Chip, Field, Select, TextInput } from "@/components/ui";
 import { useFeedback } from "@/components/ui-feedback";
-import {
-  addressOf,
-  kindsFor,
-  NOTIFY_CHANNELS,
-  type NoticeKind,
-  type NoticePerson,
-  type NotifyChannel,
-} from "@/domain/notify";
+import { addressOf, kindsFor, type NoticeKind, type NoticePerson, type NotifyChannel } from "@/domain/notify";
 import { he } from "@/i18n/he";
-import { humanError } from "@/lib/human-error";
+import { messageOf, sendJson } from "@/lib/send-json";
 import { useLoaded } from "@/lib/use-loaded";
+
+const text = he.alerts;
+const URL = "/api/notice-people";
 
 type Directory = { people: NoticePerson[]; others: NoticePerson[] };
 
-async function send(method: "POST" | "DELETE", body: unknown): Promise<Directory> {
-  const res = await fetch("/api/notice-people", {
-    method,
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(humanError(data.error ?? he.common.error));
-  return data;
-}
+const NEW_CONTACT: NoticePerson = {
+  id: "",
+  contact: true,
+  name: "",
+  active: true,
+  roles: [],
+  kinds: [],
+  channels: [],
+  profile: { email: "", telegram: "", whatsapp: "" },
+  own: { email: "", telegram: "", whatsapp: "" },
+};
 
-/** Which user gets which alerts, and on which channels. */
+/** Who gets which alerts, and on which channels. Only the channels that are switched on are offered. */
 export function NoticePeople({ channelsOn }: { channelsOn: NotifyChannel[] }) {
   const { toast } = useFeedback();
-  const loaded = useLoaded<Directory>("/api/notice-people");
+  const loaded = useLoaded<Directory>(URL);
   const [changed, setChanged] = useState<Directory | null>(null);
-  const [editing, setEditing] = useState<string | null>(null);
+  const [open, setOpen] = useState<NoticePerson | "add" | null>(null);
   const directory = changed ?? loaded.data;
   if (loaded.error) return <LoadError message={loaded.error} onRetry={loaded.reload} />;
   if (!directory) return <p className="page-sub">{he.common.loading}</p>;
-  const added = directory.others.find((person) => person.userId === editing);
 
-  function finish(next: Directory, text: string) {
+  function finish(next: Directory, done: string) {
     setChanged(next);
-    setEditing(null);
-    toast(text, "success");
+    setOpen(null);
+    toast(done, "success");
   }
 
   return (
     <section className="grid gap-3" aria-labelledby="notice-people-title">
-      <div>
-        <h3 id="notice-people-title" className="font-bold">{he.alerts.title}</h3>
-        <p className="page-sub">{he.alerts.hint}</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 id="notice-people-title" className="font-bold">{text.title}</h3>
+          <p className="page-sub">{text.hint}</p>
+        </div>
+        <Button icon="plus" disabled={channelsOn.length === 0} onClick={() => setOpen("add")}>
+          {text.add}
+        </Button>
       </div>
-      {directory.people.length === 0 && !added && <p className="page-sub">{he.alerts.none}</p>}
-      {directory.people.map((person) =>
-        editing === person.userId ? (
-          <PersonForm
-            key={person.userId}
-            person={person}
-            saved
-            channelsOn={channelsOn}
-            onDone={finish}
-            onCancel={() => setEditing(null)}
-          />
-        ) : (
-          <div
-            key={person.userId}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] p-3"
-          >
-            <div className="min-w-0">
-              <p className="font-bold">
-                {person.name} {!person.active && <Badge tone="warning">{he.alerts.disabled}</Badge>}
-              </p>
-              <p className="page-sub">
-                {person.kinds.map((kind) => he.alerts.kinds[kind]).join(", ") || "—"}
-                {" · "}
-                {person.channels.map((channel) => he.alerts.channels[channel]).join(", ") || "—"}
-              </p>
-            </div>
-            <Button
-              tone="secondary"
-              aria-label={`${he.users.manage}: ${person.name}`}
-              onClick={() => setEditing(person.userId)}
-            >
-              {he.users.manage}
-            </Button>
+      {directory.people.length === 0 && <p className="page-sub">{text.none}</p>}
+      {directory.people.map((person) => (
+        <div
+          key={person.id}
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] p-3"
+        >
+          <div className="min-w-0">
+            <p className="font-bold">
+              {person.name} {person.contact && <Badge>{text.contact}</Badge>}{" "}
+              {!person.active && <Badge tone="warning">{text.disabled}</Badge>}
+            </p>
+            <p className="page-sub">
+              {person.kinds.map((kind) => text.kinds[kind]).join(", ") || "—"}
+              {" · "}
+              {person.channels
+                .filter((channel) => channelsOn.includes(channel))
+                .map((channel) => text.channels[channel])
+                .join(", ") || "—"}
+            </p>
           </div>
-        ),
-      )}
-      {added ? (
-        <PersonForm
-          key={added.userId}
-          person={added}
-          channelsOn={channelsOn}
-          onDone={finish}
-          onCancel={() => setEditing(null)}
-        />
-      ) : (
-        directory.others.length > 0 && (
-          <div className="max-w-md">
-            <Field label={he.alerts.add}>
-              <Select value="" onChange={(event) => setEditing(event.target.value || null)}>
-                <option value="">{he.alerts.pick}</option>
-                {directory.others.map((person) => (
-                  <option key={person.userId} value={person.userId}>
-                    {person.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </div>
-        )
+          <Button tone="secondary" aria-label={`${he.users.manage}: ${person.name}`} onClick={() => setOpen(person)}>
+            {he.users.manage}
+          </Button>
+        </div>
+      ))}
+      {open && (
+        <Overlay title={open === "add" ? text.add : open.name} onClose={() => setOpen(null)}>
+          {open === "add" ? (
+            <AddPerson others={directory.others} channelsOn={channelsOn} onDone={finish} />
+          ) : (
+            <PersonForm person={open} channelsOn={channelsOn} onDone={finish} />
+          )}
+        </Overlay>
       )}
     </section>
   );
 }
 
-function PersonForm({
-  person,
-  saved = false,
-  channelsOn,
-  onDone,
-  onCancel,
-}: {
-  person: NoticePerson;
-  saved?: boolean;
-  channelsOn: NotifyChannel[];
-  onDone: (next: Directory, text: string) => void;
-  onCancel: () => void;
-}) {
+type FormProps = { channelsOn: NotifyChannel[]; onDone: (next: Directory, done: string) => void };
+
+function AddPerson({ others, ...form }: FormProps & { others: NoticePerson[] }) {
+  const [contact, setContact] = useState(false);
+  const [userId, setUserId] = useState("");
+  const user = others.find((person) => person.id === userId);
+  return (
+    <div className="grid gap-4">
+      <div className="flex flex-wrap gap-2">
+        <Chip active={!contact} onClick={() => setContact(false)}>{text.pickUser}</Chip>
+        <Chip active={contact} onClick={() => setContact(true)}>{text.pickContact}</Chip>
+      </div>
+      {contact ? (
+        <PersonForm key="contact" person={NEW_CONTACT} {...form} />
+      ) : (
+        <>
+          <Field label={text.user}>
+            <Select value={userId} onChange={(event) => setUserId(event.target.value)}>
+              <option value="">{others.length > 0 ? text.pick : text.allAdded}</option>
+              {others.map((person) => (
+                <option key={person.id} value={person.id}>{person.name}</option>
+              ))}
+            </Select>
+          </Field>
+          {user && <PersonForm key={user.id} person={user} {...form} />}
+        </>
+      )}
+    </div>
+  );
+}
+
+const flip = <T,>(list: T[], item: T, on: boolean) => (on ? [...list, item] : list.filter((row) => row !== item));
+
+function PersonForm({ person, channelsOn, onDone }: FormProps & { person: NoticePerson }) {
+  const [name, setName] = useState(person.name);
   const [kinds, setKinds] = useState<NoticeKind[]>(person.kinds);
   const [channels, setChannels] = useState<NotifyChannel[]>(person.channels);
   const [address, setAddress] = useState<Record<NotifyChannel, string>>(() => ({
@@ -138,112 +137,118 @@ function PersonForm({
   }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const saved = person.kinds.length > 0 || person.channels.length > 0;
 
-  async function run(work: () => Promise<Directory>, text: string) {
+  async function run(body: unknown, method: string, done: string) {
     setBusy(true);
     setError(null);
     try {
-      onDone(await work(), text);
+      onDone(await sendJson<Directory>(URL, body, method), done);
     } catch (cause) {
       setBusy(false);
-      setError(cause instanceof Error ? cause.message : he.common.error);
+      setError(messageOf(cause));
     }
   }
 
-  const flip = <T,>(list: T[], item: T, on: boolean) => (on ? [...list, item] : list.filter((row) => row !== item));
-
   return (
     <form
-      className="grid gap-4 rounded-xl border border-[var(--border)] p-3"
+      className="grid gap-5"
       onSubmit={(event) => {
         event.preventDefault();
         void run(
-          () => send("POST", { userId: person.userId, kinds, channels, own: address }),
-          he.alerts.saved,
+          { id: person.id || undefined, contact: person.contact, name, kinds, channels, own: address },
+          "POST",
+          text.saved,
         );
       }}
     >
-      <p className="font-bold">{person.name}</p>
-      <fieldset className="grid gap-1">
-        <legend className="mb-1 text-sm font-bold">{he.alerts.kindsTitle}</legend>
-        {kindsFor(person.roles).map((kind) => (
-          <label key={kind} className="flex min-h-11 items-center gap-3">
-            <input
-              type="checkbox"
-              className="h-5 w-5"
-              checked={kinds.includes(kind)}
-              onChange={(event) => setKinds((list) => flip(list, kind, event.target.checked))}
-            />
-            {he.alerts.kinds[kind]}
-          </label>
-        ))}
-      </fieldset>
-      <fieldset className="grid gap-1">
-        <legend className="mb-1 text-sm font-bold">{he.alerts.channelsTitle}</legend>
-        {NOTIFY_CHANNELS.map((channel) => (
-          <div key={channel} className="grid gap-2">
-            <label className="flex min-h-11 items-center gap-3">
+      {person.contact && (
+        <Field label={text.contactName}>
+          <TextInput required value={name} placeholder={text.contactHint} onChange={(event) => setName(event.target.value)} />
+        </Field>
+      )}
+      <fieldset>
+        <legend className="text-sm font-medium">{text.kindsTitle}</legend>
+        <div className="role-options">
+          {kindsFor(person.roles).map((kind) => (
+            <label key={kind}>
               <input
                 type="checkbox"
-                className="h-5 w-5"
-                checked={channels.includes(channel)}
-                onChange={(event) => setChannels((list) => flip(list, channel, event.target.checked))}
+                checked={kinds.includes(kind)}
+                onChange={(event) => setKinds((list) => flip(list, kind, event.target.checked))}
               />
-              {he.alerts.channels[channel]}
+              {text.kinds[kind]}
             </label>
-            {channels.includes(channel) && (
-              <div className="mb-2 grid max-w-md gap-2 ps-8">
-                <Field label={he.alerts.address[channel]}>
-                  <TextInput
-                    dir="ltr"
-                    required
-                    inputMode={channel === "email" ? "email" : channel === "whatsapp" ? "tel" : "text"}
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    value={address[channel]}
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      setAddress((current) => ({ ...current, [channel]: value }));
-                    }}
+          ))}
+        </div>
+      </fieldset>
+      <fieldset className="grid gap-3">
+        <legend className="mb-2 text-sm font-medium">{text.channelsTitle}</legend>
+        {channelsOn.map((channel) => {
+          const on = channels.includes(channel);
+          const profile = person.profile[channel];
+          const changed = Boolean(profile) && address[channel].trim() !== profile;
+          return (
+            <div key={channel} className="grid gap-2">
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="flex min-h-11 w-28 items-center gap-3">
+                  <input
+                    type="checkbox"
+                    className="h-5 w-5"
+                    checked={on}
+                    onChange={(event) => setChannels((list) => flip(list, channel, event.target.checked))}
                   />
-                </Field>
-                <p className="page-sub">
-                  {!person.profile[channel]
-                    ? channel === "telegram" && he.alerts.telegramHelp
-                    : address[channel].trim() === person.profile[channel]
-                      ? he.alerts.followsUser
-                      : he.alerts.ownAddress}
-                </p>
-                {person.profile[channel] && address[channel].trim() !== person.profile[channel] && (
-                  <Button
-                    tone="secondary"
-                    className="justify-self-start"
-                    onClick={() => setAddress((current) => ({ ...current, [channel]: person.profile[channel] }))}
-                  >
-                    {he.alerts.useProfile}
-                  </Button>
-                )}
-                {!channelsOn.includes(channel) && <Banner tone="warning">{he.alerts.channelOff}</Banner>}
+                  {text.channels[channel]}
+                </label>
+                <TextInput
+                  dir="ltr"
+                  className="min-w-40 flex-1"
+                  aria-label={text.address[channel]}
+                  placeholder={text.address[channel]}
+                  required={on}
+                  disabled={!on}
+                  inputMode={channel === "email" ? "email" : channel === "whatsapp" ? "tel" : "text"}
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  value={address[channel]}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setAddress((current) => ({ ...current, [channel]: value }));
+                  }}
+                />
               </div>
-            )}
-          </div>
-        ))}
+              {on && changed && (
+                <p className="page-sub">
+                  {text.ownAddress}{" "}
+                  <button
+                    type="button"
+                    className="font-bold underline"
+                    onClick={() => setAddress((current) => ({ ...current, [channel]: profile }))}
+                  >
+                    {text.useProfile}
+                  </button>
+                </p>
+              )}
+              {on && channel === "telegram" && !address.telegram && (
+                <TelegramConnect
+                  group={person.contact}
+                  onFound={(id) => setAddress((current) => ({ ...current, telegram: id }))}
+                />
+              )}
+            </div>
+          );
+        })}
       </fieldset>
       {error && <Banner tone="danger">{error}</Banner>}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy}>
-          {he.alerts.save}
-        </Button>
-        <Button tone="secondary" disabled={busy} onClick={onCancel}>
-          {he.alerts.cancel}
-        </Button>
+        <Button type="submit" disabled={busy}>{text.save}</Button>
         {saved && (
           <Button
             tone="danger"
             disabled={busy}
-            onClick={() => void run(() => send("DELETE", { userId: person.userId }), he.alerts.removed)}
+            onClick={() => void run({ id: person.id, contact: person.contact }, "DELETE", text.removed)}
           >
-            {he.alerts.remove}
+            {text.remove}
           </Button>
         )}
       </div>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { FilterBar, useTableFilters } from "@/components/filter-bar";
+import { SortHeader } from "@/components/sort-table";
 import { Pagination, usePage, usePageSize } from "@/components/pagination";
 import { ScreenGate } from "@/components/screen-gate";
 import { Badge, Banner, Ltr, Page, PageHeader } from "@/components/ui";
@@ -9,6 +10,7 @@ import { useFeedback } from "@/components/ui-feedback";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { reversibleAuditAction } from "@/domain/audit-privilege";
 import { he } from "@/i18n/he";
+import type { Sort } from "@/lib/sort";
 import { humanError } from "@/lib/human-error";
 import { formatWarehouseStamp } from "@/lib/warehouse-time";
 
@@ -90,7 +92,9 @@ function AuditTable() {
   const entity = values.entity ?? "";
   const userId = values.user ?? "";
   const pageSize = usePageSize();
-  const [page, setPage] = usePage(JSON.stringify([query, action, entity, userId]));
+  const [sort, setSort] = useState<Sort>({ column: "date", direction: "desc" });
+  const order = `${sort.column}:${sort.direction}`;
+  const [page, setPage] = usePage(JSON.stringify([query, action, entity, userId, order]));
 
   useEffect(() => {
     const timer = window.setTimeout(() => setQuery(search), 250);
@@ -105,6 +109,7 @@ function AuditTable() {
     if (userId) params.set("userId", userId);
     params.set("page", String(page));
     params.set("pageSize", String(pageSize));
+    params.set("sort", order);
     let stop = false;
     const timer = window.setTimeout(() => {
       setLoading(true);
@@ -131,7 +136,7 @@ function AuditTable() {
       stop = true;
       window.clearTimeout(timer);
     };
-  }, [query, action, entity, userId, page, pageSize, reloadKey]);
+  }, [query, action, entity, userId, page, pageSize, order, reloadKey]);
 
   async function undo(event: Event) {
     const ok = await confirm({
@@ -214,12 +219,12 @@ function AuditTable() {
           <table className="data-table">
             <thead>
               <tr>
-                <th>{he.audit.date}</th>
-                <th>{he.audit.time}</th>
-                <th>{he.audit.user}</th>
-                <th>{he.audit.action}</th>
-                <th>{he.audit.entity}</th>
-                <th>{he.audit.detail}</th>
+                <SortHeader column="date" sort={sort} onSort={setSort}>{he.audit.date}</SortHeader>
+                <SortHeader column="time" sort={sort} onSort={setSort}>{he.audit.time}</SortHeader>
+                <SortHeader column="user" sort={sort} onSort={setSort}>{he.audit.user}</SortHeader>
+                <SortHeader column="action" sort={sort} onSort={setSort}>{he.audit.action}</SortHeader>
+                <SortHeader column="entity" sort={sort} onSort={setSort}>{he.audit.entity}</SortHeader>
+                <SortHeader column="detail" sort={sort} onSort={setSort}>{he.audit.detail}</SortHeader>
                 {(canUndo || events.some((event) => event.undone)) && (
                   <th>{he.audit.undo}</th>
                 )}

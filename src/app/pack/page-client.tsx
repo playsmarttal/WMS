@@ -19,8 +19,6 @@ type PackRow = {
   id: string;
   externalId: string;
   type: "standard" | "same_day";
-  recipientName: string;
-  shipCity: string;
   notes: string | null;
   basketBarcode: string;
   packTaskId: string | null;
@@ -30,8 +28,6 @@ type PackRow = {
 const packFilters: ColumnFilter[] = [
   { id: "order", label: he.pack.order },
   { id: "basket", label: he.pack.basket },
-  { id: "customer", label: he.pack.customer },
-  { id: "city", label: he.pack.city },
 ];
 
 export default function PackPage() {
@@ -148,13 +144,11 @@ function PackStation() {
 
   const visible = rows.filter((row) =>
     matchesTableFilters(
-      `${row.externalId} ${row.basketBarcode} ${row.recipientName} ${row.shipCity}`,
+      `${row.externalId} ${row.basketBarcode}`,
       search,
       [
         { query: values.order ?? "", text: row.externalId },
         { query: values.basket ?? "", text: row.basketBarcode },
-        { query: values.customer ?? "", text: row.recipientName },
-        { query: values.city ?? "", text: row.shipCity },
       ],
     ),
   );
@@ -182,10 +176,8 @@ function PackStation() {
           empty={he.pack.empty}
           onRowClick={(row) => setOpenOrderId(row.id)}
           columns={[
-            { header: he.pack.order, cell: (row) => <Ltr><span className="order-id">{row.externalId}</span></Ltr> },
-            { header: he.pack.basket, cell: (row) => <Ltr>{row.basketBarcode}</Ltr> },
-            { header: he.pack.customer, cell: (row) => row.recipientName },
-            { header: he.pack.city, cell: (row) => row.shipCity },
+            { header: he.pack.order, sort: (row) => row.externalId, cell: (row) => <Ltr><span className="order-id">{row.externalId}</span></Ltr> },
+            { header: he.pack.basket, sort: (row) => row.basketBarcode, cell: (row) => <Ltr>{row.basketBarcode}</Ltr> },
             {
               header: he.pack.open,
               cell: (row) => (
@@ -219,7 +211,7 @@ function PackStation() {
           ]}
         />
       )}
-      <OrderDetailOverlay orderId={openOrderId} onClose={() => setOpenOrderId(null)} />
+      <OrderDetailOverlay floor orderId={openOrderId} onClose={() => setOpenOrderId(null)} />
 
       <div className="pack-station-scan handheld-actions">
         <label className="block text-sm font-medium">

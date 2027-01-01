@@ -10,6 +10,8 @@ import {
   type ForecastResult,
 } from "@/domain/forecast";
 import { sampleSales } from "@/domain/forecast-sample";
+import { purchaseAdvice, usualLeadDays, type OpenPurchase, type PurchaseAdvice } from "@/domain/supply";
+import { loadSupply } from "@/domain/supply-data";
 import { listStockOnHand } from "@/domain/stock";
 
 export type ForecastSource = "real" | "sample";
@@ -19,6 +21,8 @@ export type ForecastAnswer = {
   neededWeeks: number;
   /** Null when there is too little sales history. */
   forecast: ForecastResult | null;
+  /** Open purchase orders by product, and what the forecast says about them. */
+  purchases: Record<string, PurchaseAdvice & { open: OpenPurchase[] }>;
 };
 
 async function rowsOf<T>(query: ReturnType<typeof sql>): Promise<T[]> {
@@ -49,27 +53,9 @@ export async function realSales(): Promise<DailySale[]> {
   return rows.map((row) => ({ productId: row.product_id, day: row.day, quantity: Number(row.quantity) }));
 }
 
-async function forecastProducts(): Promise<ForecastProduct[]> {
-  const [stock, incoming, waiting] = await Promise.all([
+async function forecastProducts(supply: Awaited<ReturnType<typeof loadSupply>>): Promise<ForecastProduct[]> {
+  const [stock, waiting] = await Promise.all([
     listStockOnHand(),
-    rowsOf<{ product_id: string; quantity: number }>(sql`
-      select l.product_id, sum(greatest(l.quantity - coalesce(r.received, 0), 0))::int as quantity
-      from (
-        select p.id, pl.product_id, sum(pl.quantity) as quantity
-        from purchase_orders p
-        join purchase_order_lines pl on pl.purchase_order_id = p.id
-        where p.status in ('sent', 'partly_received')
-        group by 1, 2
-      ) l
-      left join (
-        select rc.purchase_order_id, rl.product_id, sum(rl.received_qty) as received
-        from receipts rc
-        join receipt_lines rl on rl.receipt_id = rc.id
-        where rc.status = 'posted'
-        group by 1, 2
-      ) r on r.purchase_order_id = l.id and r.product_id = l.product_id
-      group by 1
-    `),
     // Orders waiting for stock have promised units that no shelf holds yet.
     rowsOf<{ product_id: string; quantity: number }>(sql`
       select l.product_id, sum(greatest(l.quantity - coalesce(a.reserved, 0), 0))::int as quantity
@@ -84,7 +70,9 @@ async function forecastProducts(): Promise<ForecastProduct[]> {
       group by 1
     `),
   ]);
-  const incomingBy = new Map(incoming.map((row) => [row.product_id, Number(row.quantity)]));
+  const leadBy = new Map(supply.leadTimes.map((row) => [row.productId, usualLeadDays(row) ?? undefined]));
+  const incomingBy = new Map<string, number>();
+  for (const order of supply.open) incomingBy.set(order.productId, (incomingBy.get(order.productId) ?? 0) + order.quantity);
   const waitingBy = new Map(waiting.map((row) => [row.product_id, Number(row.quantity)]));
   return stock.map((row) => ({
     productId: row.productId,
@@ -92,6 +80,7 @@ async function forecastProducts(): Promise<ForecastProduct[]> {
     description: row.description,
     available: row.available - (waitingBy.get(row.productId) ?? 0),
     incoming: incomingBy.get(row.productId) ?? 0,
+    leadDays: leadBy.get(row.productId),
   }));
 }
 
@@ -102,8 +91,9 @@ export async function stockForecast(input: {
   today?: string;
 }): Promise<ForecastAnswer> {
   const today = input.today ?? warehouseToday();
+  const supply = await loadSupply();
   const [products, real] = await Promise.all([
-    forecastProducts(),
+    forecastProducts(supply),
     input.source === "real" ? realSales() : Promise.resolve([]),
   ]);
   const sales = input.source === "sample" ? sampleSales(products, today) : real;
@@ -113,12 +103,19 @@ export async function stockForecast(input: {
   );
   const historyWeeks = weeksOfHistory(firstDay, today);
   const ready = historyWeeks >= MIN_HISTORY_WEEKS;
+  const forecast = ready
+    ? buildForecast(products, sales, { today, leadDays: input.leadDays, coverDays: input.coverDays })
+    : null;
   return {
     source: input.source,
     historyWeeks,
     neededWeeks: MIN_HISTORY_WEEKS,
-    forecast: ready
-      ? buildForecast(products, sales, { today, leadDays: input.leadDays, coverDays: input.coverDays })
-      : null,
+    forecast,
+    purchases: Object.fromEntries(
+      (forecast?.rows ?? []).flatMap((row) => {
+        const open = supply.open.filter((order) => order.productId === row.productId);
+        return open.length > 0 ? [[row.productId, { open, ...purchaseAdvice(row, open, today) }]] : [];
+      }),
+    ),
   };
 }

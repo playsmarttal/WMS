@@ -289,7 +289,7 @@ export async function POST(req: Request) {
     }
     if (action === "sendTestNotice") {
       const { targets } = parseBody(testNoticeSchema, { targets: (body as { targets?: unknown }).targets });
-      return NextResponse.json({ row: await sendTestNotice(actorId, targets) });
+      return NextResponse.json({ row: await sendTestNotice(actorId, targets ?? {}) });
     }
     return NextResponse.json({ error: "unknown action" }, { status: 400 });
   } catch (error) {

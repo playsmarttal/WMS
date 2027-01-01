@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Chip, Field, TextInput } from "@/components/ui";
+import { Button, Chip, Field, TextInput } from "@/components/ui";
 import { he } from "@/i18n/he";
 import { lastDays, PERIOD_DAYS, periodSchema, type Period } from "@/lib/period";
 
-/** Quick periods that end today, or any two dates. */
+const EMPTY: Period = { from: "", to: "" };
+
+/** Any two dates, or a quick period that ends today. Dates typed by hand win until they are cleared. */
 export function PeriodPicker({
   period,
   today,
@@ -15,39 +17,64 @@ export function PeriodPicker({
   today: string;
   onChange: (period: Period) => void;
 }) {
-  // Holds the dates while they are not a valid period yet.
-  const [draft, setDraft] = useState<Period | null>(null);
-  const shown = draft ?? period;
+  const presetOf = (value: Period) =>
+    PERIOD_DAYS.find((days) => {
+      const option = lastDays(today, days);
+      return option.from === value.from && option.to === value.to;
+    });
+  const [preset, setPreset] = useState<number>(() => presetOf(period) ?? PERIOD_DAYS[1]);
+  const [custom, setCustom] = useState<Period>(() => (presetOf(period) ? EMPTY : period));
+  const isValid = (value: Period) => value.to <= today && periodSchema.safeParse(value).success;
+  const applied = isValid(custom);
+  const wrong = custom.from !== "" && custom.to !== "" && !applied;
 
-  function choose(next: Period) {
-    const valid = next.to <= today && periodSchema.safeParse(next).success;
-    setDraft(valid ? null : next);
-    if (valid) onChange(next);
+  function type(next: Period) {
+    setCustom(next);
+    if (isValid(next)) onChange(next);
+    // No longer a full range, so the quick period counts again.
+    else if (applied) onChange(lastDays(today, preset));
   }
 
   return (
     <div className="flex flex-wrap items-end gap-3" role="group" aria-label={he.period.label}>
-      <div className="flex flex-wrap gap-2">
-        {PERIOD_DAYS.map((days) => {
-          const option = lastDays(today, days);
-          return (
-            <Chip
-              key={days}
-              active={shown.from === option.from && shown.to === option.to}
-              onClick={() => choose(option)}
-            >
-              {he.period.last(days)}
-            </Chip>
-          );
-        })}
-      </div>
       <Field label={he.period.from}>
-        <TextInput type="date" max={today} value={shown.from} onChange={(event) => choose({ ...shown, from: event.target.value })} />
+        <TextInput
+          type="date"
+          max={custom.to || today}
+          value={custom.from}
+          onChange={(event) => type({ ...custom, from: event.target.value })}
+        />
       </Field>
       <Field label={he.period.to}>
-        <TextInput type="date" max={today} value={shown.to} onChange={(event) => choose({ ...shown, to: event.target.value })} />
+        <TextInput
+          type="date"
+          min={custom.from || undefined}
+          max={today}
+          value={custom.to}
+          onChange={(event) => type({ ...custom, to: event.target.value })}
+        />
       </Field>
-      {draft && (
+      {(custom.from || custom.to) && (
+        <Button tone="secondary" onClick={() => type(EMPTY)}>
+          {he.period.clear}
+        </Button>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {PERIOD_DAYS.map((days) => (
+          <Chip
+            key={days}
+            active={!applied && preset === days}
+            onClick={() => {
+              setPreset(days);
+              setCustom(EMPTY);
+              onChange(lastDays(today, days));
+            }}
+          >
+            {he.period.last(days)}
+          </Chip>
+        ))}
+      </div>
+      {wrong && (
         <p role="alert" className="page-sub">
           {he.period.invalid}
         </p>

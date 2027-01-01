@@ -19,8 +19,6 @@ type QueueOrder = {
   externalId: string;
   type: "standard" | "same_day";
   status: string;
-  recipientName: string;
-  shipCity: string;
   notes: string | null;
   createdAt: string;
   unitCount?: number;
@@ -205,7 +203,7 @@ function PickQueue() {
           <p className="text-center text-sm text-[var(--text-muted)]">{he.pick.chooseThenScan}</p>
         </div>
       )}
-      <OrderDetailOverlay orderId={openOrderId} onClose={() => setOpenOrderId(null)} />
+      <OrderDetailOverlay floor orderId={openOrderId} onClose={() => setOpenOrderId(null)} />
     </Page>
   );
 }

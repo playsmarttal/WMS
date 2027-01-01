@@ -1,8 +1,10 @@
-import { and, asc, count, desc, eq, ilike, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
+import type { PgColumn } from "drizzle-orm/pg-core";
 import { getDb } from "@/db";
 import { auditEvents, users } from "@/db/schema";
 import { auditUserOptions } from "@/domain/audit-filters";
 import { listActiveUsers } from "@/domain/session";
+import type { Sort } from "@/lib/sort";
 import { pageWindow, parsePageSize } from "@/lib/pagination";
 
 export async function recordAudit(input: {
@@ -29,6 +31,17 @@ export type AuditFilters = {
   q?: string;
   page?: number;
   pageSize?: number;
+  sort?: Sort;
+};
+
+export const AUDIT_SORTS = ["date", "time", "user", "action", "entity", "detail"] as const;
+const AUDIT_ORDER: Record<string, SQL | PgColumn> = {
+  date: auditEvents.createdAt,
+  time: sql`(${auditEvents.createdAt} at time zone 'Asia/Jerusalem')::time`,
+  user: users.name,
+  action: auditEvents.action,
+  entity: auditEvents.entityType,
+  detail: sql`nullif(${auditEvents.detail}, '')`,
 };
 
 /** One page of the action log, with the number of rows on all pages. */
@@ -61,6 +74,7 @@ export async function listAudit(filters: AuditFilters = {}) {
   const size = parsePageSize(String(filters.pageSize ?? ""));
   const view = pageWindow(total, filters.page ?? 1, size);
 
+  const sort = filters.sort ?? { column: "date", direction: "desc" };
   const rows = await db
     .select({
       id: auditEvents.id,
@@ -76,7 +90,11 @@ export async function listAudit(filters: AuditFilters = {}) {
     .from(auditEvents)
     .leftJoin(users, eq(auditEvents.userId, users.id))
     .where(where)
-    .orderBy(desc(auditEvents.createdAt), desc(auditEvents.id))
+    .orderBy(
+      sql`${AUDIT_ORDER[sort.column]} ${sort.direction === "asc" ? sql`asc` : sql`desc`} nulls last`,
+      desc(auditEvents.createdAt),
+      desc(auditEvents.id),
+    )
     .limit(size)
     .offset(view.start);
 

@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { loadPageSizes } from "@/components/pagination";
 import { he } from "@/i18n/he";
 import { humanError } from "@/lib/human-error";
 import { useFeedback } from "./ui-feedback";
@@ -83,6 +84,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       stop = true;
     };
   }, [toast]);
+
+  // Rows per page belong to the person, so they load with each sign-in.
+  const signedInId = user?.id;
+  useEffect(() => {
+    if (signedInId) loadPageSizes().catch(() => undefined);
+  }, [signedInId]);
 
   // Screens stay in memory, so moving between them does not always ask the
   // server. Check on every move, and on coming back to the tab, that the person

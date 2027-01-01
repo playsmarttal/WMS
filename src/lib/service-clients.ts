@@ -29,6 +29,24 @@ export async function notifyChannelStatus() {
   }
 }
 
+/** The bot behind the token in the notify service, or null when there is none. */
+export async function telegramBotName(): Promise<string | null> {
+  try {
+    return (await serviceJson<{ username: string | null }>(`${notifyBaseUrl()}/telegram/bot`)).username;
+  } catch {
+    return null;
+  }
+}
+
+export async function findTelegramChat(code: string) {
+  return (
+    await serviceJson<{ chat: { id: string; name: string } | null }>(`${notifyBaseUrl()}/telegram/find`, {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    })
+  ).chat;
+}
+
 /**
  * Sends one email without saving its text. For sign-in links: anything sent the
  * normal way is kept and shown on the notices screen.

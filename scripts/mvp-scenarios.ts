@@ -2,15 +2,17 @@
  * MVP scenarios against the local DATABASE_URL.
  * Run: npm run test:mvp
  */
-import { removeNoticePerson, saveNoticePerson } from "../src/domain/notice-people";
+import { loadSupply, saveExpectedDate, saveLeadTime } from "../src/domain/supply-data";
+import { listNoticePeople, removeNoticePerson, saveNoticePerson } from "../src/domain/notice-people";
 import { listAudit } from "../src/domain/audit";
 import { config } from "dotenv";
 config({ path: ".env.local" });
 process.env.WMS_ALLOW_HEADER_AUTH = "1";
 
-import { eq } from "drizzle-orm";
+import { eq, ne } from "drizzle-orm";
 import { getDb } from "../src/db";
-import { channels, locations, orderLines, orders, products, users } from "../src/db/schema";
+import {
+  purchaseOrders, channels, locations, orderLines, orders, products, users } from "../src/db/schema";
 import { stockForecast } from "../src/domain/forecast-data";
 import { salesInsights } from "../src/domain/insights-data";
 import {
@@ -41,6 +43,7 @@ import {
   itemHistory,
   listDeadLetters,
   listMessages,
+  listUsers,
   receivePurchaseOrder,
   recordDeadLetter,
   requestOrderChange,
@@ -335,15 +338,13 @@ async function main() {
 
   await scenario("warehouse notices go out on email, telegram, and whatsapp", async () => {
     await saveSetting("notify_whatsapp", "1", admin.id);
-    await sendTestNotice(admin.id);
+    await sendTestNotice(admin.id, { email: "one@playsmart.test", telegram: "123", whatsapp: "0500000010" });
     await settleServices();
     const messages = await listMessages();
     for (const channel of ["email", "telegram", "whatsapp"]) {
       const row = messages.find((message) => message.kind === "test_notice" && message.channel === channel);
       if (!row) throw new Error(`missing ${channel} test notice`);
-      if (channel === "telegram") {
-        if (row.status !== "skipped") throw new Error(`telegram status ${row.status}`);
-      } else if (row.status !== "simulated" && row.status !== "sent") {
+      if (row.status !== "simulated" && row.status !== "sent") {
         throw new Error(`${channel} status ${row.status}`);
       }
     }
@@ -373,22 +374,46 @@ async function main() {
     if (first.total < 11 || seen.size !== first.total) throw new Error(`saw ${seen.size} of ${first.total}`);
   });
 
-  await scenario("a chosen user gets the alert, and a password request goes only to an admin who chose it", async () => {
+  await scenario("an alert goes only to those who chose it, on the channels they chose", async () => {
     const own = { email: "", telegram: "", whatsapp: "" };
-    await saveNoticePerson({ userId: admin.id, kinds: ["password_request"], channels: ["email"], own }, admin.id);
-    const asked = await sendNotice({ kind: "password_request", recipients: ["list@playsmart.test"], subject: "s", body: "b" });
+    const user = { id: admin.id, contact: false };
+    await saveNoticePerson({ ...user, kinds: ["password_request"], channels: ["email"], own }, admin.id);
+    const asked = await sendNotice({ kind: "password_request", subject: "s", body: "b" });
     if (asked?.recipients !== admin.email) throw new Error(`password request went to ${asked?.recipients}`);
-    const gift = await sendNotice({ kind: "gift_out_of_stock", recipients: ["list@playsmart.test"], subject: "s", body: "b" });
-    const to = gift?.recipients.split(", ") ?? [];
-    if (!to.includes("list@playsmart.test") || to.includes(admin.email)) throw new Error(`gift alert went to ${gift?.recipients}`);
-    await removeNoticePerson(admin.id, admin.id);
-    const nobody = await sendNotice({ kind: "password_request", recipients: [], subject: "s", body: "b" });
+    await removeNoticePerson(user, admin.id);
+    const nobody = await sendNotice({ kind: "password_request", subject: "s", body: "b" });
     if (nobody?.status !== "skipped") throw new Error("a password request was sent after the user was removed");
+
+    const group = `קבוצה ${Date.now()}`;
+    await saveNoticePerson(
+      { contact: true, name: group, kinds: ["order_problem"], channels: ["telegram"], own: { ...own, telegram: "-1001" } },
+      admin.id,
+    );
+    const contact = (await listNoticePeople()).people.find((person) => person.name === group);
+    if (!contact) throw new Error("the group was not saved");
+    const problem = await sendNotice({ kind: "order_problem", subject: "s", body: "b" });
+    if (problem?.channel !== "telegram" || !problem.recipients.includes("-1001")) {
+      throw new Error(`the problem went to ${problem?.channel}:${problem?.recipients}`);
+    }
+    const refused = await saveNoticePerson({ ...contact, kinds: ["password_request"] }, admin.id).then(() => false, () => true);
+    if (!refused) throw new Error("a password request alert was given to someone who is not an admin");
+    const wrong = await saveNoticePerson({ ...contact, own: { ...own, telegram: "a@b.co" } }, admin.id).then(() => false, () => true);
+    if (!wrong) throw new Error("accepted an email address as a Telegram chat");
+    await removeNoticePerson(contact, admin.id);
   });
 
-  await scenario("a recipient that does not fit its channel is not saved", async () => {
-    const refused = await saveSetting("telegram_chat_ids", "one@playsmart.test", admin.id).then(() => false, () => true);
-    if (!refused) throw new Error("accepted an email address as a Telegram chat");
+  await scenario("a user's Telegram is saved, checked and used for alerts", async () => {
+    const person = (await listUsers()).find((row) => row.id === admin.id)!;
+    const values = { id: person.id, name: person.name, username: person.username ?? undefined, email: person.email, phone: person.phone ?? undefined, roles: person.roles, actorId: admin.id };
+    const refused = await saveUser({ ...values, telegram: "054-123" }).then(() => false, () => true);
+    if (!refused) throw new Error("accepted a phone number as a Telegram ID");
+    const saved = await saveUser({ ...values, telegram: "777" });
+    if (saved?.telegram !== "777") throw new Error(`telegram ${saved?.telegram}`);
+    const kept = await saveUser(values);
+    if (kept?.telegram !== "777") throw new Error("saving without the field cleared it");
+    const { people, others } = await listNoticePeople();
+    if ([...people, ...others].find((row) => row.id === admin.id)?.profile.telegram !== "777") throw new Error("alerts do not see it");
+    await saveUser({ ...values, telegram: "" });
   });
 
   await scenario("a failure can be closed once", async () => {
@@ -406,10 +431,10 @@ async function main() {
     try {
       await sendNotice({
         kind: "integration_failed",
-        recipients: ["ofir@playsmart.local"],
         subject: "בדיקת כשל",
         body: "whatsapp down",
         channels: ["whatsapp"],
+        recipientsByChannel: { whatsapp: ["0500000010"] },
       });
       await settleServices("whatsapp");
       const messages = await listMessages();
@@ -518,6 +543,13 @@ async function main() {
       actorId: admin.id,
     });
     if (!returned.id) throw new Error("return missing");
+    const [foreign] = await db.select().from(products).where(ne(products.id, product.id)).limit(1);
+    for (const wrong of [{ productId: foreign.id, quantity: 1 }, { productId: product.id, quantity: 9999 }]) {
+      const refused = await createReturn({
+        orderId: created.order.id, ...wrong, disposition: "restock", locationId: location.id, actorId: admin.id,
+      }).then(() => false, () => true);
+      if (!refused) throw new Error(`accepted a return of ${wrong.quantity}`);
+    }
     const history = await itemHistory(product.id);
     if (!history.some((entry) => entry.kind === "order")) throw new Error("history missing orders");
     await settleServices();
@@ -580,6 +612,23 @@ async function main() {
     if (row.incoming !== 7) throw new Error(`expected 7 on the way, got ${row.incoming}`);
     if (row.available !== -1) throw new Error(`expected -1 free after the waiting order, got ${row.available}`);
     if (row.state !== "now" || row.suggestedQty < 42 - 6) throw new Error(`state ${row.state} qty ${row.suggestedQty}`);
+
+    // Received the day it was entered, so it must not count as a one-day delivery.
+    const measured = (await loadSupply()).leadTimes.find((entry) => entry.productId === item.id);
+    if (measured?.averageDays !== null) throw new Error(`average ${measured?.averageDays}`);
+    await db.update(purchaseOrders).set({ createdAt: new Date(Date.now() - 20 * 86_400_000) }).where(eq(purchaseOrders.id, po.id));
+    const after = await loadSupply();
+    if (after.leadTimes.find((entry) => entry.productId === item.id)?.averageDays !== 20) throw new Error("20 days were not measured");
+    await saveLeadTime(item.id, 60, admin.id);
+    await saveExpectedDate(po.id, "2099-01-01", admin.id);
+    const changed = await stockForecast({ source: "real", leadDays: 14, coverDays: 28 });
+    const slower = changed.forecast?.rows.find((entry) => entry.productId === item.id);
+    if (!slower || slower.leadDays !== 60 || slower.suggestedQty <= row.suggestedQty) throw new Error(`60 days gave ${slower?.suggestedQty}`);
+    const advice = changed.purchases[item.id];
+    if (advice?.increase?.id !== po.id || advice.open[0].expectedOn !== "2099-01-01" || !advice.gap) {
+      throw new Error(`advice ${JSON.stringify(advice)}`);
+    }
+    await saveLeadTime(item.id, null, admin.id);
   });
 
   await scenario("marketing view reads influencers, new customers and returns from real orders", async () => {

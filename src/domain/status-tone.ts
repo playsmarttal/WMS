@@ -64,3 +64,23 @@ export function statusTone(value: string | null | undefined): StatusTone {
   }
   return "neutral";
 }
+
+const FLOW = [
+  "on_hold",
+  "awaiting_stock",
+  "new",
+  "waiting_for_picking",
+  "in_picking",
+  "waiting_for_packing",
+  "in_packing",
+  "labeled",
+  "handed_to_carrier",
+  "handed_over",
+  "cancelled",
+];
+
+/** Orders sort by how far they are in the warehouse. Other statuses come after them, by name. */
+export function statusOrder(status: string): string {
+  const step = FLOW.indexOf(status);
+  return step === -1 ? `~${status}` : String(step + 10);
+}

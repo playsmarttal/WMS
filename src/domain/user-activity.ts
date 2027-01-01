@@ -1,6 +1,9 @@
 import { sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/db";
+import { inPeriod as during, seriesKey, type SeriesRow } from "@/domain/series-data";
 import { listUsers } from "@/domain/mvp";
+import { buildSeries, type Series } from "@/lib/series";
+import type { Sort } from "@/lib/sort";
 import { pageWindow, parsePageSize } from "@/lib/pagination";
 import { bucketDays, type DayBucket, type Period } from "@/lib/period";
 
@@ -127,11 +130,31 @@ export async function activitySummary(period: Period): Promise<ActivitySummary> 
   };
 }
 
+/** One person's logged actions, for opening a day of the chart into its hours. */
+export async function activitySeries(userId: string, period: Period): Promise<Series> {
+  const at = sql`e.created_at`;
+  const rows = await rowsOf<SeriesRow>(sql`
+    select ${seriesKey(at, period)} as key, count(*)::int as count
+    from (${personEvents}) e
+    where e.user_id = ${userId} and ${during(at, period)}
+    group by 1
+  `);
+  return buildSeries(period, ["count"], rows);
+}
+
+export const EVENT_SORTS = ["date", "action", "entity", "detail"] as const;
+const EVENT_ORDER: Record<string, ReturnType<typeof sql>> = {
+  date: sql`e.created_at`,
+  action: sql`e.action`,
+  entity: sql`e.entity_type`,
+  detail: sql`nullif(e.detail, '')`,
+};
+
 /** One person: what they did, on which days, and every logged event. */
 export async function activityDetail(
   userId: string,
   period: Period,
-  paging: { page: number; pageSize: number },
+  paging: { page: number; pageSize: number; sort?: Sort },
 ): Promise<ActivityDetail | null> {
   const user = (await activitySummary(period)).users.find((person) => person.id === userId);
   if (!user) return null;
@@ -149,6 +172,7 @@ export async function activityDetail(
   const total = byAction.reduce((sum, row) => sum + row.count, 0);
   const size = parsePageSize(String(paging.pageSize));
   const view = pageWindow(total, paging.page, size);
+  const sort = paging.sort ?? { column: "date", direction: "desc" };
   const events = await rowsOf<{
     id: string;
     action: string;
@@ -158,7 +182,7 @@ export async function activityDetail(
   }>(sql`
     select e.id, e.action, e.entity_type, e.detail, e.created_at from (${personEvents}) e
     where ${mine}
-    order by e.created_at desc, e.id desc
+    order by ${EVENT_ORDER[sort.column]} ${sort.direction === "asc" ? sql`asc` : sql`desc`} nulls last, e.created_at desc, e.id desc
     limit ${size} offset ${view.start}
   `);
   return {

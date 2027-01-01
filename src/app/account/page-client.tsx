@@ -7,17 +7,25 @@ import {
 } from "@simplewebauthn/browser";
 import { useState, type FormEvent } from "react";
 import { LoadError } from "@/components/load-error";
+import { savePageSizes, usePageSizes } from "@/components/pagination";
 import { PasswordInput } from "@/components/password-input";
 import { useSession } from "@/components/session-context";
 import { FormError } from "@/components/sign-in-frame";
-import { Banner, Button, Card, Field, Ltr, Page, PageHeader, TextInput } from "@/components/ui";
+import { Banner, Button, Card, Field, Ltr, Page, PageHeader, Select, TextInput } from "@/components/ui";
 import { useFeedback } from "@/components/ui-feedback";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { he } from "@/i18n/he";
+import type { PageSizes } from "@/lib/page-sizes";
+import { PAGE_SIZES } from "@/lib/pagination";
+import { NAV_ITEMS } from "@/lib/nav";
 import { messageOf, sendJson } from "@/lib/send-json";
 import { useLoaded } from "@/lib/use-loaded";
 
 const text = he.account;
+const SCREEN_NAMES: Record<string, string> = {
+  ...Object.fromEntries(NAV_ITEMS.map((item) => [item.href, item.label])),
+  "/users/activity": he.activity.title,
+};
 
 type Device = { id: string; name: string; createdAt: string; lastUsedAt: string | null };
 type AccountState = {
@@ -36,10 +44,70 @@ export default function AccountPage() {
       <PageHeader title={text.title} subtitle={text.subtitle} />
       {error && <LoadError message={error} onRetry={reload} />}
       {loading && !data && <WaitingNotice />}
+      <TableSizes />
+      <h2 className="text-xl font-bold">{text.signInTitle}</h2>
+      <p className="page-sub">{text.signInSubtitle}</p>
       {data && !data.methods.password && !data.methods.passkey && <Banner tone="info">{text.allOff}</Banner>}
       {data?.methods.password && <Password since={data.passwordSince} onDone={reload} />}
       {data?.methods.passkey && <Devices devices={data.devices} onDone={reload} />}
     </Page>
+  );
+}
+
+/** Rows per page: a default, and the screens where the person chose another number. */
+function TableSizes() {
+  const { toast } = useFeedback();
+  const sizes = usePageSizes();
+  const screens = Object.entries(sizes.pageRows);
+
+  async function save(next: PageSizes) {
+    try {
+      await savePageSizes(next);
+      toast(text.tablesSaved, "success");
+    } catch (cause) {
+      toast(messageOf(cause), "error");
+    }
+  }
+
+  const select = (label: string, value: number, onChoose: (size: number) => void) => (
+    <Field label={label}>
+      <Select value={value} onChange={(event) => onChoose(Number(event.target.value))}>
+        {PAGE_SIZES.map((size) => (
+          <option key={size} value={size}>
+            {size}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  );
+
+  return (
+    <Card className="space-y-4">
+      <div>
+        <h2 className="text-lg font-bold">{text.tablesTitle}</h2>
+        <p className="page-sub">{text.tablesHint}</p>
+      </div>
+      <div className="max-w-xs">
+        {select(text.tablesDefault, sizes.rowsPerPage, (rowsPerPage) => void save({ ...sizes, rowsPerPage }))}
+      </div>
+      {screens.length > 0 && (
+        <>
+          <h3 className="font-bold">{text.tablesOwn}</h3>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {screens.map(([path, size]) => (
+              <div key={path}>
+                {select(SCREEN_NAMES[path] ?? path, size, (chosen) =>
+                  void save({ ...sizes, pageRows: { ...sizes.pageRows, [path]: chosen } }),
+                )}
+              </div>
+            ))}
+          </div>
+          <Button tone="secondary" onClick={() => void save({ ...sizes, pageRows: {} })}>
+            {text.tablesReset}
+          </Button>
+        </>
+      )}
+    </Card>
   );
 }
 

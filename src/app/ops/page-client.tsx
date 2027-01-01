@@ -1,20 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { CollapsibleCard } from "@/components/collapsible-card";
 import { FloorButton } from "@/components/floor-button";
 import { Icon } from "@/components/icons";
 import { FailureSummary } from "@/components/open-failures";
 import { OrderDetailOverlay } from "@/components/order-detail";
-import { usePagedRows } from "@/components/pagination";
+import { useSortedPages } from "@/components/sort-table";
 import { ScreenGate } from "@/components/screen-gate";
-import { Badge, Banner, Ltr, Page, PageHeader, StatusBadge } from "@/components/ui";
+import { Badge, Banner, Ltr, Page, PageHeader } from "@/components/ui";
+import { countMetric, SeriesOverlay } from "@/components/series-overlay";
+import { StatusLink } from "@/components/status-link";
 import { useFeedback } from "@/components/ui-feedback";
 import { WaitingNotice } from "@/components/waiting-notice";
+import { addDays } from "@/domain/forecast";
+import { statusOrder } from "@/domain/status-tone";
 import { he } from "@/i18n/he";
 import type { FailureRow } from "@/lib/failure-text";
 import { humanError } from "@/lib/human-error";
-import { formatWarehouseStamp } from "@/lib/warehouse-time";
+import type { Period } from "@/lib/period";
+import { formatWarehouseStamp, warehouseDay } from "@/lib/warehouse-time";
 import {
   throughputStepsFor,
   type ThroughputBucket,
@@ -76,6 +82,16 @@ export default function OpsPage() {
   );
 }
 
+/** One column of the chart. A day opens into its hours; an hour is the smallest step. */
+function Bar({ className, onOpen, children }: { className: string; onOpen?: () => void; children: ReactNode }) {
+  if (!onOpen) return <div className={className}>{children}</div>;
+  return (
+    <button type="button" className={className} onClick={onOpen}>
+      {children}
+    </button>
+  );
+}
+
 function OpsDashboard() {
   const { prompt, toast } = useFeedback();
   const [counts, setCounts] = useState<Record<string, number> | null>(null);
@@ -89,6 +105,7 @@ function OpsDashboard() {
   const [openOrderId, setOpenOrderId] = useState<string | null>(null);
   const [throughputUnit, setThroughputUnit] = useState<ThroughputUnit>("hours");
   const [throughputStep, setThroughputStep] = useState<ThroughputStep>(1);
+  const [openPeriod, setOpenPeriod] = useState<Period | null>(null);
   const [buckets, setBuckets] = useState<ThroughputBucket[]>([]);
 
   useEffect(() => {
@@ -196,7 +213,17 @@ function OpsDashboard() {
   const waitingPack = (counts?.waiting_for_packing ?? 0) + (counts?.in_packing ?? 0);
   const waitingHandover = counts?.labeled ?? 0;
   const exceptions = (counts?.on_hold ?? 0) + (holds?.length ?? 0);
-  const { pageRows, pager } = usePagedRows(recent ?? []);
+  const { pageRows, pager, th } = useSortedPages(
+    recent ?? [],
+    {
+      order: (row) => row.externalId,
+      city: (row) => row.shipCity,
+      status: (row) => statusOrder(row.status),
+      delivery: (row) => (row.type === "same_day" ? he.ops.today : he.ops.regular),
+      updated: (row) => row.createdAt,
+    },
+    { first: "updated:desc" },
+  );
   const sameDay = (recent ?? []).filter((order) => order.type === "same_day").length;
   const maxBucket = Math.max(1, ...buckets.map((row) => row.count));
   const completedToday = (counts?.labeled ?? 0) + (counts?.handed_over ?? 0) + (counts?.handed_to_carrier ?? 0);
@@ -273,19 +300,17 @@ function OpsDashboard() {
 
       <div className="two-col">
         <div className="flex flex-col gap-4">
-        <section className="card card-pad">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 className="text-xl font-bold">{he.ops.throughput}</h2>
-              <p className="page-sub">
-                {throughputUnit === "days" ? he.ops.throughputHintDays : he.ops.throughputHint}
-              </p>
-            </div>
+        <CollapsibleCard
+          id="throughput"
+          title={he.ops.throughput}
+          hint={throughputUnit === "days" ? he.ops.throughputHintDays : he.ops.throughputHint}
+          action={
             <Badge tone="info">
               {completedToday} {he.ops.completed}
             </Badge>
-          </div>
-          <div className="mt-3 flex flex-wrap gap-2">
+          }
+        >
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               className={`chip ${throughputUnit === "hours" ? "chip-active" : ""}`}
@@ -323,7 +348,20 @@ function OpsDashboard() {
                 /^\d{2}\/\d{2}$/.test(row.label) ||
                 index === buckets.length - 1;
               return (
-                <div key={row.start} className={`chart-col ${showLabel ? "" : "is-muted"}`}>
+                <Bar
+                  key={row.start}
+                  className={`chart-col ${showLabel ? "" : "is-muted"}`}
+                  onOpen={
+                    throughputUnit === "days"
+                      ? () => {
+                          const from = warehouseDay(new Date(row.start));
+                          const last = addDays(from, throughputStep - 1);
+                          const today = warehouseDay();
+                          setOpenPeriod({ from, to: last > today ? today : last });
+                        }
+                      : undefined
+                  }
+                >
                   <span className="text-[11px] font-bold text-[var(--text-muted)]">{row.count}</span>
                   <div
                     className={`chart-bar ${row.count === maxBucket && row.count > 0 ? "hot" : ""}`}
@@ -332,36 +370,38 @@ function OpsDashboard() {
                   <Ltr>
                     <span className="chart-label">{row.label}</span>
                   </Ltr>
-                </div>
+                </Bar>
               );
             })}
           </div>
-        </section>
+        </CollapsibleCard>
 
-      <section>
-        <div className="flex items-end justify-between gap-3">
-          <div>
-            <h2 className="text-xl font-bold">{he.ops.recent}</h2>
-            {lastStamp && (
-              <p className="page-sub">
-                {he.ops.lastUpdate} <Ltr>{lastStamp.time}</Ltr>
-              </p>
-            )}
-          </div>
+      <CollapsibleCard
+        id="recent-orders"
+        title={he.ops.recent}
+        hint={
+          lastStamp && (
+            <>
+              {he.ops.lastUpdate} <Ltr>{lastStamp.time}</Ltr>
+            </>
+          )
+        }
+        action={
           <Link href="/desk" className="btn btn-secondary">
             {he.ops.allOrders}
           </Link>
-        </div>
+        }
+      >
         {recent && recent.length > 0 && (
           <div className="table-wrap mt-3">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>{he.ops.order}</th>
-                  <th>{he.ops.destination}</th>
-                  <th>{he.ops.status}</th>
-                  <th>{he.ops.delivery}</th>
-                  <th>{he.ops.updatedAt}</th>
+                  {th("order", he.ops.order)}
+                  {th("city", he.ops.destination)}
+                  {th("status", he.ops.status)}
+                  {th("delivery", he.ops.delivery)}
+                  {th("updated", he.ops.updatedAt)}
                 </tr>
               </thead>
               <tbody>
@@ -378,7 +418,7 @@ function OpsDashboard() {
                       </td>
                       <td>{order.shipCity ?? "—"}</td>
                       <td>
-                        <StatusBadge value={order.status} />
+                        <StatusLink status={order.status} />
                       </td>
                       <td>
                         {order.type === "same_day" ? (
@@ -398,12 +438,15 @@ function OpsDashboard() {
             {pager}
           </div>
         )}
-      </section>
+      </CollapsibleCard>
         </div>
 
-        <section className="card card-pad">
-          <h2 className="text-xl font-bold">{he.ops.needsAction}</h2>
-          <p className="page-sub">{he.ops.needsActionHint}</p>
+        <CollapsibleCard
+          id="needs-action"
+          title={he.ops.needsAction}
+          count={holds?.length}
+          hint={he.ops.needsActionHint}
+        >
           {holds === null ? (
             <WaitingNotice />
           ) : holds.length === 0 ? (
@@ -466,8 +509,17 @@ function OpsDashboard() {
               </p>
             ))}
           <FailureSummary rows={deadLetters} />
-        </section>
+        </CollapsibleCard>
       </div>
+      {openPeriod && (
+        <SeriesOverlay
+          title={he.ops.throughput}
+          query="kind=completed"
+          metrics={countMetric(he.ops.completed)}
+          period={openPeriod}
+          onClose={() => setOpenPeriod(null)}
+        />
+      )}
       <OrderDetailOverlay orderId={openOrderId} onClose={() => setOpenOrderId(null)} />
     </Page>
   );

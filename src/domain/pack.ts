@@ -19,6 +19,7 @@ import { requireActor } from "@/domain/actor";
 import { recordAudit } from "@/domain/audit";
 import { suggestBoxForPack } from "@/domain/boxes";
 import { he } from "@/i18n/he";
+import { announceProblem } from "@/domain/order-problem";
 import { requestShippingLabel } from "@/lib/service-clients";
 
 async function defaultStationId() {
@@ -35,8 +36,6 @@ export async function listPackQueue() {
       id: orders.id,
       externalId: orders.externalId,
       type: orders.type,
-      recipientName: orders.recipientName,
-      shipCity: orders.shipCity,
       notes: orders.notes,
       basketBarcode: baskets.barcode,
     })
@@ -55,8 +54,6 @@ export async function listPackQueue() {
       id: orders.id,
       externalId: orders.externalId,
       type: orders.type,
-      recipientName: orders.recipientName,
-      shipCity: orders.shipCity,
       notes: orders.notes,
       basketBarcode: baskets.barcode,
       packTaskId: packTasks.id,
@@ -401,6 +398,7 @@ export async function markPackException(
     entityId: packTaskId,
     detail: reason,
   });
+  await announceProblem(task.orderId, he.pack.exceptionTitle, reason);
 
   return getPackTask(packTaskId);
 }
@@ -494,16 +492,8 @@ export async function completePack(
       if (courierError.refused) {
         // The shipping service already recorded this failure.
         const { sendNotice } = await import("@/domain/mvp");
-        const { parseRecipientList } = await import("@/domain/notify");
-        const { settings } = await import("@/db/schema");
-        const [ops] = await db
-          .select()
-          .from(settings)
-          .where(eq(settings.key, "ops_notice_recipients"))
-          .limit(1);
         await sendNotice({
           kind: "integration_failed",
-          recipients: parseRecipientList(ops?.value ?? "ofir@playsmart.local"),
           subject: "קריאה חיצונית נכשלה",
           body: courierError.message,
         });

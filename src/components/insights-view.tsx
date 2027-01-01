@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { HistoryNotice, LoadFailure } from "@/components/bi-notices";
 import { Kpi } from "@/components/kpi";
 import { Badge, Banner, Button, Card, Chip, Ltr } from "@/components/ui";
+import { useSort } from "@/components/sort-table";
 import { WaitingNotice } from "@/components/waiting-notice";
 import { SHOP_CATEGORIES } from "@/db/storefront-catalog";
 import type { BiView } from "@/domain/bi-views";
@@ -173,6 +174,15 @@ function RevenueBar({ value, top }: { value: number; top: number }) {
 function Influencers({ rows, comparable }: { rows: InfluencerInsight[]; comparable: boolean }) {
   const active = rows.filter((row) => row.orders > 0 || row.previousOrders > 0);
   const top = Math.max(0, ...active.map((row) => row.revenue));
+  const sorted = useSort(active, {
+    influencer: (row) => row.name,
+    revenue: (row) => row.revenue,
+    orders: (row) => row.orders,
+    newCustomers: (row) => (row.orders ? row.newCustomerPct : null),
+    averageOrder: (row) => (row.orders ? row.averageOrder : null),
+    cost: (row) => row.discount + row.commission,
+    returnRatio: (row) => (row.discount + row.commission > 0 ? row.revenue / (row.discount + row.commission) : null),
+  }, "revenue:desc");
   return (
     <Section title={text.influencers} hint={text.influencersHint}>
       {active.length === 0 ? (
@@ -182,17 +192,17 @@ function Influencers({ rows, comparable }: { rows: InfluencerInsight[]; comparab
           <table className="data-table bi-table">
             <thead>
               <tr>
-                <th>{text.influencer}</th>
-                <th>{text.revenue}</th>
-                <th>{text.orders}</th>
-                <th>{text.newCustomers}</th>
-                <th>{text.averageOrder}</th>
-                <th>{text.cost}</th>
-                <th>{text.returnRatio}</th>
+                {sorted.th("influencer", text.influencer)}
+                {sorted.th("revenue", text.revenue)}
+                {sorted.th("orders", text.orders)}
+                {sorted.th("newCustomers", text.newCustomers)}
+                {sorted.th("averageOrder", text.averageOrder)}
+                {sorted.th("cost", text.cost)}
+                {sorted.th("returnRatio", text.returnRatio)}
               </tr>
             </thead>
             <tbody>
-              {active.map((row) => {
+              {sorted.rows.map((row) => {
                 const cost = row.commission + row.discount;
                 return (
                   <tr key={row.name}>
@@ -223,19 +233,24 @@ function Influencers({ rows, comparable }: { rows: InfluencerInsight[]; comparab
 
 function Channels({ rows, comparable }: { rows: ChannelInsight[]; comparable: boolean }) {
   const top = Math.max(0, ...rows.map((row) => row.revenue));
+  const sorted = useSort(rows, {
+    channel: (row) => text.channelNames[row.channel] ?? row.channel,
+    revenue: (row) => row.revenue,
+    orders: (row) => row.orders,
+  }, "revenue:desc");
   return (
     <Section title={text.channels}>
       <div className="table-wrap">
         <table className="data-table bi-table bi-table-narrow">
           <thead>
             <tr>
-              <th>{text.channel}</th>
-              <th>{text.revenue}</th>
-              <th>{text.orders}</th>
+              {sorted.th("channel", text.channel)}
+              {sorted.th("revenue", text.revenue)}
+              {sorted.th("orders", text.orders)}
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
+            {sorted.rows.map((row) => (
               <tr key={row.channel}>
                 <td className="font-bold">{text.channelNames[row.channel] ?? row.channel}</td>
                 <td><RevenueBar value={row.revenue} top={top} /></td>

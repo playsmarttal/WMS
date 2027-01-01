@@ -62,30 +62,6 @@ export const SETTING_CATALOG: CatalogEntry[] = [
     ],
   },
   {
-    key: "gift_notice_recipients",
-    name: "נמעני התראת מתנה חסרה",
-    description: "כתובות דואר של המנכ״ל, התפעול והשיווק.",
-    kind: "text",
-  },
-  {
-    key: "ops_notice_recipients",
-    name: "נמעני כשל אינטגרציה",
-    description: "כתובות דואר של התפעול שמקבלות התראה כשקריאה חיצונית נכשלת אחרי שלושה ניסיונות.",
-    kind: "text",
-  },
-  {
-    key: "whatsapp_recipients",
-    name: "נמעני וואטסאפ",
-    description: "מספרי טלפון. בלי מספרים, ההודעה נשלחת לטלפונים של משתמשים שכתובת הדואר שלהם ברשימת הנמענים.",
-    kind: "text",
-  },
-  {
-    key: "telegram_chat_ids",
-    name: "מזהי צ׳אט בטלגרם",
-    description: "מזהי הצ׳אט או הערוץ בטלגרם. בלי מזהה לא נשלחות הודעות.",
-    kind: "text",
-  },
-  {
     key: "pick_quantity_mode",
     name: "ספירת כמות בליקוט",
     description: "איך נספרות היחידות שלוקטו: סריקה של כל יחידה, או סריקה אחת של הפריט והזנת הכמות.",

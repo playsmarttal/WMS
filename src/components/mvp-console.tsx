@@ -2,16 +2,18 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FilterBar, useTableFilters, type ColumnFilter } from "@/components/filter-bar";
+import { CollapsibleCard } from "@/components/collapsible-card";
 import { EditRecipientsLink } from "@/components/edit-recipients-link";
 import { NotificationSettings } from "@/components/notification-settings";
 import { Overlay } from "@/components/overlay";
 import { OpenFailures } from "@/components/open-failures";
-import { usePagedRows } from "@/components/pagination";
+import { useSortedPages } from "@/components/sort-table";
+import { OrderProductSelect } from "@/components/order-product-select";
 import { ScreenGate } from "@/components/screen-gate";
 import {
   Badge,
   Button,
-  Card,
+ 
   Field,
   Ltr,
   Page,
@@ -26,7 +28,9 @@ import { roleLabel } from "@/domain/access";
 import { isNotificationSetting } from "@/domain/notify";
 import { matchesTableFilters } from "@/domain/table-filters";
 import { channelName, TestNoticeForm, type NoticeChannel } from "@/components/test-notice-form";
+import { statusOrder } from "@/domain/status-tone";
 import { he } from "@/i18n/he";
+import type { SortValue } from "@/lib/sort";
 import type { FailureRow } from "@/lib/failure-text";
 import { historyReasonLabel, ledgerTypeLabel } from "@/lib/history-labels";
 import { applyTheme, isThemePreference, writeThemePreference } from "@/lib/theme";
@@ -238,11 +242,11 @@ export function MvpConsole({
         {view === "notices" && (
           <>
           <OpenFailures rows={(data?.deadLetters as FailureRow[] | undefined) ?? []} onChanged={() => load()} />
-          <Card>
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-lg font-bold">{he.mvp.notifyChannels}</h2>
-              <EditRecipientsLink className="btn btn-secondary">{he.mvp.editRecipients}</EditRecipientsLink>
-            </div>
+          <CollapsibleCard
+            id="notice-channels"
+            title={he.mvp.notifyChannels}
+            action={<EditRecipientsLink className="btn btn-secondary">{he.mvp.editRecipients}</EditRecipientsLink>}
+          >
             {data && !noticeChannels.some((row) => row.enabled) && (
               <p className="page-sub">{he.mvp.notificationsNone}</p>
             )}
@@ -253,24 +257,21 @@ export function MvpConsole({
                   <p className="page-sub">
                     {row.mode === "live" ? he.mvp.channelLive : he.mvp.channelSimulated}
                   </p>
-                  {row.failureRecipients != null && (
-                    <p className="mt-2 text-sm font-bold">{he.mvp.recipientsGift}</p>
-                  )}
-                  <p className="mt-2 text-sm">
-                    <span className="ltr break-words">{row.recipients || "—"}</span>
-                  </p>
-                  {row.failureRecipients != null && (
-                    <>
-                      <p className="mt-2 text-sm font-bold">{he.mvp.recipientsFailure}</p>
-                      <p className="mt-2 text-sm">
-                        <span className="ltr break-words">{row.failureRecipients || "—"}</span>
-                      </p>
-                    </>
-                  )}
+                  <ul className="mt-2 space-y-2 text-sm">
+                    {row.recipients.length === 0 && <li>—</li>}
+                    {row.recipients.map((person) => (
+                      <li key={`${person.name}:${person.address}`}>
+                        <span className="font-bold">{person.name}</span>{" "}
+                        {person.address !== person.name && <span className="ltr break-words">{person.address || "—"}</span>}
+                        <br />
+                        <span className="page-sub">{person.kinds.map((kind) => he.alerts.kinds[kind]).join(", ")}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               ))}
             </div>
-          </Card>
+          </CollapsibleCard>
           </>
         )}
 
@@ -333,32 +334,31 @@ export function MvpConsole({
         )}
 
         {view === "orders" && (
-          <Card>
-            <h2 className="text-lg font-bold">{he.mvp.pendingRequests}</h2>
+          <CollapsibleCard id="requests" title={he.mvp.pendingRequests}>
             <RowsTable view="requests" rows={(data?.requests as Row[] | undefined) ?? []} />
-          </Card>
+          </CollapsibleCard>
         )}
         {view === "promotions" && (
           <div className="grid gap-4 lg:grid-cols-3">
-            <Card>
-              <h2 className="mb-3 text-lg font-bold">{he.mvp.coupons}</h2>
+            <CollapsibleCard id="coupons" title={he.mvp.coupons}>
               <RowsTable view="coupons" rows={(data?.coupons as Row[] | undefined) ?? []} />
-            </Card>
-            <Card>
-              <h2 className="mb-3 text-lg font-bold">{he.mvp.influencers}</h2>
+            </CollapsibleCard>
+            <CollapsibleCard id="influencers" title={he.mvp.influencers}>
               <RowsTable view="influencers" rows={(data?.influencers as Row[] | undefined) ?? []} />
-            </Card>
-            <Card>
-              <h2 className="mb-3 text-lg font-bold">{he.mvp.previewTitle}</h2>
+            </CollapsibleCard>
+            <CollapsibleCard id="preview" title={he.mvp.previewTitle}>
               <RowsTable view="promotions" rows={(data?.preview as Row[] | undefined) ?? []} />
-            </Card>
+            </CollapsibleCard>
           </div>
         )}
         {view === "notices" && (
-          <Card>
-            <h2 className="mb-3 text-lg font-bold">{he.mvp.deadLetter}</h2>
+          <CollapsibleCard
+            id="dead-letters"
+            title={he.mvp.deadLetter}
+            count={((data?.deadLetters as Row[] | undefined) ?? []).length}
+          >
             <RowsTable view="generic" rows={(data?.deadLetters as Row[] | undefined) ?? []} />
-          </Card>
+          </CollapsibleCard>
         )}
 
         {overlay && (
@@ -541,15 +541,17 @@ function RowsTable({
   resetKey?: string;
 }) {
   const columns = columnsFor(view, rows);
-  const { pageRows, pager } = usePagedRows(rows, resetKey);
+  const { pageRows, pager, th } = useSortedPages(
+    rows,
+    Object.fromEntries(columns.map((column) => [column, (row: Row) => sortValue(column, row[column], row)])),
+    { resetKey, first: view === "history" ? "createdAt:asc" : undefined },
+  );
   return (
     <div className="table-wrap">
       <table className="data-table">
         <thead>
           <tr>
-            {columns.map((column) => (
-              <th key={column}>{labelFor(column)}</th>
-            ))}
+            {columns.map((column) => th(column, labelFor(column)))}
             {view === "products" && <th>{he.mvp.edit}</th>}
           </tr>
         </thead>
@@ -669,6 +671,17 @@ function labelFor(column: string) {
   return labels[column] ?? column;
 }
 
+/** Money and amounts arrive as text, so text that is a number sorts as one. */
+function sortValue(column: string, value: unknown, row: Row): SortValue {
+  if (value == null || value === "") return null;
+  if (["sku", "barcode", "externalId", "code", "createdAt"].includes(column)) return String(value);
+  if (typeof value === "number") return value;
+  if (typeof value === "string" && Number.isFinite(Number(value))) return Number(value);
+  if (column === "status") return statusOrder(String(value));
+  const shown = renderCell(column, value, row);
+  return typeof shown === "string" ? shown : String(cell(value));
+}
+
 function renderCell(column: string, value: unknown, row: Row) {
   if (column === "status" || column === "disposition" || column === "type") {
     if (row.kind === "ledger") return ledgerTypeLabel(String(value ?? ""));
@@ -681,6 +694,7 @@ function renderCell(column: string, value: unknown, row: Row) {
     if (value === "gift_out_of_stock") return he.mvp.kindGiftOos;
     if (value === "integration_failed") return he.mvp.kindIntegrationFailed;
     if (value === "password_request") return he.mvp.kindPasswordRequest;
+    if (value === "order_problem") return he.mvp.kindOrderProblem;
     if (value === "test_notice") return he.mvp.kindTestNotice;
     if (value === "channel_update") return he.mvp.kindChannelUpdate;
     if (typeof value === "string" && value.startsWith("notify:")) {
@@ -782,9 +796,10 @@ function Form({
     id: String(row.id),
     label: `${row.row}-${row.column}-${row.bin}`,
   }));
-  const orderOptions = (lookups.orders ?? []).map((row) => ({
+  // Only an order that left the warehouse can come back.
+  const orderOptions = (lookups.orders ?? []).filter((row) => ["handed_over", "handed_to_carrier"].includes(String(row.status))).map((row) => ({
     id: String(row.id),
-    label: `${row.externalId} · ${row.status}`,
+    label: String(row.externalId),
   }));
 
   if (view === "products") {
@@ -856,8 +871,33 @@ function Form({
   if (view === "returns") {
     return (
       <div className="grid gap-3 sm:grid-cols-2">
-        {select("orderId", he.mvp.order, orderOptions)}
-        {select("productId", he.mvp.product, products)}
+        <Field label={he.mvp.order}>
+          <Select
+            value={form.orderId ?? ""}
+            onChange={(event) => setForm({ ...form, orderId: event.target.value, productId: "" })}
+          >
+            <option value="">{he.mvp.choose}</option>
+            {orderOptions.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {form.orderId ? (
+          <OrderProductSelect
+            key={form.orderId}
+            orderId={form.orderId}
+            value={form.productId ?? ""}
+            onChange={(productId) => set("productId", productId)}
+          />
+        ) : (
+          <Field label={he.mvp.product}>
+            <Select disabled value="">
+              <option value="">{he.mvp.chooseOrderFirst}</option>
+            </Select>
+          </Field>
+        )}
         {field("quantity", he.mvp.quantity)}
         {select("locationId", he.mvp.locationsTitle, locationOptions)}
         {select("disposition", he.mvp.disposition, [

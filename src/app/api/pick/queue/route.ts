@@ -5,6 +5,7 @@ import { getDb } from "@/db";
 import { orderLines, orders } from "@/db/schema";
 import { SCREEN_ROLES } from "@/domain/access";
 import { listOpenPicks } from "@/domain/open-picks";
+import { maskContacts } from "@/domain/role-data";
 import { withUser } from "@/lib/api-auth";
 
 export async function GET(req: Request) {
@@ -19,8 +20,6 @@ export async function GET(req: Request) {
         externalId: orders.externalId,
         type: orders.type,
         status: orders.status,
-        recipientName: orders.recipientName,
-        shipCity: orders.shipCity,
         notes: orders.notes,
         createdAt: orders.createdAt,
       })
@@ -59,7 +58,7 @@ export async function GET(req: Request) {
         .map(({ pickerId, ...pick }) => ({ ...pick, mine: pickerId === auth.user.id }))
         .sort((a, b) => Number(b.mine) - Number(a.mine)),
       orders: rows.map((row) => ({
-        ...row,
+        ...maskContacts(row),
         unitCount: units.get(row.id) ?? 0,
         skuCount: skus.get(row.id)?.size ?? 0,
       })),

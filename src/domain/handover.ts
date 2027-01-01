@@ -21,8 +21,6 @@ export async function listAwaitingHandover() {
       status: parcels.status,
       orderId: parcels.orderId,
       externalId: orders.externalId,
-      recipientName: orders.recipientName,
-      shipCity: orders.shipCity,
       deliveryMethod: orders.deliveryMethod,
       deliveryInstruction: orders.deliveryInstruction,
       createdAt: parcels.createdAt,

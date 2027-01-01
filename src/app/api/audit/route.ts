@@ -1,8 +1,9 @@
 import { connection } from "next/server";
 import { NextResponse } from "next/server";
 import { SCREEN_ROLES } from "@/domain/access";
-import { auditFilterOptions, listAudit } from "@/domain/audit";
+import { AUDIT_SORTS, auditFilterOptions, listAudit } from "@/domain/audit";
 import { canUndoAudit } from "@/domain/audit-privilege";
+import { parseSort } from "@/lib/sort";
 import { withUser } from "@/lib/api-auth";
 
 export async function GET(req: Request) {
@@ -19,6 +20,7 @@ export async function GET(req: Request) {
         q: url.searchParams.get("q") || undefined,
         page: Number(url.searchParams.get("page")) || 1,
         pageSize: Number(url.searchParams.get("pageSize")) || undefined,
+        sort: parseSort(url.searchParams.get("sort"), AUDIT_SORTS, { column: "date", direction: "desc" }),
       }),
       auditFilterOptions(),
     ]);

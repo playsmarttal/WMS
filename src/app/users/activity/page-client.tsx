@@ -5,7 +5,9 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState, type ReactNode } from "react";
 import { ColumnChart } from "@/components/column-chart";
 import { LoadError } from "@/components/load-error";
-import { Pagination, usePage, usePagedRows, usePageSize } from "@/components/pagination";
+import { Pagination, usePage, usePageSize } from "@/components/pagination";
+import { countMetric, SeriesOverlay } from "@/components/series-overlay";
+import { SortHeader, useSort, useSortedPages } from "@/components/sort-table";
 import { PeriodPicker } from "@/components/period-picker";
 import { ScreenGate } from "@/components/screen-gate";
 import { Badge, Card, Ltr, Page, PageHeader } from "@/components/ui";
@@ -15,6 +17,7 @@ import type { ActivityDetail, ActivitySummary } from "@/domain/user-activity";
 import { he } from "@/i18n/he";
 import { lastDays, type Period } from "@/lib/period";
 import { useLoaded } from "@/lib/use-loaded";
+import type { Sort } from "@/lib/sort";
 import { formatWarehouseStamp, warehouseDay } from "@/lib/warehouse-time";
 
 const text = he.activity;
@@ -71,7 +74,25 @@ function AllUsers({ period, picker }: { period: Period; picker: ReactNode }) {
   const { data, error, loading, reload } = useLoaded<ActivitySummary>(
     `/api/users/activity?from=${period.from}&to=${period.to}`,
   );
-  const { pageRows, pager } = usePagedRows(data?.users ?? []);
+  const { pageRows, pager, th } = useSortedPages(
+    data?.users ?? [],
+    {
+      user: (row) => row.name,
+      lastLogin: (row) => row.lastLogin,
+      lastActivity: (row) => row.lastActivity,
+      activeDays: (row) => row.activeDays,
+      logins: (row) => row.logins,
+      failedLogins: (row) => row.failedLogins,
+      actions: (row) => row.actions,
+      scans: (row) => row.scans,
+    },
+    { first: "lastActivity:desc" },
+  );
+  const unknown = useSort(
+    data?.unknownLogins ?? [],
+    { email: (row) => row.email, attempts: (row) => row.attempts, last: (row) => row.last },
+    "last:desc",
+  );
   return (
     <>
       <PageHeader
@@ -92,14 +113,14 @@ function AllUsers({ period, picker }: { period: Period; picker: ReactNode }) {
             <table className="data-table" style={{ minWidth: 900 }}>
               <thead>
                 <tr>
-                  <th style={{ width: "24%" }}>{text.user}</th>
-                  <th style={{ width: "14%" }}>{text.lastLogin}</th>
-                  <th style={{ width: "14%" }}>{text.lastActivity}</th>
-                  <th>{text.activeDays}</th>
-                  <th>{text.logins}</th>
-                  <th>{text.failedLogins}</th>
-                  <th>{text.actions}</th>
-                  <th>{text.scans}</th>
+                  {th("user", text.user, { width: "24%" })}
+                  {th("lastLogin", text.lastLogin, { width: "14%" })}
+                  {th("lastActivity", text.lastActivity, { width: "14%" })}
+                  {th("activeDays", text.activeDays)}
+                  {th("logins", text.logins)}
+                  {th("failedLogins", text.failedLogins)}
+                  {th("actions", text.actions)}
+                  {th("scans", text.scans)}
                 </tr>
               </thead>
               <tbody>
@@ -136,13 +157,13 @@ function AllUsers({ period, picker }: { period: Period; picker: ReactNode }) {
               <table className="mini-table">
                 <thead>
                   <tr>
-                    <th>{he.mvp.email}</th>
-                    <th>{text.attempts}</th>
-                    <th>{text.lastAttempt}</th>
+                    {unknown.th("email", he.mvp.email)}
+                    {unknown.th("attempts", text.attempts)}
+                    {unknown.th("last", text.lastAttempt)}
                   </tr>
                 </thead>
                 <tbody>
-                  {data.unknownLogins.map((row) => (
+                  {unknown.rows.map((row) => (
                     <tr key={row.email ?? ""}>
                       <td className="break-all">{row.email ? <Ltr>{row.email}</Ltr> : text.noEmail}</td>
                       <td>{row.attempts}</td>
@@ -161,9 +182,12 @@ function AllUsers({ period, picker }: { period: Period; picker: ReactNode }) {
 
 function OneUser({ userId, period, picker }: { userId: string; period: Period; picker: ReactNode }) {
   const pageSize = usePageSize();
-  const [page, setPage] = usePage(`${period.from}|${period.to}`);
+  const [open, setOpen] = useState<Period | null>(null);
+  const [sort, setSort] = useState<Sort>({ column: "date", direction: "desc" });
+  const order = `${sort.column}:${sort.direction}`;
+  const [page, setPage] = usePage(`${period.from}|${period.to}|${order}`);
   const { data, error, loading, reload } = useLoaded<ActivityDetail>(
-    `/api/users/activity?userId=${encodeURIComponent(userId)}&from=${period.from}&to=${period.to}&page=${page}&pageSize=${pageSize}`,
+    `/api/users/activity?userId=${encodeURIComponent(userId)}&from=${period.from}&to=${period.to}&page=${page}&pageSize=${pageSize}&sort=${order}`,
   );
   const user = data?.user;
   const done = countByLabel(data?.byAction ?? []);
@@ -213,6 +237,7 @@ function OneUser({ userId, period, picker }: { userId: string; period: Period; p
                     title={data.days[0].from === data.days[0].to ? text.perDay : text.perWeek}
                     valueLabel={text.count}
                     buckets={data.days}
+                    onPick={(bucket) => setOpen({ from: bucket.from, to: bucket.to })}
                   />
                 </Card>
                 <Card className="space-y-4">
@@ -235,10 +260,10 @@ function OneUser({ userId, period, picker }: { userId: string; period: Period; p
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th style={{ width: "18%" }}>{he.audit.date}</th>
-                      <th>{he.audit.action}</th>
-                      <th>{he.audit.entity}</th>
-                      <th style={{ width: "38%" }}>{he.audit.detail}</th>
+                      <SortHeader column="date" sort={sort} onSort={setSort} style={{ width: "18%" }}>{he.audit.date}</SortHeader>
+                      <SortHeader column="action" sort={sort} onSort={setSort}>{he.audit.action}</SortHeader>
+                      <SortHeader column="entity" sort={sort} onSort={setSort}>{he.audit.entity}</SortHeader>
+                      <SortHeader column="detail" sort={sort} onSort={setSort} style={{ width: "38%" }}>{he.audit.detail}</SortHeader>
                     </tr>
                   </thead>
                   <tbody>
@@ -261,6 +286,15 @@ function OneUser({ userId, period, picker }: { userId: string; period: Period; p
             </>
           )}
         </div>
+      )}
+      {open && (
+        <SeriesOverlay
+          title={user?.name ?? text.title}
+          query={`kind=activity&id=${userId}`}
+          metrics={countMetric(text.count)}
+          period={open}
+          onClose={() => setOpen(null)}
+        />
       )}
     </>
   );

@@ -31,7 +31,6 @@ async function sendLink(login: string, origin: string) {
     // Says who asked, never the link itself. An admin can make a link in the users screen.
     await sendNotice({
       kind: "password_request",
-      recipients: [],
       subject: he.alerts.passwordSubject,
       body: he.alerts.passwordBody.replace("{name}", link.name).replace("{email}", link.email),
     }).catch((error) => console.error("password request was not announced", error));
