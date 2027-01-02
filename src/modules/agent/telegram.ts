@@ -1,8 +1,5 @@
 import { webhookSecret } from "./config";
 
-/** Telegram refuses longer messages. */
-const MAX_TEXT = 4000;
-
 async function call<T>(botToken: string, method: string, params: Record<string, unknown>): Promise<T> {
   let response: Response;
   try {
@@ -30,22 +27,5 @@ export const setWebhook = (botToken: string, origin: string) =>
     allowed_updates: ["message"],
   });
 
-/** Long answers are cut between lines where possible. */
-export function splitText(text: string, max = MAX_TEXT): string[] {
-  const parts: string[] = [];
-  let rest = text.trim();
-  while (rest.length > max) {
-    const line = rest.lastIndexOf("\n", max);
-    const cut = line > max / 2 ? line : max;
-    parts.push(rest.slice(0, cut).trim());
-    rest = rest.slice(cut).trim();
-  }
-  return rest ? [...parts, rest] : parts;
-}
-
-export async function sendText(botToken: string, chatId: number, text: string) {
-  for (const part of splitText(text)) await call(botToken, "sendMessage", { chat_id: chatId, text: part });
-}
-
-export const showTyping = (botToken: string, chatId: number) =>
-  call(botToken, "sendChatAction", { chat_id: chatId, action: "typing" }).catch(() => undefined);
+export const sendText = (botToken: string, chatId: number, text: string) =>
+  call(botToken, "sendMessage", { chat_id: chatId, text });

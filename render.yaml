@@ -29,7 +29,8 @@ services:
         sync: false
       - key: NOTIFY_URL
         sync: false
-      # Both turn the Claude bot on. Use a different bot from the warehouse alerts.
+      # CLAUDE_BOT_TOKEN: the bot for code changes, not the warehouse bot.
+      # ANTHROPIC_API_KEY: turns on answers to questions in the warehouse bot.
       - key: CLAUDE_BOT_TOKEN
         sync: false
       - key: ANTHROPIC_API_KEY
