@@ -304,6 +304,8 @@ export const he = {
   ops: {
     title: "סקירה תפעולית",
     subtitle: "תמונת מצב חיה של ההזמנות, העומסים והחריגים במחסן.",
+    testButton: "בדיקה",
+    testButtonWorks: "הכפתור עובד",
     waitingPick: "ממתינות לליקוט",
     waitingPack: "ממתינות לאריזה",
     waitingHandover: "ממתינות למסירה",

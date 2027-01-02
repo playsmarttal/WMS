@@ -9,7 +9,7 @@ import { FailureSummary } from "@/components/open-failures";
 import { OrderDetailOverlay } from "@/components/order-detail";
 import { useSortedPages } from "@/components/sort-table";
 import { ScreenGate } from "@/components/screen-gate";
-import { Badge, Banner, Ltr, Page, PageHeader } from "@/components/ui";
+import { Badge, Banner, Button, Ltr, Page, PageHeader } from "@/components/ui";
 import { countMetric, SeriesOverlay } from "@/components/series-overlay";
 import { StatusLink } from "@/components/status-link";
 import { useFeedback } from "@/components/ui-feedback";
@@ -239,7 +239,14 @@ function OpsDashboard() {
       <PageHeader
         title={he.ops.title}
         subtitle={he.ops.subtitle}
-        action={<span className="chip">{he.shell.today} · {todayLabel}</span>}
+        action={
+          <div className="flex flex-wrap items-center gap-3">
+            <Button tone="secondary" onClick={() => toast(he.ops.testButtonWorks, "success")}>
+              {he.ops.testButton}
+            </Button>
+            <span className="chip">{he.shell.today} · {todayLabel}</span>
+          </div>
+        }
       />
 
       {counts === null && <WaitingNotice />}
