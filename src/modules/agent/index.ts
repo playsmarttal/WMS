@@ -92,7 +92,11 @@ async function respond(chatId: number, question: string | null, apiKey: string) 
 /** The answer to one message to the warehouse bot, or null when nothing should be sent. */
 export async function answerMessage(message: { updateId: number; chatId: number; text: string | null }) {
   const apiKey = claudeKey();
-  if (!apiKey || isRepeat(message.updateId)) return null;
+  if (isRepeat(message.updateId)) return null;
+  if (!apiKey) {
+    console.error("agent did not answer: ANTHROPIC_API_KEY is not set");
+    return text.off;
+  }
   try {
     return await respond(message.chatId, message.text, apiKey);
   } catch (error) {
