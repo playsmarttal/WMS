@@ -1,22 +1,11 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { and, eq } from "drizzle-orm";
-import { getDb } from "@/db";
-import { userDetails, users } from "@/db/schema";
 import { recordAudit } from "@/domain/audit";
 import { warehouseToday } from "@/domain/forecast-data";
-import { resolveUser } from "@/domain/session";
 import { he } from "@/i18n/he";
 import { createRateLimiter } from "@/lib/rate-limit";
-import { telegramBotName } from "@/lib/service-clients";
 import { answer, type Turn } from "./answer";
-import { claudeKey, codeBotToken } from "./config";
-import { botName, sendText, setWebhook } from "./telegram";
-
-export { codeBotToken, isFromTelegram } from "./config";
-
-export type Update = {
-  message?: { chat: { id: number; type: string } };
-};
+import { claudeKey } from "./config";
+import { personOf } from "./person";
 
 const text = he.agent;
 const MAX_QUESTION = 1000;
@@ -35,17 +24,6 @@ function isRepeat(updateId: number) {
   seen.add(updateId);
   if (seen.size > 1000) seen.delete(seen.values().next().value!);
   return false;
-}
-
-/** The active user whose Telegram this is. Two users with one Telegram is a mistake, so neither is assumed. */
-async function personOf(chatId: number) {
-  const rows = await getDb()
-    .select({ email: users.email })
-    .from(userDetails)
-    .innerJoin(users, eq(users.id, userDetails.userId))
-    .where(and(eq(userDetails.telegram, String(chatId)), eq(users.active, true)))
-    .limit(2);
-  return rows.length === 1 ? resolveUser(rows[0].email) : null;
 }
 
 function recentTurns(chatId: number, now: number): Turn[] {
@@ -104,23 +82,4 @@ export async function answerMessage(message: { updateId: number; chatId: number;
     console.error("agent did not answer", status ?? "", error instanceof Error ? error.message : error);
     return text.failed;
   }
-}
-
-/** The Claude bot does not change code yet. It says so, and where to ask about the warehouse. */
-export async function handleCodeBotUpdate(update: Update) {
-  const token = codeBotToken();
-  const chat = update.message?.chat;
-  if (!token || chat?.type !== "private") return;
-  await sendText(token, chat.id, text.codeBot).catch((error) => console.error("claude bot did not answer", error));
-}
-
-/** Asks Telegram to send the Claude bot's messages here. Runs once, when the server starts. */
-export async function connectCodeBot(origin: string) {
-  const token = codeBotToken();
-  if (!token) return;
-  const [own, warehouse] = await Promise.all([botName(token), telegramBotName()]);
-  // One bot has one reader. Taking over the warehouse bot would stop it connecting people.
-  if (own === warehouse) throw new Error("CLAUDE_BOT_TOKEN is the warehouse bot's token");
-  await setWebhook(token, origin);
-  console.log(`claude bot connected to @${own}`);
 }

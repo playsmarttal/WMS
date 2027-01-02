@@ -33,6 +33,9 @@ services:
       # ANTHROPIC_API_KEY: turns on answers to questions in the warehouse bot.
       - key: CLAUDE_BOT_TOKEN
         sync: false
+      # Staging only: lets the Claude bot open tasks in GitHub (Issues: read and write).
+      - key: GITHUB_TASKS_TOKEN
+        sync: false
       - key: ANTHROPIC_API_KEY
         sync: false
       - key: CHANNELS_URL

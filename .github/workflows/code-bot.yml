@@ -1,0 +1,292 @@
+# The Claude bot for code changes. Started only by code-bot-start.yml on main.
+# Changed code never runs in a job that holds a secret or may write to the repository.
+name: Code bot
+on:
+  workflow_call:
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: true
+
+env:
+  ISSUE: ${{ github.event.issue.number }}
+  REPO: ${{ github.repository }}
+  BOT_URL: https://playsmart-wms-staging.onrender.com
+  TRIAL_URL: https://playsmart-wms-trial.onrender.com
+
+jobs:
+  edit:
+    if: github.event.label.name == 'bot:build'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: staging
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install -g @anthropic-ai/claude-code@2.1.358
+      - name: Start from the last version of this change, if there is one
+        run: |
+          cp scripts/code-bot/guard.mjs scripts/code-bot/rules.md "$RUNNER_TEMP/"
+          git config user.name bot && git config user.email bot@localhost
+          if git rev-parse -q --verify "origin/bot/$ISSUE" >/dev/null; then
+            git merge --squash "origin/bot/$ISSUE" || { echo "GUARD: the last version no longer fits staging" >&2; exit 1; }
+          fi
+      - name: Make the change
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          REQUEST: ${{ github.event.issue.body }}
+          SCHEMA: '{"type":"object","properties":{"summary":{"type":"string","description":"What changed, in Hebrew, at most 4 short sentences, for the person who asked"},"screens":{"type":"array","items":{"type":"string"},"maxItems":3,"description":"Addresses of the screens where the change is visible, such as /orders"}},"required":["summary","screens"]}'
+        run: |
+          printf 'The approved request:\n\n%s\n' "$REQUEST" > "$RUNNER_TEMP/request.txt"
+          claude --restricted -p --tools "Read,Edit,Write,Glob,Grep" --permission-mode acceptEdits \
+            --model claude-opus-5-6 --max-turns 80 --max-budget-usd 3 --no-session-persistence \
+            --append-system-prompt-file "$RUNNER_TEMP/rules.md" --output-format json --json-schema "$SCHEMA" \
+            < "$RUNNER_TEMP/request.txt" > "$RUNNER_TEMP/claude.json" || { echo "GUARD: Claude did not finish" >&2; exit 1; }
+      - name: Check what was changed
+        run: |
+          mkdir "$RUNNER_TEMP/out"
+          node -e '
+            const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+            const a = r.structured_output ?? {};
+            require("fs").writeFileSync(process.argv[2], JSON.stringify({ summary: String(a.summary ?? "").slice(0, 1200), screens: (a.screens ?? []).map(String).slice(0, 3) }));
+          ' "$RUNNER_TEMP/claude.json" "$RUNNER_TEMP/out/result.json"
+          node "$RUNNER_TEMP/guard.mjs" . > "$RUNNER_TEMP/out/files.json"
+          git diff --cached --no-renames --binary HEAD > "$RUNNER_TEMP/out/change.patch"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: change
+          path: ${{ runner.temp }}/out
+          if-no-files-found: ignore
+          retention-days: 7
+
+  check:
+    needs: edit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      log: ${{ steps.tail.outputs.log }}
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: wms
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/wms
+      WMS_LOCAL_SIGNIN: "1"
+      SERVICE_TOKEN: ci-service-token
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: staging
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: change
+          path: ${{ runner.temp }}/change
+      - run: |
+          npm ci
+          npm install --no-save playwright-core@1.56.1
+          npx drizzle-kit push --force
+          npm run db:seed
+      - name: Pictures before
+        run: |
+          npx next dev -p 3000 > "$RUNNER_TEMP/dev.log" 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:3000/api/health && break; sleep 1; done
+          node scripts/code-bot/shots.mjs take before "$RUNNER_TEMP/shots" "$(node -p 'JSON.stringify(require(process.argv[1]).screens)' "$RUNNER_TEMP/change/result.json")"
+      - name: Apply the change and test it
+        run: |
+          set -o pipefail
+          git apply --index "$RUNNER_TEMP/change/change.patch"
+          { npx next typegen && npx tsc --noEmit && npx eslint $(node -p 'require(process.argv[1]).filter((f) => /\.tsx?$/.test(f)).join(" ")' "$RUNNER_TEMP/change/files.json") && npm run test:unit; } 2>&1 | tee "$RUNNER_TEMP/check.log"
+      - name: Pictures after
+        run: |
+          set -o pipefail
+          SCREENS="$(node -p 'JSON.stringify(require(process.argv[1]).screens)' "$RUNNER_TEMP/change/result.json")"
+          { node scripts/code-bot/shots.mjs take after "$RUNNER_TEMP/shots" "$SCREENS" && node scripts/code-bot/shots.mjs join "$RUNNER_TEMP/shots" "$SCREENS"; } 2>&1 | tee -a "$RUNNER_TEMP/check.log"
+          pkill -f "next dev" || true
+      - name: Build
+        run: |
+          set -o pipefail
+          npm run build 2>&1 | tee -a "$RUNNER_TEMP/check.log"
+      - id: tail
+        if: failure()
+        run: |
+          MARK="end-$(openssl rand -hex 12)"
+          { echo "log<<$MARK"; grep -vE '^\s*$|^# |^ok ' "$RUNNER_TEMP/check.log" | tail -n 40 | cut -c1-300; echo "$MARK"; } >> "$GITHUB_OUTPUT"
+      - run: rm -f "$RUNNER_TEMP"/shots/before-* "$RUNNER_TEMP"/shots/after-*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
+          retention-days: 7
+
+  publish:
+    needs: [edit, check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: staging
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/in
+      - name: Save the change and its pictures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          IN="$RUNNER_TEMP/in"
+          cp scripts/code-bot/guard.mjs scripts/code-bot/report.mjs "$RUNNER_TEMP/"
+          git config user.name "playsmart-bot" && git config user.email "bot@users.noreply.github.com"
+          git checkout -q -B "bot/$ISSUE"
+          git apply --index "$IN/change/change.patch"
+          FILES="$(node "$RUNNER_TEMP/guard.mjs" .)"
+          git commit -qm "Bot change $ISSUE"
+          git push -q --force origin "bot/$ISSUE"
+          # Pictures live on a branch of their own, so they never reach staging.
+          DIR="$ISSUE/$GITHUB_RUN_ID"
+          if git fetch -q origin bot-media; then git checkout -q -B bot-media FETCH_HEAD; else git checkout -q --orphan bot-media && git rm -rfq . ; fi
+          mkdir -p "$DIR" && cp "$IN"/shots/*.png "$DIR/" 2>/dev/null || true
+          git add "$DIR" && git commit -qm "Pictures of change $ISSUE" --allow-empty && git push -q origin bot-media
+          BASE="https://raw.githubusercontent.com/$REPO/$(git rev-parse HEAD)/$DIR"
+          node -e '
+            const fs = require("fs"); const [dir, base, files] = process.argv.slice(1);
+            const result = JSON.parse(fs.readFileSync(`${dir}/change/result.json`, "utf8"));
+            const shots = JSON.parse(fs.readFileSync(`${dir}/shots/shots.json`, "utf8")).map((s) => ({ ...s, url: `${base}/${s.name}` }));
+            process.stdout.write(JSON.stringify({ kind: "built", ...result, shots, files: JSON.parse(files) }));
+          ' "$IN" "$BASE" "$FILES" > "$RUNNER_TEMP/report.json"
+          node "$RUNNER_TEMP/report.mjs" "$(cat "$RUNNER_TEMP/report.json")"
+
+  combine:
+    if: contains(fromJSON('["bot:trial","bot:stage","bot:unstage"]'), github.event.label.name)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      ok: ${{ steps.deploy.outputs.ok }}
+      branch: ${{ steps.deploy.outputs.branch }}
+      conflicts: ${{ steps.deploy.outputs.conflicts }}
+      changed: ${{ steps.deploy.outputs.changed }}
+      on_trial: ${{ steps.list.outputs.issues }}
+      base: ${{ steps.list.outputs.base }}
+    concurrency:
+      group: code-bot-combine-${{ github.event.issue.number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: staging
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - id: list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "issues=$(gh api "repos/$REPO/issues?labels=on-trial&state=open&creator=playsmarttal&per_page=50" -q '[.[].number]')" >> "$GITHUB_OUTPUT"
+          echo "base=$(git rev-parse origin/staging)" >> "$GITHUB_OUTPUT"
+      - id: deploy
+        env:
+          LABEL: ${{ github.event.label.name }}
+          ON_TRIAL: ${{ steps.list.outputs.issues }}
+        run: |
+          git config user.name "playsmart-bot" && git config user.email "bot@users.noreply.github.com"
+          node scripts/code-bot/deploy.mjs "${LABEL#bot:}" "$ISSUE" "$ON_TRIAL"
+      - name: Test the combined result before it goes out
+        if: steps.deploy.outputs.ok == 'true' && steps.deploy.outputs.changed == 'true'
+        run: |
+          npm ci
+          npx next typegen && npx tsc --noEmit && npm run build
+
+  deploy:
+    needs: combine
+    if: needs.combine.outputs.ok == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      issues: write
+    concurrency:
+      group: code-bot-deploy
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: staging
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          LABEL: ${{ github.event.label.name }}
+          ON_TRIAL: ${{ needs.combine.outputs.on_trial }}
+          CONFLICTS: ${{ needs.combine.outputs.conflicts }}
+          CHANGED: ${{ needs.combine.outputs.changed }}
+          TESTED_BASE: ${{ needs.combine.outputs.base }}
+        run: |
+          ACTION="${LABEL#bot:}"
+          cp scripts/code-bot/report.mjs scripts/code-bot/deploy.mjs "$RUNNER_TEMP/"
+          LIVE=true
+          if [ "$CHANGED" = "true" ]; then
+            # Someone else changed staging after the test. Stop, and let the bot start again.
+            [ "$(git rev-parse origin/staging)" = "$TESTED_BASE" ] || { echo "staging moved"; exit 1; }
+            git config user.name "playsmart-bot" && git config user.email "bot@users.noreply.github.com"
+            GITHUB_OUTPUT=/dev/null node "$RUNNER_TEMP/deploy.mjs" "$ACTION" "$ISSUE" "$ON_TRIAL"
+            if [ "$ACTION" = "trial" ]; then URL="$TRIAL_URL"; git push -q --force origin trial; else URL="$BOT_URL"; git push -q origin staging; fi
+            SHA="$(git rev-parse --short=7 HEAD)"
+            LIVE=false
+            for i in $(seq 1 45); do
+              curl -sm 90 "$URL/api/health" | grep -q "\"version\":\"$SHA\"" && { LIVE=true; break; }
+              sleep 20
+            done
+          fi
+          node "$RUNNER_TEMP/report.mjs" "{\"kind\":\"$ACTION\",\"ok\":true,\"live\":$LIVE,\"conflicts\":$CONFLICTS}"
+
+  failed:
+    needs: [edit, check, publish, combine, deploy]
+    if: always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || needs.combine.outputs.ok == 'false')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: staging
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          LABEL: ${{ github.event.label.name }}
+          LOG: ${{ needs.check.outputs.log }}
+          STEP: ${{ needs.edit.result == 'failure' && 'edit' || needs.check.result == 'failure' && 'check' || needs.combine.outputs.ok == 'false' && 'conflict' || 'other' }}
+        run: node scripts/code-bot/report.mjs "$(node -p 'JSON.stringify({ kind:"failed", action:process.env.LABEL.slice(4), step:process.env.STEP, log:process.env.LOG.slice(-4000) })')"

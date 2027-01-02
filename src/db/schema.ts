@@ -7,10 +7,14 @@ import {
   numeric,
   pgEnum,
   pgTable,
+  smallint,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 /** PoC tables only: catalog, locations, orders, pick, pack, ledger, roles. */
 
@@ -666,6 +670,57 @@ export const telegramLinks = pgTable("telegram_links", {
   usedAt: timestamp("used_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Who may ask the Claude bot for changes. The levels are in modules/code-bot/config.ts. */
+export const codeBotMembers = pgTable("code_bot_members", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  level: smallint("level").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** One change that was asked for through the Claude bot, from the request to staging. */
+export const codeChanges = pgTable(
+  "code_changes",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id").notNull().references(() => users.id),
+    issue: integer("issue").unique(),
+    title: text("title").notNull(),
+    request: text("request").notNull(),
+    status: text("status").$type<CodeChangeStatus>().notNull().default("draft"),
+    files: jsonb("files").$type<string[]>().notNull().default([]),
+    screens: jsonb("screens").$type<string[]>().notNull().default([]),
+    summary: text("summary"),
+    error: text("error"),
+    onTrial: boolean("on_trial").notNull().default(false),
+    fixes: uuid("fixes").references((): AnyPgColumn => codeChanges.id, { onDelete: "cascade" }),
+    tries: integer("tries").notNull().default(0),
+    lastComment: bigint("last_comment", { mode: "number" }).notNull().default(0),
+    stageHours: integer("stage_hours"),
+    stageUntil: timestamp("stage_until", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("code_changes_one_on_staging")
+      .on(sql`(true)`)
+      .where(sql`${table.status} in ('staging_start', 'staging', 'staging_end')`),
+  ],
+);
+
+export type CodeChangeStatus =
+  | "draft" // shown to the person, waits for approval
+  | "building"
+  | "failed"
+  | "ready" // built, with pictures
+  | "trial" // on the trial site, or on its way there
+  | "queued" // waits for staging
+  | "staging_start"
+  | "staging"
+  | "staging_end"
+  | "kept" // stays on staging for the release
+  | "stuck" // could not be taken off staging
+  | "cancelled";
 
 export const deadLetters = pgTable("dead_letters", {
   id: uuid("id").defaultRandom().primaryKey(),
