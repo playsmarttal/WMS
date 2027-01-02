@@ -10,6 +10,7 @@ import { useSession } from "@/components/session-context";
 import { Badge, Button, Field, Ltr, Page, PageHeader, TextInput } from "@/components/ui";
 import { useFeedback } from "@/components/ui-feedback";
 import { TelegramConnect } from "@/components/telegram-connect";
+import { UserCodeBot } from "@/components/user-code-bot";
 import { UserOnboarding } from "@/components/user-onboarding";
 import { UserSignIn } from "@/components/user-sign-in";
 import { WaitingNotice } from "@/components/waiting-notice";
@@ -287,6 +288,7 @@ function UserForm({ person, onDone }: { person: Person | null; onDone: () => voi
       </div>
       {isSelf && <p className="page-sub">{text.self}</p>}
       {person?.active && <UserOnboarding userId={person.id} />}
+      {person?.active && <UserCodeBot userId={person.id} />}
       {person && <UserSignIn userId={person.id} active={person.active} isSelf={isSelf} />}
     </form>
   );

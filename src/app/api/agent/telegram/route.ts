@@ -1,7 +1,7 @@
 import { after, connection, NextResponse } from "next/server";
-import { codeBotToken, handleCodeBotUpdate, isFromTelegram, type Update } from "@/modules/agent";
+import { codeBotToken, handleUpdate, isFromTelegram, type Update } from "@/modules/code-bot";
 
-/** Messages to the Claude bot, which is only for code changes. */
+/** Messages and button presses in the Claude bot, which is only for code changes. */
 export async function POST(req: Request) {
   await connection();
   const token = codeBotToken();
@@ -10,6 +10,6 @@ export async function POST(req: Request) {
   }
   const update = (await req.json()) as Update;
   // Telegram waits only briefly and then sends the message again, so the answer follows later.
-  after(() => handleCodeBotUpdate(update));
+  after(() => handleUpdate(update));
   return NextResponse.json({ ok: true });
 }

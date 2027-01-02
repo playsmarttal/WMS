@@ -1,5 +1,6 @@
 import { connection, NextResponse } from "next/server";
 import { claudeKey, codeBotToken } from "@/modules/agent/config";
+import { codeBotConfig } from "@/modules/code-bot/config";
 
 export async function GET() {
   await connection();
@@ -11,5 +12,6 @@ export async function GET() {
     version: process.env.RENDER_GIT_COMMIT?.slice(0, 7) ?? null,
     answers: Boolean(claudeKey()),
     claudeBot: Boolean(codeBotToken()),
+    codeChanges: Boolean(codeBotConfig()),
   });
 }

@@ -1,5 +1,7 @@
 import { webhookSecret } from "./config";
 
+export type Button = { text: string; data: string };
+
 async function call<T>(botToken: string, method: string, params: Record<string, unknown>): Promise<T> {
   let response: Response;
   try {
@@ -24,8 +26,42 @@ export const setWebhook = (botToken: string, origin: string) =>
   call(botToken, "setWebhook", {
     url: `${origin}/api/agent/telegram`,
     secret_token: webhookSecret(botToken),
-    allowed_updates: ["message"],
+    allowed_updates: ["message", "callback_query"],
   });
 
-export const sendText = (botToken: string, chatId: number, text: string) =>
-  call(botToken, "sendMessage", { chat_id: chatId, text });
+/** Buttons go in rows of two, which fits a phone. */
+export const sendText = (botToken: string, chatId: number, text: string, buttons: Button[] = []) =>
+  call(botToken, "sendMessage", {
+    chat_id: chatId,
+    text: text.slice(0, 4000),
+    link_preview_options: { is_disabled: true },
+    ...(buttons.length > 0
+      ? {
+          reply_markup: {
+            inline_keyboard: Array.from({ length: Math.ceil(buttons.length / 2) }, (_, row) =>
+              buttons.slice(row * 2, row * 2 + 2).map(({ text: label, data }) => ({ text: label, callback_data: data })),
+            ),
+          },
+        }
+      : {}),
+  });
+
+export async function sendPictures(botToken: string, chatId: number, pictures: { url: string; caption: string }[]) {
+  if (pictures.length === 1) {
+    await call(botToken, "sendPhoto", { chat_id: chatId, photo: pictures[0].url, caption: pictures[0].caption });
+  } else if (pictures.length > 1) {
+    await call(botToken, "sendMediaGroup", {
+      chat_id: chatId,
+      media: pictures.slice(0, 10).map(({ url, caption }) => ({ type: "photo", media: url, caption })),
+    });
+  }
+}
+
+/** Ends the waiting mark on a pressed button, and takes the buttons off so they are not pressed twice. */
+export async function pressed(botToken: string, callbackId: string, chatId: number, messageId: number) {
+  await call(botToken, "answerCallbackQuery", { callback_query_id: callbackId }).catch(() => undefined);
+  await call(botToken, "editMessageReplyMarkup", { chat_id: chatId, message_id: messageId }).catch(() => undefined);
+}
+
+export const showTyping = (botToken: string, chatId: number) =>
+  call(botToken, "sendChatAction", { chat_id: chatId, action: "typing" }).catch(() => undefined);

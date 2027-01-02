@@ -692,7 +692,7 @@ test("the build and release steps never seed data or edit users", () => {
 
 test("no script or seed switches off the ledger guard", () => {
   const files = [
-    ...readdirSync("scripts").filter((name) => name !== "unit-tests.ts").map((name) => `scripts/${name}`),
+    ...readdirSync("scripts", { recursive: true, encoding: "utf8" }).filter((file) => /\.\w+$/.test(file)).filter((name) => name !== "unit-tests.ts").map((name) => `scripts/${name}`),
     ...readdirSync("src/db").map((name) => `src/db/${name}`),
   ];
   const offenders = files.filter((file) => /disable\s+trigger/i.test(readFileSync(file, "utf8")));

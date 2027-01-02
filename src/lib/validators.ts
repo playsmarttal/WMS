@@ -51,6 +51,8 @@ export const supplySchema = z.union([
 
 export const onboardingSchema = z.object({ userId: uuid, action: z.enum(["send", "copy"]) });
 
+export const codeBotLevelSchema = z.object({ userId: uuid, level: z.number().int().min(0).max(3) });
+
 export const setUserActiveSchema = z.object({ id: uuid, active: z.boolean() });
 
 export const pickStartSchema = z.object({
